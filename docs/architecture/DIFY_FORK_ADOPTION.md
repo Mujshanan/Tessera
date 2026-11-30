@@ -51,6 +51,7 @@ The current Dify LICENSE is a modified Apache 2.0 license with additional condit
 
 Consequences:
 
+- For the local PoC, use one Dify workspace per local installation; represent individual Tessera projects in Tessera-owned project metadata rather than creating a Dify workspace for every project. Revisit this mapping before any shared or hosted deployment.
 - Keep Dify branding and copyright notices in the prototype UI.
 - Do not represent a modified Dify frontend as a fully Tessera-branded product.
 - Do not deploy one Dify instance as a multi-customer/multi-workspace SaaS without written licensing clearance.
