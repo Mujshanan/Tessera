@@ -9,7 +9,7 @@
 
 Deepnote package install plus pytest: **13 passed**.
 
-GitHub Actions on the same branch also ran the suite on supported Python versions. Python 3.13 completed successfully; the Python 3.12 job was still in progress when this record was first drafted.
+GitHub Actions run `48071048086` passed on both supported Python versions: Python 3.12.16 (**13 passed**) and Python 3.13.18 (**13 passed**).
 
 ## Coverage
 
