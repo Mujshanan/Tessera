@@ -18,7 +18,7 @@ from tessera_core.assurance import (
     verify_evidence_record,
     verify_structural_results,
 )
-from tessera_core.workflow import TaskDef, WorkflowEngine
+from tessera_core.workflow import ExecutionLedger, SQLiteWorkflowCache, TaskDef, WorkflowEngine
 
 
 PROJECT_SCHEMA = "TESSERA-STRUCTURAL-PROJECT-0.1"
@@ -154,7 +154,10 @@ class TrussProductionWorkflow:
         self.store = version_store
         self.project_id = project_id
         self.branch = branch
-        self.engine = WorkflowEngine()
+        self.engine = WorkflowEngine(
+            ledger=ExecutionLedger(connection=version_store.db),
+            cache_backend=SQLiteWorkflowCache(version_store.db),
+        )
         self.call_counts = {}
         self._build_tasks()
 
