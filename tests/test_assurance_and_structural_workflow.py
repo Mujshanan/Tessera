@@ -109,7 +109,7 @@ def test_end_to_end_workflow_revision_and_fail_closed_gate():
     for upstream, downstream in [
         ("INPUT", "SOLVER"), ("INPUT", "REFERENCE"),
         ("SOLVER", "CAL"), ("REFERENCE", "CAL"),
-        ("CAL", "EVIDENCE"), ("INPUT", "EVIDENCE"), ("EVIDENCE", "REPORT"),
+        ("CAL", "EVIDENCE"), ("INPUT", "EVIDENCE"), ("CAL", "REPORT"), ("EVIDENCE", "REPORT"),
     ]:
         wf.depends_on(upstream, downstream)
 
