@@ -19,7 +19,7 @@ This repository is in early consolidation. The current branch includes narrow Op
 
 ## Quick start
 
-Python 3.11+ is required. Install the package and test dependencies:
+Python 3.12+ is required by the pinned OpenSeesPy 3.8.0.0 dependency. Install the package and test dependencies:
 
 ```bash
 python -m pip install -e ".[test]"
