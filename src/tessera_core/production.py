@@ -8,6 +8,7 @@ It is an integration fixture, not a design-code checker.
 from __future__ import annotations
 
 from copy import deepcopy
+import json
 import math
 
 from tessera_adapters.opensees_truss import direct_stiffness, run_opensees
@@ -157,6 +158,16 @@ class TrussProductionWorkflow:
         self.call_counts = {}
         self._build_tasks()
 
+    @staticmethod
+    def _validated_structure_input(value):
+        _validate_structure(value)
+        return deepcopy(value)
+
+    @staticmethod
+    def _validated_load_input(value):
+        _validate_load_case(value)
+        return deepcopy(value)
+
     def _counted(self, name, handler):
         self.call_counts[name] = 0
 
@@ -170,11 +181,11 @@ class TrussProductionWorkflow:
         add = self.engine.add_task
         add(TaskDef(
             "STRUCTURE_INPUT", "project_structure_input", "1",
-            "tessera-m3-0.1", {}, lambda ctx: deepcopy(ctx["inputs"]),
+            "tessera-m3-0.1", {}, lambda ctx: self._validated_structure_input(ctx["inputs"]),
         ))
         add(TaskDef(
             "LOAD_INPUT", "project_load_input", "1",
-            "tessera-m3-0.1", {}, lambda ctx: deepcopy(ctx["inputs"]),
+            "tessera-m3-0.1", {}, lambda ctx: self._validated_load_input(ctx["inputs"]),
         ))
         add(TaskDef(
             "MODEL", "parametric_truss_generation", "1",
@@ -341,9 +352,6 @@ class TrussProductionWorkflow:
             load_case = objects["LOAD-CASE-01"]["payload"]
         except (KeyError, TypeError) as exc:
             raise ValueError("Project snapshot is missing required structural inputs") from exc
-        _validate_structure(structure)
-        _validate_load_case(load_case)
-
         self._active_revision_id = revision_id
         self._active_run_id = run_id
         self.engine.tasks["STRUCTURE_INPUT"].static_inputs = deepcopy(structure)
@@ -353,10 +361,19 @@ class TrussProductionWorkflow:
         }
         states = self.engine.run(run_id, revision_id=revision_id)
         report = self.engine.tasks["REPORT"].output if states.get("REPORT") == "SUCCEEDED" else None
+        failures = self.engine.ledger.db.execute(
+            "SELECT task_id,event_json FROM task_events WHERE run_id=? AND state='FAILED' ORDER BY event_id",
+            (run_id,),
+        ).fetchall()
+        failure_details = {
+            task_id: json.loads(event_json).get("details", {}).get("error")
+            for task_id, event_json in failures
+        }
         return {
             "run_id": run_id,
             "revision_id": revision_id,
             "task_states": states,
             "report": report,
+            "failure_details": failure_details,
             "call_counts": dict(self.call_counts),
         }
