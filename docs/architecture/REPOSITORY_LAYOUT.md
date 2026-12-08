@@ -10,20 +10,23 @@ Tessera/
 │   │   ├── __init__.py
 │   │   ├── parameters.py
 │   │   ├── peg.py
-│   │   └── workflow.py
+│   │   ├── workflow.py
+│   │   └── assurance.py
 │   └── tessera_adapters/
 │       ├── __init__.py
 │       ├── opensees_cantilever.py
 │       └── opensees_truss.py
 ├── tests/
 │   ├── test_core_foundations.py
-│   └── test_opensees_adapters.py
+│   ├── test_opensees_adapters.py
+│   └── test_assurance_and_structural_workflow.py
 ├── prototypes/
 │   ├── README.md
 │   ├── parametric_engine_v0_1.py
 │   ├── peg_v0_1.py
 │   ├── parameter_peg_vertical_slice_v0_2.py
-│   └── workflow_engine_v0_2.py
+│   ├── workflow_engine_v0_2.py
+│   └── cal_quantity_engine_v0_1.py
 └── docs/
     ├── architecture/
     ├── roadmap/
@@ -32,9 +35,9 @@ Tessera/
 
 ## Directory responsibilities
 
-- `src/tessera_core/`: extracted early contracts for parameter snapshots, PEG object/dependency handling and workflow execution. These remain prototype foundations; the workflow ledger defaults to in-memory SQLite.
+- `src/tessera_core/`: extracted early contracts for parameter snapshots, PEG object/dependency handling, workflow execution, numerical verification, evidence integrity and hash-linked audit records. The workflow ledger defaults to in-memory SQLite.
 - `src/tessera_adapters/`: importable specialist application adapters and bounded verification fixtures.
-- `tests/`: automated regression and contract tests.
+- `tests/`: automated regression and contract tests, including an end-to-end synthetic solver → CAL → evidence → report workflow.
 - `prototypes/`: archived experimental code snapshots, not imported by runtime modules.
 - `docs/architecture/`: system boundaries, contracts, decisions and implementation status.
 - `docs/verification/`: reproducible test records, benchmarks, scope and limitations.
