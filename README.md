@@ -10,12 +10,13 @@ Tessera coordinates parametric engineering models, reusable workflow templates, 
 
 ## Repository status
 
-This repository is in early consolidation. The current branch includes narrow OpenSeesPy benchmark adapters, archived parameter/PEG/workflow prototypes, and an automated test suite. It is not yet a production engineering platform.
+This repository is in early consolidation. It contains extracted early core foundations for parameters, PEG, workflow execution and CAL assurance; narrow OpenSeesPy benchmark adapters; archived prototypes; and an automated regression suite. It is not yet a production engineering platform.
 
 - [Master development roadmap](docs/roadmap/TESSERA_MASTER_DEVELOPMENT_ROADMAP.md)
 - [Implementation baseline](docs/architecture/IMPLEMENTATION_BASELINE_2026-12-08.md)
 - [Repository layout](docs/architecture/REPOSITORY_LAYOUT.md)
 - [Prototype archive](prototypes/README.md)
+- [Milestone 1 core integration verification](docs/verification/MILESTONE_1_CORE_INTEGRATION_2026-12-08.md)
 
 ## Quick start
 
@@ -26,11 +27,15 @@ python -m pip install -e ".[test]"
 pytest
 ```
 
-The initial test suite covers two narrow elastic benchmarks:
-- A 2D cantilever compared with Euler–Bernoulli closed-form response.
-- A 2D pin-jointed truss comparing OpenSeesPy with a separate direct-stiffness implementation.
+The current suite contains 13 tests covering:
+- Typed parameter validation, snapshots and simple geometry regeneration.
+- PEG relationships, cycle rejection and dependency invalidation.
+- Workflow cache reuse and upstream-change invalidation.
+- OpenSeesPy cantilever and 2D truss numerical benchmarks.
+- CAL numerical reconciliation, evidence integrity and audit-chain tamper detection.
+- A synthetic solver → reference → CAL → evidence → report workflow with revision propagation and fail-closed behaviour.
 
-Passing these tests establishes numerical agreement for these fixtures only. It does not establish general solver correctness, physical model adequacy, design-code compliance or professional approval.
+Passing these tests establishes agreement and correct behaviour for the declared fixtures only. It does not establish general solver correctness, physical model adequacy, design-code compliance or professional approval.
 
 ## Development
 
