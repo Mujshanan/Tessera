@@ -69,4 +69,4 @@ The integration branch contains:
 
 ## Current implementation state
 
-The GitHub repository records the upstream submodule pointer and now includes setup documentation and an automated integrity guard. These repository changes do not establish that the Dify application has been built or started. The integrity workflow has passed for both push and pull-request events, including submodule initialization and exact pin/licence checks. This does not establish that the Dify application has been built or started. The editor create/connect/save/reopen acceptance test remains pending on a Docker-capable host.
+The GitHub repository records the upstream submodule pointer and now includes setup documentation and an automated integrity guard. The integrity workflow has passed for both push and pull-request events, including submodule initialization and exact pin/licence checks. These checks do not establish that the Dify application has been built or started. The editor create/connect/save/reopen acceptance test remains pending on a Docker-capable host.
