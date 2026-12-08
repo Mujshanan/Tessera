@@ -1,6 +1,6 @@
 # Tessera implementation baseline — 2026-12-08
 
-**Status:** Milestone 1 audit in progress  
+**Status:** Milestone 1 consolidation baseline established; full milestone remains in progress  
 **Repository branch:** `milestone-1/consolidation-baseline`  
 **Deepnote project:** CAL-VILLA-QUANTITY-001 — Revision and Evidence Demo
 
@@ -11,7 +11,7 @@ The existing work is real and useful, but it is split between two locations:
 1. GitHub repository `Mujshanan/Tessera` contains the product roadmap and architecture documentation.
 2. The Deepnote project contains the executable prototypes, structural adapter source files, test notebooks, benchmark datasets and generated evidence artifacts.
 
-This branch begins consolidation by placing the reusable OpenSeesPy adapter source and archived prototype snapshots under version control, adding a package/dependency definition and introducing a clean test suite.
+This branch has placed the reusable OpenSeesPy adapter source and archived prototype snapshots under version control, added a package/dependency definition, introduced a clean pytest suite and added GitHub Actions CI.
 
 ## Inventory and status
 
@@ -29,15 +29,17 @@ This branch begins consolidation by placing the reusable OpenSeesPy adapter sour
 | Versioned project store | Architecture specification | Not implemented | No durable canonical project/revision store |
 | Dashboard / node editor / 3D / PDF UI | Product architecture and roadmap | Not implemented | No unified user interface in this repository baseline |
 
-## Fresh reproducibility finding
+## Fresh reproducibility findings
 
-A clean selected-block execution in Deepnote failed before the solver tests started:
+1. A clean Deepnote kernel initially failed to import OpenSeesPy because the dependency had only been installed by a separate historical notebook cell. The dependency is now declared in `pyproject.toml` and the repository CI installs the package before testing.
+2. The first smoke-test harness cloned a model through JSON, converting integer node identifiers into strings. That made the connectivity validator fail before the intended zero-area test. The harness was corrected to use `copy.deepcopy`; no adapter code change was needed.
+3. The first GitHub Actions matrix included Python 3.11. OpenSeesPy 3.8.0.0 requires Python >=3.12, so the 3.11 job failed during dependency resolution. The declared minimum and CI matrix were corrected to Python 3.12 and 3.13.
 
-`ModuleNotFoundError: No module named 'openseespy'`
+## Fresh test outcomes
 
-The notebook contains a separate historical `%pip install openseespy` cell. The failure shows that the active runtime does not guarantee that dependency before importing the saved adapters. The baseline is therefore **not yet reproducible from a clean kernel**.
-
-The next test run explicitly executes the dependency-install cell followed by the adapter regression cell. A passing result must be recorded before this audit can mark the adapter test gate as passed.
+- Deepnote fresh adapter smoke/regression run `eb7486c4-2088-40d0-847e-d00e9dd8cb61`: PASS (cantilever analytical comparison, truss independent direct-stiffness comparison, zero-area rejection).
+- Deepnote package installation and pytest run `3f76dadb-1ffc-4b98-8105-c338b39d4de7`: **3 passed**.
+- GitHub Actions run after the Python-version correction: pending final inspection at the time this document was prepared.
 
 ## Consolidation decisions
 
