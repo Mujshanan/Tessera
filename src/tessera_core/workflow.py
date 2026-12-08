@@ -45,7 +45,11 @@ class WorkflowEngine:
     def depends_on(self,a,b):
         if a not in self.tasks or b not in self.tasks: raise KeyError("unknown task")
         self.g.add_edge(a,b)
-    def run(self,run_id,targets=None):
+    def run(self,run_id,targets=None,revision_id=None):
+        """Run selected tasks and tag every ledger event with its project revision."""
+        if revision_id is not None and not isinstance(revision_id, str):
+            raise TypeError("revision_id must be a string or None")
+        revision_details = {"revision_id": revision_id} if revision_id else {}
         if not nx.is_directed_acyclic_graph(self.g): raise ValueError("dependency cycle")
         selected=set(self.tasks) if targets is None else set()
         if targets is not None:
@@ -59,7 +63,7 @@ class WorkflowEngine:
             blocked=[d for d in deps if self.tasks[d].state not in {"SUCCEEDED"}]
             if blocked:
                 t.state="BLOCKED"; t.output=None; t.output_fp=None
-                self.ledger.record(run_id,tid,"BLOCKED",details={"blocked_by":blocked})
+                self.ledger.record(run_id,tid,"BLOCKED",details={**revision_details,"blocked_by":blocked})
                 results[tid]=t.state; continue
             upstream={d:self.tasks[d].output_fp for d in deps}
             input_bundle={"static_inputs":t.static_inputs,"upstream_outputs":upstream}
@@ -68,17 +72,17 @@ class WorkflowEngine:
                              "environment":t.environment,"input_fingerprint":input_fp})
             if key in self.cache:
                 t.output,t.output_fp=self.cache[key]; t.state="SUCCEEDED"
-                self.ledger.record(run_id,tid,"CACHE_HIT",key,input_fp,t.output_fp)
+                self.ledger.record(run_id,tid,"CACHE_HIT",key,input_fp,t.output_fp,revision_details)
             else:
-                t.state="RUNNING"; self.ledger.record(run_id,tid,"RUNNING",key,input_fp)
+                t.state="RUNNING"; self.ledger.record(run_id,tid,"RUNNING",key,input_fp,details=revision_details)
                 try:
                     t.output=t.handler({ "inputs":t.static_inputs, "upstream":{d:self.tasks[d].output for d in deps} })
                     t.output_fp=stable_hash(t.output); t.state="SUCCEEDED"
                     self.cache[key]=(t.output,t.output_fp)
-                    self.ledger.record(run_id,tid,"SUCCEEDED",key,input_fp,t.output_fp)
+                    self.ledger.record(run_id,tid,"SUCCEEDED",key,input_fp,t.output_fp,revision_details)
                 except Exception as exc:
                     t.state="FAILED"; t.output=None; t.output_fp=None
-                    self.ledger.record(run_id,tid,"FAILED",key,input_fp,details={"error":f"{type(exc).__name__}: {exc}"})
+                    self.ledger.record(run_id,tid,"FAILED",key,input_fp,details={**revision_details,"error":f"{type(exc).__name__}: {exc}"})
             results[tid]=t.state
         return results
 
