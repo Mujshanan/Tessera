@@ -31,7 +31,19 @@ def _canonical_json(value):
     )
 
 
+def _validate_snapshot(snapshot):
+    if not isinstance(snapshot, dict):
+        raise TypeError("A project snapshot must be a mapping")
+    objects = snapshot.get("objects", {})
+    if not isinstance(objects, dict):
+        raise TypeError("Snapshot 'objects' must be a mapping")
+    if any(not isinstance(key, str) or not key for key in objects):
+        raise ValueError("Snapshot object IDs must be non-empty strings")
+    return snapshot
+
+
 def snapshot_fingerprint(snapshot):
+    _validate_snapshot(snapshot)
     return sha256(_canonical_json(snapshot).encode("utf-8")).hexdigest()
 
 
@@ -133,6 +145,22 @@ class ProjectVersionStore:
                 BEFORE DELETE ON revisions BEGIN
                     SELECT RAISE(ABORT, 'revisions are immutable');
                 END;
+                CREATE TRIGGER executions_no_update
+                BEFORE UPDATE ON executions BEGIN
+                    SELECT RAISE(ABORT, 'executions are immutable');
+                END;
+                CREATE TRIGGER executions_no_delete
+                BEFORE DELETE ON executions BEGIN
+                    SELECT RAISE(ABORT, 'executions are immutable');
+                END;
+                CREATE TRIGGER evidence_no_update
+                BEFORE UPDATE ON evidence_links BEGIN
+                    SELECT RAISE(ABORT, 'evidence links are immutable');
+                END;
+                CREATE TRIGGER evidence_no_delete
+                BEFORE DELETE ON evidence_links BEGIN
+                    SELECT RAISE(ABORT, 'evidence links are immutable');
+                END;
                 PRAGMA user_version=1;
                 COMMIT;
             """)
@@ -148,6 +176,7 @@ class ProjectVersionStore:
     ):
         if not project_id or not branch:
             raise ValueError("project_id and branch are required")
+        _validate_snapshot(initial_snapshot)
         encoded = _canonical_json(initial_snapshot)
         fingerprint = snapshot_fingerprint(initial_snapshot)
         revision_id = str(uuid.uuid4())
@@ -207,6 +236,7 @@ class ProjectVersionStore:
         self, project_id, snapshot, *, expected_head_revision_id,
         branch="main", schema_version="1.0", author="system", message="",
     ):
+        _validate_snapshot(snapshot)
         encoded = _canonical_json(snapshot)
         fingerprint = snapshot_fingerprint(snapshot)
         self.db.execute("BEGIN IMMEDIATE")
@@ -264,6 +294,25 @@ class ProjectVersionStore:
             branch=branch, schema_version=source["schema_version"],
             author=author, message=f"Restore snapshot from {source_revision_id}",
         )
+
+    def history(self, project_id, branch="main"):
+        """Return the branch ancestry from HEAD to its initial revision."""
+        revision_id = self.branch_head(project_id, branch)["revision_id"]
+        entries = []
+        while revision_id is not None:
+            row = self._revision_row(revision_id)
+            if row["project_id"] != project_id:
+                raise RuntimeError("Revision ancestry crossed project boundary")
+            entries.append({
+                "revision_id": row["revision_id"],
+                "parent_revision_id": row["parent_revision_id"],
+                "snapshot_fingerprint": row["snapshot_fingerprint"],
+                "created_at": row["created_at"],
+                "author": row["author"],
+                "message": row["message"],
+            })
+            revision_id = row["parent_revision_id"]
+        return entries
 
     def get_revision(self, revision_id):
         row = self._revision_row(revision_id)
