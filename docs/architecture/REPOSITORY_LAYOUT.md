@@ -6,11 +6,17 @@ Tessera/
 ├── pyproject.toml
 ├── requirements.txt
 ├── src/
+│   ├── tessera_core/
+│   │   ├── __init__.py
+│   │   ├── parameters.py
+│   │   ├── peg.py
+│   │   └── workflow.py
 │   └── tessera_adapters/
 │       ├── __init__.py
 │       ├── opensees_cantilever.py
 │       └── opensees_truss.py
 ├── tests/
+│   ├── test_core_foundations.py
 │   └── test_opensees_adapters.py
 ├── prototypes/
 │   ├── README.md
@@ -26,9 +32,10 @@ Tessera/
 
 ## Directory responsibilities
 
-- `src/`: importable implementation modules only. No demo execution at import time.
+- `src/tessera_core/`: extracted early contracts for parameter snapshots, PEG object/dependency handling and workflow execution. These remain prototype foundations; the workflow ledger defaults to in-memory SQLite.
+- `src/tessera_adapters/`: importable specialist application adapters and bounded verification fixtures.
 - `tests/`: automated regression and contract tests.
-- `prototypes/`: archived experimental code that must be refactored before promotion.
+- `prototypes/`: archived experimental code snapshots, not imported by runtime modules.
 - `docs/architecture/`: system boundaries, contracts, decisions and implementation status.
 - `docs/verification/`: reproducible test records, benchmarks, scope and limitations.
 - `docs/roadmap/`: milestones and acceptance gates.
@@ -41,3 +48,7 @@ Tessera/
 - CAL owns admission, independent verification, evidence validity, abstention and approval gates.
 - Specialist solvers own their numerical solution within declared model assumptions.
 - User interfaces and AI orchestration are clients of these contracts, not competing sources of truth.
+
+## Promotion rule
+
+Code moves from `prototypes/` into `src/` only after its interface is stable, tests are independent and repeatable, dependencies are declared, and limitations are documented. A source module passing its current tests does not automatically qualify it as production-ready.
