@@ -7,7 +7,7 @@ name = "tessera-engineering"
 version = "0.1.0"
 description = "Prototype engineering workflow and specialist-software adapters for Tessera"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
   "networkx>=3.2,<4",
   "numpy>=1.26,<3",
