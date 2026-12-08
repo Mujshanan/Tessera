@@ -17,7 +17,6 @@ def test_versioned_structural_production_cycle_creates_current_evidence():
 
     result = workflow.run(revision, "M3-RUN-001")
 
-    print("M3_STATES", result["task_states"], "FAILURES", result["failure_details"])
     assert all(state == "SUCCEEDED" for state in result["task_states"].values())
     report = result["report"]
     assert report["computation_status"] == "COMPUTATION_PASSED"
