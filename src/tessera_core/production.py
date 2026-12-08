@@ -1,0 +1,359 @@
+"""Versioned, headless structural production workflow for Tessera M3.
+
+The demonstration is a parametric three-member 2D truss. It connects immutable
+project revisions, OpenSeesPy, an independent direct-stiffness reference,
+CAL reconciliation, quantities and revision-bound evidence.
+It is an integration fixture, not a design-code checker.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+import math
+
+from tessera_adapters.opensees_truss import direct_stiffness, run_opensees
+from tessera_core.assurance import (
+    create_evidence_record,
+    stable_digest,
+    verify_evidence_record,
+    verify_structural_results,
+)
+from tessera_core.workflow import TaskDef, WorkflowEngine
+
+
+PROJECT_SCHEMA = "TESSERA-STRUCTURAL-PROJECT-0.1"
+SOLVER_IDENTITY = {"name": "OpenSeesPy", "version": "3.8.0.0"}
+CAL_RULESET = {
+    "name": "truss-independent-reconciliation",
+    "version": "0.1",
+    "displacement_tolerance_m": 1e-10,
+    "reaction_tolerance_N": 1e-5,
+    "axial_force_tolerance_N": 1e-5,
+}
+
+
+def make_truss_snapshot(
+    *, span_m=4.0, rise_m=3.0, area_m2=0.001,
+    elastic_modulus_pa=200e9, load_N=100_000.0,
+    steel_density_kg_m3=7850.0,
+):
+    """Create a JSON-compatible project snapshot with separated structure/load."""
+    structure = {
+        "span_m": span_m,
+        "rise_m": rise_m,
+        "area_m2": area_m2,
+        "elastic_modulus_pa": elastic_modulus_pa,
+        "steel_density_kg_m3": steel_density_kg_m3,
+    }
+    load_case = {"load_N": load_N, "load_node": 3, "direction": "GLOBAL_Y_NEGATIVE"}
+    _validate_structure(structure)
+    _validate_load_case(load_case)
+    return {
+        "schema": PROJECT_SCHEMA,
+        "objects": {
+            "TRUSS-STRUCTURE": {
+                "object_type": "STRUCTURAL_SYSTEM",
+                "payload": structure,
+            },
+            "LOAD-CASE-01": {
+                "object_type": "LOAD_CASE",
+                "payload": load_case,
+            },
+        },
+    }
+
+
+def _finite_positive(value, name):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be numeric")
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(f"{name} must be positive and finite")
+    return float(value)
+
+
+def _validate_structure(structure):
+    required = (
+        "span_m", "rise_m", "area_m2", "elastic_modulus_pa",
+        "steel_density_kg_m3",
+    )
+    if not isinstance(structure, dict) or set(structure) != set(required):
+        raise ValueError(f"Structure must contain exactly {sorted(required)}")
+    for name in required:
+        _finite_positive(structure[name], name)
+
+
+def _validate_load_case(load_case):
+    if not isinstance(load_case, dict):
+        raise TypeError("Load case must be a mapping")
+    if load_case.get("load_node") != 3:
+        raise ValueError("The demonstration load must act at apex node 3")
+    if load_case.get("direction") != "GLOBAL_Y_NEGATIVE":
+        raise ValueError("Unsupported load direction")
+    _finite_positive(load_case.get("load_N"), "load_N")
+
+
+def build_truss_model(structure):
+    """Generate the analytical model from the versioned structural parameters."""
+    _validate_structure(structure)
+    span = float(structure["span_m"])
+    rise = float(structure["rise_m"])
+    area = float(structure["area_m2"])
+    return {
+        "nodes": {1: (0.0, 0.0), 2: (span, 0.0), 3: (span / 2.0, rise)},
+        "members": [
+            {"id": 1, "i": 1, "j": 2, "area": area, "role": "BOTTOM_CHORD"},
+            {"id": 2, "i": 1, "j": 3, "area": area, "role": "LEFT_DIAGONAL"},
+            {"id": 3, "i": 2, "j": 3, "area": area, "role": "RIGHT_DIAGONAL"},
+        ],
+        "E": float(structure["elastic_modulus_pa"]),
+        "supports": {1: (1, 1), 2: (0, 1)},
+        "load_node": 3,
+    }
+
+
+def calculate_steel_quantities(model, density_kg_m3):
+    """Calculate gross member volume and mass from generated geometry."""
+    density = _finite_positive(density_kg_m3, "steel_density_kg_m3")
+    member_rows = []
+    total_volume = 0.0
+    for member in model["members"]:
+        xi, yi = model["nodes"][member["i"]]
+        xj, yj = model["nodes"][member["j"]]
+        length = math.hypot(xj - xi, yj - yi)
+        volume = float(member["area"]) * length
+        if not math.isfinite(volume) or volume <= 0:
+            raise ValueError(f"Invalid gross volume for member {member['id']}")
+        member_rows.append({
+            "member_id": member["id"],
+            "role": member["role"],
+            "length_m": length,
+            "area_m2": float(member["area"]),
+            "gross_volume_m3": volume,
+            "mass_kg": volume * density,
+        })
+        total_volume += volume
+    return {
+        "method": "gross_prismatic_member_volume",
+        "member_quantities": member_rows,
+        "total_gross_volume_m3": total_volume,
+        "total_steel_mass_kg": total_volume * density,
+        "density_kg_m3": density,
+        "exclusions": [
+            "connections and gusset plates",
+            "welds and bolts",
+            "cutting waste and fabrication allowances",
+            "coatings and secondary steel",
+        ],
+    }
+
+
+class TrussProductionWorkflow:
+    """Reusable M3 workflow; each run binds to one immutable project revision."""
+
+    def __init__(self, version_store, project_id, branch="main"):
+        self.store = version_store
+        self.project_id = project_id
+        self.branch = branch
+        self.engine = WorkflowEngine()
+        self.call_counts = {}
+        self._build_tasks()
+
+    def _counted(self, name, handler):
+        self.call_counts[name] = 0
+
+        def wrapped(context):
+            self.call_counts[name] += 1
+            return handler(context)
+
+        return wrapped
+
+    def _build_tasks(self):
+        add = self.engine.add_task
+        add(TaskDef(
+            "STRUCTURE_INPUT", "project_structure_input", "1",
+            "tessera-m3-0.1", {}, lambda ctx: deepcopy(ctx["inputs"]),
+        ))
+        add(TaskDef(
+            "LOAD_INPUT", "project_load_input", "1",
+            "tessera-m3-0.1", {}, lambda ctx: deepcopy(ctx["inputs"]),
+        ))
+        add(TaskDef(
+            "MODEL", "parametric_truss_generation", "1",
+            "tessera-m3-0.1", {},
+            self._counted("model", lambda ctx: build_truss_model(
+                ctx["upstream"]["STRUCTURE_INPUT"]
+            )),
+        ))
+        add(TaskDef(
+            "SOLVER", "openseespy_truss_analysis", "1",
+            "openseespy-3.8.0.0", {},
+            self._counted("solver", lambda ctx: run_opensees(
+                ctx["upstream"]["MODEL"],
+                ctx["upstream"]["LOAD_INPUT"]["load_N"],
+            )),
+        ))
+        add(TaskDef(
+            "REFERENCE", "independent_direct_stiffness", "1",
+            "numpy-direct-stiffness", {},
+            self._counted("reference", lambda ctx: direct_stiffness(
+                ctx["upstream"]["MODEL"],
+                ctx["upstream"]["LOAD_INPUT"]["load_N"],
+            )),
+        ))
+        add(TaskDef(
+            "QUANTITIES", "gross_steel_quantity_takeoff", "1",
+            "tessera-quantity-0.1", {},
+            self._counted("quantities", lambda ctx: calculate_steel_quantities(
+                ctx["upstream"]["MODEL"],
+                ctx["upstream"]["STRUCTURE_INPUT"]["steel_density_kg_m3"],
+            )),
+        ))
+        add(TaskDef(
+            "CAL", "independent_solver_reconciliation", "1",
+            "cal-rules-0.1", {},
+            self._counted("cal", self._verify_and_gate),
+        ))
+        add(TaskDef(
+            "EVIDENCE", "revision_bound_cal_evidence", "1",
+            "cal-evidence-0.1", {},
+            self._counted("evidence", self._create_and_record_evidence),
+        ))
+        add(TaskDef(
+            "REPORT", "engineering_review_report", "1",
+            "tessera-report-0.1", {},
+            self._counted("report", self._make_report),
+        ))
+
+        for upstream, downstream in (
+            ("STRUCTURE_INPUT", "MODEL"),
+            ("MODEL", "SOLVER"), ("LOAD_INPUT", "SOLVER"),
+            ("MODEL", "REFERENCE"), ("LOAD_INPUT", "REFERENCE"),
+            ("MODEL", "QUANTITIES"), ("STRUCTURE_INPUT", "QUANTITIES"),
+            ("SOLVER", "CAL"), ("REFERENCE", "CAL"),
+            ("CAL", "EVIDENCE"), ("MODEL", "EVIDENCE"),
+            ("LOAD_INPUT", "EVIDENCE"), ("QUANTITIES", "EVIDENCE"),
+            ("EVIDENCE", "REPORT"), ("QUANTITIES", "REPORT"),
+            ("CAL", "REPORT"),
+        ):
+            self.engine.depends_on(upstream, downstream)
+
+    def _verify_and_gate(self, context):
+        solver = context["upstream"]["SOLVER"]
+        reference = context["upstream"]["REFERENCE"]
+        verification = verify_structural_results(
+            solver, reference,
+            displacement_tolerance_m=CAL_RULESET["displacement_tolerance_m"],
+            reaction_tolerance_N=CAL_RULESET["reaction_tolerance_N"],
+            axial_force_tolerance_N=CAL_RULESET["axial_force_tolerance_N"],
+        )
+        if verification["status"] != "VERIFICATION_PASSED":
+            raise RuntimeError("CAL_GATE_REJECTED: independent reconciliation failed")
+        return verification
+
+    def _create_and_record_evidence(self, context):
+        model = context["upstream"]["MODEL"]
+        load_case = context["upstream"]["LOAD_INPUT"]
+        quantities = context["upstream"]["QUANTITIES"]
+        verification = context["upstream"]["CAL"]
+        revision_id = self._active_revision_id
+        run_id = self._active_run_id
+        model_fp = stable_digest(model)
+        solver_fp = stable_digest(SOLVER_IDENTITY)
+        rules_fp = stable_digest(CAL_RULESET)
+        result_fp = stable_digest({
+            "solver": context["upstream"]["SOLVER"],
+            "reference": context["upstream"]["REFERENCE"],
+            "quantities": quantities,
+            "verification": verification,
+        })
+        record = create_evidence_record(
+            project_id=self.project_id,
+            revision_id=revision_id,
+            model_fingerprint=model_fp,
+            solver_identity=SOLVER_IDENTITY,
+            verification=verification,
+            run_id=run_id,
+            context_fingerprints={
+                "load_case": stable_digest(load_case),
+                "quantities": stable_digest(quantities),
+                "rules": rules_fp,
+            },
+        )
+        execution_id = self.store.record_execution(
+            project_id=self.project_id,
+            revision_id=revision_id,
+            run_id=run_id,
+            model_fingerprint=model_fp,
+            solver_fingerprint=solver_fp,
+            rules_fingerprint=rules_fp,
+            result_fingerprint=result_fp,
+        )
+        self.store.attach_evidence(
+            execution_id, f"EVIDENCE-{run_id}", record["integrity_sha256"]
+        )
+        return {
+            "record": record,
+            "execution_id": execution_id,
+            "integrity_valid": verify_evidence_record(record),
+            "execution_status": self.store.execution_status(
+                execution_id, branch=self.branch
+            )["status"],
+        }
+
+    def _make_report(self, context):
+        evidence = context["upstream"]["EVIDENCE"]
+        cal = context["upstream"]["CAL"]
+        quantities = context["upstream"]["QUANTITIES"]
+        if not evidence["integrity_valid"] or evidence["execution_status"] != "CURRENT":
+            raise RuntimeError("REPORT_GATE_REJECTED: evidence invalid or execution stale")
+        return {
+            "project_id": self.project_id,
+            "revision_id": self._active_revision_id,
+            "execution_id": evidence["execution_id"],
+            "computation_status": "COMPUTATION_PASSED",
+            "verification_status": cal["status"],
+            "evidence_status": "EVIDENCE_VALID",
+            "approval_status": "AWAITING_ENGINEER",
+            "release_status": "READY_FOR_ENGINEER_REVIEW",
+            "quantity_summary": {
+                "total_gross_volume_m3": quantities["total_gross_volume_m3"],
+                "total_steel_mass_kg": quantities["total_steel_mass_kg"],
+            },
+            "evidence_sha256": evidence["record"]["integrity_sha256"],
+            "quantity_method": quantities["method"],
+            "quantity_exclusions": quantities["exclusions"],
+        }
+
+    def run(self, revision_id, run_id):
+        revision = self.store.get_revision(revision_id)
+        if revision["project_id"] != self.project_id:
+            raise ValueError("Revision belongs to another project")
+        head = self.store.branch_head(self.project_id, self.branch)
+        if head["revision_id"] != revision_id:
+            raise ValueError("Cannot execute a revision that is not the selected branch head")
+        snapshot = revision["snapshot"]
+        if snapshot.get("schema") != PROJECT_SCHEMA:
+            raise ValueError("Unsupported structural project schema")
+        objects = snapshot.get("objects")
+        if not isinstance(objects, dict):
+            raise ValueError("Project snapshot objects must be a mapping")
+        try:
+            structure = objects["TRUSS-STRUCTURE"]["payload"]
+            load_case = objects["LOAD-CASE-01"]["payload"]
+        except (KeyError, TypeError) as exc:
+            raise ValueError("Project snapshot is missing required structural inputs") from exc
+        _validate_structure(structure)
+        _validate_load_case(load_case)
+
+        self._active_revision_id = revision_id
+        self._active_run_id = run_id
+        self.engine.tasks["STRUCTURE_INPUT"].static_inputs = deepcopy(structure)
+        self.engine.tasks["LOAD_INPUT"].static_inputs = deepcopy(load_case)
+        states = self.engine.run(run_id, revision_id=revision_id)
+        report = self.engine.tasks["REPORT"].output if states.get("REPORT") == "SUCCEEDED" else None
+        return {
+            "run_id": run_id,
+            "revision_id": revision_id,
+            "task_states": states,
+            "report": report,
+            "call_counts": dict(self.call_counts),
+        }
