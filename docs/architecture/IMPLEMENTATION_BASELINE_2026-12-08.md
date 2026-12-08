@@ -17,13 +17,13 @@ This branch has placed the reusable OpenSeesPy adapter source and archived proto
 
 | Component | Existing artifact | Status | Important limitation |
 |---|---|---|---|
-| Parametric engine | Deepnote prototype v0.1; archived under `prototypes/` | Prototype implemented; historical cell passed | Simple rectangular member geometry; not a general parametric model engine |
-| PEG | Deepnote prototype v0.1; archived under `prototypes/` | Prototype implemented; historical cell passed | In-memory graph; limited relation types and invalidation semantics |
+| Parametric engine | `src/tessera_core/parameters.py`; archived v0.1 snapshot under `prototypes/` | Extracted module and tests pass | Simple typed parameter snapshots and rectangular member geometry; not a general parametric model engine |
+| PEG | `src/tessera_core/peg.py`; archived v0.1 snapshot under `prototypes/` | Extracted module and tests pass | In-memory graph; limited relation types and invalidation semantics |
 | Parameter → PEG slice | Deepnote v0.2; archived under `prototypes/` | Prototype implemented; historical cell passed | Geometry-only; downstream solver/check/document nodes were placeholders |
-| Workflow engine | Deepnote v0.1/v0.2; v0.2 archived under `prototypes/` | Prototype implemented; historical synthetic tests passed | In-memory SQLite in the test; no durable/concurrent production store |
+| Workflow engine | `src/tessera_core/workflow.py`; archived v0.2 snapshot under `prototypes/` | Extracted module and cache/invalidation tests pass | In-memory SQLite ledger by default; no durable/concurrent production store |
 | OpenSeesPy cantilever | `src/tessera_adapters/opensees_cantilever.py` | Source module exists; historical benchmark passed | One linear-elastic Euler–Bernoulli cantilever fixture |
 | OpenSeesPy truss | `src/tessera_adapters/opensees_truss.py` | Source module exists; historical benchmark passed | Linear-elastic 2D pin-jointed truss only |
-| Structural workflow v0.3 | Deepnote notebook block and verification record | Historical integrated execution passed | Synthetic 3-member truss; notebook-defined workflow engine; not a production runtime |
+| CAL assurance | `src/tessera_core/assurance.py` | Numerical reconciliation, evidence-integrity and audit-chain tests pass | Bounded numerical comparison only; no design-code rules, cryptographic signatures or durable evidence store |\n| Structural workflow v0.3 | Deepnote notebook block and verification record; new pytest integration in `tests/test_assurance_and_structural_workflow.py` | Fresh 13-test suite includes solver → reference → CAL → evidence → report, revision invalidation and fail-closed test | Synthetic 3-member truss; not a production runtime |
 | CAL quantity workflow | Deepnote notebook and JSON/Markdown artifacts | Historical regression suite passed | Synthetic isolated-prism quantities; not IFC quantity takeoff |
 | IFC integration | Feasibility spike only | Not implemented | IfcOpenShell was not installed in the recorded spike |
 | Versioned project store | Architecture specification | Not implemented | No durable canonical project/revision store |
