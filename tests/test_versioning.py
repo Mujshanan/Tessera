@@ -1,0 +1,109 @@
+import sqlite3
+
+import pytest
+
+from tessera_core.versioning import (
+    ConcurrentUpdateError, ProjectVersionStore, snapshot_fingerprint,
+)
+
+
+def initial_snapshot():
+    return {
+        "schema": "TESSERA-PROJECT-0.1",
+        "objects": {
+            "COL-01": {"type": "COLUMN", "width_mm": 300, "depth_mm": 300},
+            "BEAM-01": {"type": "BEAM", "width_mm": 250, "depth_mm": 450},
+        },
+    }
+
+
+def test_project_revision_is_immutable_and_branch_commit_is_recoverable():
+    store = ProjectVersionStore()
+    r1 = store.create_project("P1", initial_snapshot())
+    store.create_branch("P1", "alternative-a", from_revision_id=r1)
+
+    changed = initial_snapshot()
+    changed["objects"]["COL-01"]["width_mm"] = 350
+    r2 = store.commit_snapshot(
+        "P1", changed, expected_head_revision_id=r1,
+        message="Increase column width",
+    )
+    assert r2 != r1
+    assert store.get_revision(r1)["snapshot"]["objects"]["COL-01"]["width_mm"] == 300
+    assert store.branch_head("P1")["revision_id"] == r2
+    assert store.branch_head("P1", "alternative-a")["revision_id"] == r1
+
+    diff = store.compare_revisions(r1, r2)
+    assert diff["modified"][0]["object_id"] == "COL-01"
+    assert diff["modified"][0]["changes"][0]["path"] == "width_mm"
+
+    restored = store.restore_revision(
+        "P1", r1, expected_head_revision_id=r2,
+    )
+    assert restored not in {r1, r2}
+    assert store.get_revision(restored)["snapshot"] == initial_snapshot()
+    assert store.get_revision(restored)["parent_revision_id"] == r2
+
+
+def test_optimistic_concurrency_rejects_stale_writer():
+    store = ProjectVersionStore()
+    r1 = store.create_project("P1", initial_snapshot())
+    first = initial_snapshot()
+    first["objects"]["COL-01"]["width_mm"] = 320
+    store.commit_snapshot("P1", first, expected_head_revision_id=r1)
+    second = initial_snapshot()
+    second["objects"]["COL-01"]["width_mm"] = 340
+    with pytest.raises(ConcurrentUpdateError):
+        store.commit_snapshot("P1", second, expected_head_revision_id=r1)
+
+
+def test_identical_snapshot_is_noop_and_fingerprint_is_order_independent():
+    store = ProjectVersionStore()
+    snapshot = initial_snapshot()
+    r1 = store.create_project("P1", snapshot)
+    assert store.commit_snapshot(
+        "P1", snapshot, expected_head_revision_id=r1
+    ) == r1
+    assert snapshot_fingerprint({"a": 1, "b": 2}) == snapshot_fingerprint(
+        {"b": 2, "a": 1}
+    )
+
+
+def test_execution_and_evidence_are_bound_to_exact_revision_and_become_stale():
+    store = ProjectVersionStore()
+    r1 = store.create_project("P1", initial_snapshot())
+    execution = store.record_execution(
+        project_id="P1", revision_id=r1, run_id="RUN-1",
+        model_fingerprint="model-sha", solver_fingerprint="solver-sha",
+        rules_fingerprint="rules-sha", result_fingerprint="result-sha",
+    )
+    store.attach_evidence(execution, "EV-1", "evidence-sha")
+    assert store.execution_status(execution)["status"] == "CURRENT"
+    assert store.execution_status(execution)["evidence"][0]["evidence_id"] == "EV-1"
+
+    changed = initial_snapshot()
+    changed["objects"]["COL-01"]["width_mm"] = 400
+    store.commit_snapshot("P1", changed, expected_head_revision_id=r1)
+    status = store.execution_status(execution)
+    assert status["status"] == "STALE"
+    assert status["reason"] == "BRANCH_HEAD_MOVED"
+
+
+def test_revisions_cannot_be_updated_or_deleted():
+    store = ProjectVersionStore()
+    revision = store.create_project("P1", initial_snapshot())
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        store.db.execute(
+            "UPDATE revisions SET message='tampered' WHERE revision_id=?",
+            (revision,),
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        store.db.execute("DELETE FROM revisions WHERE revision_id=?", (revision,))
+
+
+def test_branch_cannot_point_to_another_projects_revision():
+    store = ProjectVersionStore()
+    r1 = store.create_project("P1", initial_snapshot())
+    store.create_project("P2", initial_snapshot())
+    with pytest.raises(ValueError, match="same project"):
+        store.create_branch("P2", "foreign", from_revision_id=r1)
