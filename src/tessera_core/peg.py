@@ -4,6 +4,7 @@ The graph provides typed object identity, provenance-aware fingerprints and
 basic descendant invalidation. It is not yet a persistent project store.
 """
 from dataclasses import dataclass
+from copy import deepcopy
 from hashlib import sha256
 import json
 import networkx as nx
@@ -93,3 +94,52 @@ class ProjectEngineeringGraph:
             (source, target, data["relation"])
             for source, target, data in self.graph.edges(data=True)
         )
+    def to_snapshot(self):
+        """Serialize canonical PEG state; runtime stale/current flags are excluded."""
+        project_ids = {obj.project_id for obj in self.objects.values()}
+        if len(project_ids) != 1:
+            raise ValueError("A PEG snapshot must contain objects from exactly one project")
+        project_id = next(iter(project_ids))
+        objects = {}
+        for object_id, obj in sorted(self.objects.items()):
+            objects[object_id] = {
+                "object_type": obj.object_type,
+                "schema_version": obj.schema_version,
+                "payload": deepcopy(obj.payload),
+            }
+        edges = [
+            {"source": source, "target": target, "relation": relation}
+            for source, target, relation in self.typed_edges()
+        ]
+        return {
+            "schema": "TESSERA-PEG-0.1",
+            "project_id": project_id,
+            "objects": objects,
+            "edges": edges,
+        }
+
+    @classmethod
+    def from_snapshot(cls, snapshot, revision_id):
+        """Rebuild a runtime PEG view from an immutable project snapshot."""
+        if snapshot.get("schema") != "TESSERA-PEG-0.1":
+            raise ValueError("Unsupported PEG snapshot schema")
+        project_id = snapshot.get("project_id")
+        objects = snapshot.get("objects")
+        edges = snapshot.get("edges")
+        if not project_id or not isinstance(objects, dict) or not isinstance(edges, list):
+            raise ValueError("Malformed PEG snapshot")
+        graph = cls()
+        for object_id, data in sorted(objects.items()):
+            if not isinstance(data, dict) or not isinstance(data.get("payload", {}), dict):
+                raise ValueError(f"Malformed PEG object: {object_id}")
+            graph.add_object(PEGObject(
+                object_id=object_id,
+                object_type=data["object_type"],
+                project_id=project_id,
+                revision_id=revision_id,
+                schema_version=data["schema_version"],
+                payload=deepcopy(data.get("payload", {})),
+            ))
+        for edge in edges:
+            graph.link(edge["source"], edge["target"], edge["relation"])
+        return graph
