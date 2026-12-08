@@ -181,7 +181,7 @@ class TrussProductionWorkflow:
         add = self.engine.add_task
         add(TaskDef(
             "STRUCTURE_INPUT", "project_structure_input", "1",
-            "tessera-m3-0.1", {}, lambda ctx: self._validated_structure_input(ctx["inputs"]),
+            "tessera-m3-0.1", {}, lambda ctx: deepcopy(ctx["inputs"]),
         ))
         add(TaskDef(
             "LOAD_INPUT", "project_load_input", "1",
