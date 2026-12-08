@@ -107,3 +107,52 @@ def test_branch_cannot_point_to_another_projects_revision():
     store.create_project("P2", initial_snapshot())
     with pytest.raises(ValueError, match="same project"):
         store.create_branch("P2", "foreign", from_revision_id=r1)
+
+
+
+def test_file_backed_store_survives_reopen_and_preserves_branch_history(tmp_path):
+    database = tmp_path / "tessera-project.sqlite"
+    store = ProjectVersionStore(str(database))
+    r1 = store.create_project("P1", initial_snapshot())
+    changed = initial_snapshot()
+    changed["objects"]["BEAM-01"]["depth_mm"] = 500
+    r2 = store.commit_snapshot("P1", changed, expected_head_revision_id=r1)
+    store.close()
+
+    reopened = ProjectVersionStore(str(database))
+    assert reopened.branch_head("P1")["revision_id"] == r2
+    history = reopened.history("P1")
+    assert [item["revision_id"] for item in history] == [r2, r1]
+    assert reopened.get_revision(r1)["snapshot"] == initial_snapshot()
+    reopened.close()
+
+
+def test_snapshot_rejects_non_mapping_object_collection_and_invalid_ids():
+    store = ProjectVersionStore()
+    with pytest.raises(TypeError, match="objects"):
+        store.create_project("BAD-1", {"objects": []})
+    with pytest.raises(ValueError, match="object IDs"):
+        store.create_project("BAD-2", {"objects": {"": {"type": "BEAM"}}})
+    with pytest.raises(TypeError, match="mapping"):
+        store.create_project("BAD-3", ["not", "a", "snapshot"])
+
+
+def test_execution_and_evidence_links_are_immutable():
+    store = ProjectVersionStore()
+    revision = store.create_project("P1", initial_snapshot())
+    execution = store.record_execution(
+        project_id="P1", revision_id=revision, run_id="RUN-IMMUTABLE",
+        model_fingerprint="m", solver_fingerprint="s",
+        rules_fingerprint="r", result_fingerprint="o",
+    )
+    store.attach_evidence(execution, "EV-IMMUTABLE", "e")
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        store.db.execute(
+            "UPDATE executions SET result_fingerprint='changed' WHERE execution_id=?",
+            (execution,),
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        store.db.execute(
+            "UPDATE evidence_links SET evidence_fingerprint='changed' WHERE evidence_id=?",
+            ("EV-IMMUTABLE",),
+        )
