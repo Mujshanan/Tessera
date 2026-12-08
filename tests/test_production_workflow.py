@@ -145,4 +145,19 @@ def test_workflow_cache_and_execution_ledger_survive_process_restart(tmp_path):
     ).fetchone()[0]
     assert event_count > 0
     assert cache_count >= 7
+
+    # After restart, a load-only revision must be able to consume the cached
+    # model (including integer node IDs and tuple coordinates) and rerun analysis.
+    changed_load = make_truss_snapshot(load_N=130_000.0)
+    r2 = reopened_store.commit_snapshot(
+        "M3-DURABLE", changed_load, expected_head_revision_id=revision,
+        message="Change load after process restart",
+    )
+    third = second_workflow.run(r2, "M3-DURABLE-003")
+    assert third["report"] is not None
+    assert second_workflow.call_counts["model"] == 0
+    assert second_workflow.call_counts["quantities"] == 0
+    assert second_workflow.call_counts["solver"] == 1
+    assert second_workflow.call_counts["reference"] == 1
+    assert second_workflow.call_counts["cal"] == 1
     reopened_store.close()
