@@ -101,6 +101,7 @@ def test_etabs_adapter_rejects_inconsistent_or_nonfinite_result_arrays():
     bridge = FakeEtabsBridge()
     adapter = EtabsReadOnlyAdapter(bridge)
     adapter.open_model(r"C:\Models\frame.edb")
+    bridge.select_output_case("DEAD")
     payload = bridge.get_frame_forces("F1")
     payload["P"] = [-10.0]
     with pytest.raises(EtabsDataError, match="NumberResults"):
