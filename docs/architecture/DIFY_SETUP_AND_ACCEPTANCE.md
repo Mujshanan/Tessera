@@ -47,16 +47,40 @@ A leading `-` in `git submodule status` means the submodule is not initialized. 
 
 ## Run the unmodified Dify baseline
 
-Use Dify's official self-hosting/development instructions at the pinned revision. Start with the supported Docker Compose deployment and its compatible API, worker and middleware services. Do not copy only the frontend directory or substitute a mocked API and call that a working baseline.
+The pinned upstream revision's Docker deployment guide is `platform/dify/docker/README.md`. It requires:
+- Docker Engine with a running daemon;
+- Docker Compose **v2.35.0 or later**;
+- OpenSSL;
+- at least 2 CPU cores and 4 GiB RAM as stated in the upstream README.
+
+From the Tessera repository root, initialize the submodule first, then:
+
+```bash
+cd platform/dify/docker
+cp .env.example .env
+openssl rand -hex 32
+```
+
+Put the generated value in `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN` in the local `.env`. Keep the default `COMPOSE_PROFILES=weaviate,postgresql,collaboration` for the default bundled deployment. Then run:
+
+```bash
+docker compose up -d
+docker compose ps --all
+```
+
+Wait for long-running services and health checks. The one-time `init_permissions` service is expected to exit with code 0. Complete initial setup at `http://localhost/install`.
+
+Use the exact upstream instructions for optional settings, upgrades, production security and troubleshooting. Do not commit the populated `.env`, generated tokens, database volumes, uploads, or runtime data. Do not copy only the frontend directory or substitute a mocked API and call that a working baseline.
+
+### Record the environment
 
 Before running, record:
 - host OS and architecture;
 - Docker Engine and Docker Compose versions;
 - available CPU, memory and disk;
 - the Dify commit SHA;
-- the exact commands and environment configuration used.
-
-Do not commit secrets, populated `.env` files, database volumes, uploads, or generated runtime data.
+- the exact commands and environment configuration used;
+- service health status and any startup errors.
 
 ## Acceptance checklist
 
@@ -87,4 +111,6 @@ LFX is a later optional adapter for Langflow-compatible flow definitions. It is 
 
 ## Current status
 
-The repository records the upstream submodule pointer. This documentation and its CI guard do not claim that Dify has been cloned, built, deployed, or runtime-tested. Those acceptance checks remain pending until run on a Docker-capable host.
+The GitHub Actions integrity workflow has passed for both push and pull-request events. It initialized the submodule and verified the exact pin and upstream licence file. This is a repository-integrity check, not a Dify application runtime test.
+
+The full Dify stack has not yet been built or started, and the create/connect/save/reopen acceptance test remains pending until run on a Docker-capable host.
