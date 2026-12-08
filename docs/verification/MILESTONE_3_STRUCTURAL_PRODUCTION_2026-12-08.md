@@ -15,7 +15,7 @@ The M3 fixture connects:
 7. revision-bound evidence and execution fingerprints;
 8. review report with explicit engineer-approval boundary.
 
-The workflow is headless. No graphical interface is required to execute the demonstration.
+The workflow is headless. No graphical interface is required to execute the demonstration. Workflow task events and typed task outputs are persisted in the same project SQLite database; a new workflow instance can recover cached outputs after a process restart.
 
 ## Demonstration model
 
@@ -34,7 +34,8 @@ This is a software integration fixture, not a building design or a code-complian
 
 Notebook project: `CAL-VILLA-QUANTITY-001 — Revision and Evidence Demo`  
 Notebook ID: `6f4aa6f728f14b36ba5a9a392a3467a6`  
-Deepnote run ID: `abde25f7-41fd-482a-addc-2d95581b5579`
+Initial Deepnote run ID: `abde25f7-41fd-482a-addc-2d95581b5579`  
+Durable-restart Deepnote run ID: `3aae3409-1f59-4a3a-9751-afbb4990a6f2`
 
 Observed:
 - Initial revision completed all workflow tasks.
@@ -46,12 +47,13 @@ Observed:
 - The analytical model and quantity takeoff were reused from cache; solver, reference, CAL, evidence and report tasks reran.
 - The previous execution became STALE and the new execution was CURRENT.
 - Setting member area to zero caused model generation to fail and blocked solver, reference, quantities, CAL, evidence and report.
+- A second workflow instance was started after closing and reopening the file-backed SQLite project store. It recovered 29 workflow events and 11 cached task outputs. Model, solver, reference, quantities and CAL handlers did not execute again; only revision/run-specific evidence and report handlers ran.
 
 The quantity is gross prismatic member volume only. It excludes connections, gussets, bolts, welds, fabrication waste, coatings and secondary steel.
 
 ## CI verification
 
-GitHub Actions run `48076450955` passed on Python 3.12 and 3.13. The suite reported **29 passed** on Python 3.12; both matrix jobs completed successfully.
+GitHub Actions run `48077475913` passed on Python 3.12 and 3.13. The suite reported **30 passed** on Python 3.12; both matrix jobs completed successfully.
 
 ## Engineering and software boundaries
 
@@ -68,5 +70,5 @@ GitHub Actions run `48076450955` passed on Python 3.12 and 3.13. The suite repor
 2. Add structural-model validation for load paths, restraints, connectivity, units and model completeness.
 3. Add independent design checks and an explicit code/ruleset version boundary.
 4. Add an ETABS adapter comparison on a carefully specified benchmark, while treating software-to-software agreement as corroboration rather than physical ground truth.
-5. Persist workflow task outputs and execution ledger in the project store rather than relying on the workflow engine's current in-memory cache.
+5. Qualify SQLite backup/restore and concurrent access behaviour; current persistence is a local single-node baseline.
 6. Expose task lineage, changed objects, stale evidence and review decisions to the future dashboard.
