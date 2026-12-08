@@ -109,3 +109,40 @@ def test_workflow_refuses_to_execute_a_non_head_revision():
     with pytest.raises(ValueError, match="branch head"):
         workflow.run(r1, "M3-OLD-REVISION")
     assert store.branch_head("M3-HEAD")["revision_id"] == r2
+
+
+def test_workflow_cache_and_execution_ledger_survive_process_restart(tmp_path):
+    database = tmp_path / "m3-durable-project.sqlite"
+    store = ProjectVersionStore(str(database))
+    snapshot = make_truss_snapshot()
+    revision = store.create_project("M3-DURABLE", snapshot)
+
+    first_workflow = TrussProductionWorkflow(store, "M3-DURABLE")
+    first = first_workflow.run(revision, "M3-DURABLE-001")
+    assert first["report"] is not None
+    first_execution = first["report"]["execution_id"]
+    store.close()
+
+    reopened_store = ProjectVersionStore(str(database))
+    second_workflow = TrussProductionWorkflow(reopened_store, "M3-DURABLE")
+    second = second_workflow.run(revision, "M3-DURABLE-002")
+    assert second["report"] is not None
+
+    # Cached typed outputs are restored from SQLite; only revision/run-specific
+    # evidence and the report are regenerated.
+    for task in ("model", "solver", "reference", "quantities", "cal"):
+        assert second_workflow.call_counts[task] == 0
+    assert second_workflow.call_counts["evidence"] == 1
+    assert second_workflow.call_counts["report"] == 1
+
+    assert reopened_store.execution_status(first_execution)["status"] == "CURRENT"
+    assert reopened_store.execution_status(second["report"]["execution_id"])["status"] == "CURRENT"
+    event_count = reopened_store.db.execute(
+        "SELECT COUNT(*) FROM task_events"
+    ).fetchone()[0]
+    cache_count = reopened_store.db.execute(
+        "SELECT COUNT(*) FROM workflow_cache"
+    ).fetchone()[0]
+    assert event_count > 0
+    assert cache_count >= 7
+    reopened_store.close()
