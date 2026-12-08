@@ -74,7 +74,7 @@ class EtabsReadOnlyAdapter:
       - open_model(path) -> integer return code
       - get_model_identity() -> {api_version, etabs_version, model_path}
       - get_present_units() -> {force, length, temperature}
-      - select_output_case(case_name) -> integer return code
+      - select_output_case(case_name) -> integer return code (bridge first clears prior output selections)
       - get_frame_forces(frame_object) -> {return_code, NumberResults, arrays...}
       - get_base_reactions() -> {return_code, NumberResults, arrays...}
 
@@ -220,6 +220,7 @@ class EtabsReadOnlyAdapter:
             "frame_results": frame_results,
             "base_reactions": base_reactions,
             "model_mutated": False,
+            "result_selection_state_modified": True,
             "analysis_executed": False,
             "saved_to_source_model": False,
         }
