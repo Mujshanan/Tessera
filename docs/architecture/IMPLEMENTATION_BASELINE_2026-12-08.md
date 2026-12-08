@@ -1,6 +1,6 @@
 # Tessera implementation baseline — 2026-12-08
 
-**Status:** Milestone 1 consolidation baseline established; full milestone remains in progress  
+**Status:** Milestone 1 consolidation baseline established; draft PR open for review  
 **Repository branch:** `milestone-1/consolidation-baseline`  
 **Deepnote project:** CAL-VILLA-QUANTITY-001 — Revision and Evidence Demo
 
