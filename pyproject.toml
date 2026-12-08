@@ -22,6 +22,8 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["tessera_core*", "tessera_adapters*"]
+namespaces = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
