@@ -82,7 +82,7 @@ def test_workflow_engine_caches_and_invalidates_by_upstream_fingerprint():
     wf.add_task(TaskDef("REPORT", "report", "1", "report", {},
                         handler("report", lambda c: c["upstream"]["ANALYSIS"])))
     wf.add_task(TaskDef("BEAM", "beam", "1", "report", {"beam": "B1"},
-                        handler("beam", lambda c: {"status": "unchanged"}))
+                        handler("beam", lambda c: {"status": "unchanged"})))
     for a, b in [("PARAM", "GEOM"), ("GEOM", "ANALYSIS"), ("ANALYSIS", "REPORT")]:
         wf.depends_on(a, b)
 
