@@ -348,6 +348,9 @@ class TrussProductionWorkflow:
         self._active_run_id = run_id
         self.engine.tasks["STRUCTURE_INPUT"].static_inputs = deepcopy(structure)
         self.engine.tasks["LOAD_INPUT"].static_inputs = deepcopy(load_case)
+        self.engine.tasks["EVIDENCE"].static_inputs = {
+            "revision_id": revision_id, "run_id": run_id,
+        }
         states = self.engine.run(run_id, revision_id=revision_id)
         report = self.engine.tasks["REPORT"].output if states.get("REPORT") == "SUCCEEDED" else None
         return {
