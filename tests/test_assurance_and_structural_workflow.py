@@ -114,6 +114,9 @@ def test_end_to_end_workflow_revision_and_fail_closed_gate():
         wf.depends_on(upstream, downstream)
 
     first = wf.run("RUN-1")
+    if not all(state == "SUCCEEDED" for state in first.values()):
+        print("FIRST_STATES", first)
+        print("LEDGER_EVENTS", wf.ledger.db.execute("SELECT task_id, state, event_json FROM task_events").fetchall())
     assert all(state == "SUCCEEDED" for state in first.values()), first
     report = wf.tasks["REPORT"].output
     assert report["release_status"] == "READY_FOR_ENGINEER_REVIEW"
