@@ -89,7 +89,7 @@ def test_end_to_end_workflow_revision_and_fail_closed_gate():
     wf.add_task(TaskDef("CAL", "independent_reconciliation", "0.1", "cal-rules-0.1", {},
         count("cal", lambda ctx: verify_structural_results(
             ctx["upstream"]["SOLVER"], ctx["upstream"]["REFERENCE"]
-        )))
+        ))))
     wf.add_task(TaskDef("EVIDENCE", "evidence_record", "0.1", "cal-core-0.1", {},
         count("evidence", lambda ctx: create_evidence_record(
             project_id="P1",
@@ -97,7 +97,7 @@ def test_end_to_end_workflow_revision_and_fail_closed_gate():
             model_fingerprint="fingerprint-placeholder",
             solver_identity={"name": "OpenSeesPy", "version": "3.8.0.0"},
             verification=ctx["upstream"]["CAL"], run_id="RUN",
-        )))
+        ))))
     wf.add_task(TaskDef("REPORT", "review_report", "0.1", "report", {},
         count("report", lambda ctx: {
             "release_status": "READY_FOR_ENGINEER_REVIEW",
