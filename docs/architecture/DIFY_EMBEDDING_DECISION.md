@@ -60,4 +60,4 @@ No engineering node may bypass Tessera execution policy, CAL assurance, or evide
 
 ## Current implementation state
 
-This decision record does not itself import Dify source or prove a successful build. The target branch currently contains the Tessera roadmap baseline; the Dify source import and runtime verification remain outstanding.
+This decision record accompanies a committed Git submodule pin at `platform/dify` (see `.gitmodules`) pointing to the upstream commit above. The submodule pointer is committed, but the Dify working tree has not been cloned/initialized in a local build environment; dependency installation, environment configuration, editor startup, and runtime acceptance checks remain outstanding.
