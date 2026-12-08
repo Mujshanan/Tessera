@@ -10,6 +10,7 @@ Dify is pinned as an upstream Git submodule at `platform/dify`. It is an optiona
 
 - [Dify integration decision](docs/architecture/DIFY_EMBEDDING_DECISION.md)
 - [Setup and baseline acceptance guide](docs/architecture/DIFY_SETUP_AND_ACCEPTANCE.md)
+- [Proposed visual workflow contract](docs/architecture/TESSERA_VISUAL_WORKFLOW_CONTRACT_PROPOSAL.md)
 - [Pinned upstream repository](https://github.com/langgenius/dify)
 
 Clone with submodules initialized:
