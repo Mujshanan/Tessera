@@ -44,7 +44,7 @@ LFX remains an optional execution adapter for compatible Langflow flow definitio
 2. Initialize and verify the submodule at the recorded commit.
 3. Reproduce an unmodified Dify editor baseline using its compatible backend and required middleware.
 4. Verify that a simple workflow can be created, connected, saved, and reopened.
-5. Define and review Tessera node, port, graph, and execution contracts.
+5. Review the proposed Tessera node, port, graph, and execution contract in `docs/architecture/TESSERA_VISUAL_WORKFLOW_CONTRACT_PROPOSAL.md`; freeze it only after open decisions are resolved.
 6. Add a Dify-to-Tessera translation boundary and optional LFX adapter.
 7. Only then introduce structural engineering nodes and a small end-to-end structural workflow.
 
@@ -69,4 +69,4 @@ The integration branch contains:
 
 ## Current implementation state
 
-The GitHub repository records the upstream submodule pointer and now includes setup documentation and an automated integrity guard. These repository changes do not establish that the Dify application has been built or started. The workflow has not yet been observed passing, and the editor create/connect/save/reopen acceptance test remains pending on a Docker-capable host.
+The GitHub repository records the upstream submodule pointer and now includes setup documentation and an automated integrity guard. These repository changes do not establish that the Dify application has been built or started. The integrity workflow has passed for both push and pull-request events, including submodule initialization and exact pin/licence checks. This does not establish that the Dify application has been built or started. The editor create/connect/save/reopen acceptance test remains pending on a Docker-capable host.
