@@ -48,12 +48,13 @@ Observed:
 - The previous execution became STALE and the new execution was CURRENT.
 - Setting member area to zero caused model generation to fail and blocked solver, reference, quantities, CAL, evidence and report.
 - A second workflow instance was started after closing and reopening the file-backed SQLite project store. It recovered 29 workflow events and 11 cached task outputs. Model, solver, reference, quantities and CAL handlers did not execute again; only revision/run-specific evidence and report handlers ran.
+- After restart, a further load-only revision successfully reused the cached model (including integer node identifiers and tuple coordinates) while rerunning solver, reference and CAL. This checks that persistent cache serialization preserves the data types required by the structural adapter.
 
 The quantity is gross prismatic member volume only. It excludes connections, gussets, bolts, welds, fabrication waste, coatings and secondary steel.
 
 ## CI verification
 
-GitHub Actions run `48077475913` passed on Python 3.12 and 3.13. The suite reported **30 passed** on Python 3.12; both matrix jobs completed successfully.
+GitHub Actions run `48077740169` passed on Python 3.12 and 3.13. The suite reported **30 passed** on Python 3.12; both matrix jobs completed successfully.
 
 ## Engineering and software boundaries
 
