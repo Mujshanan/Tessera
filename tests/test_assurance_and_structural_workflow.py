@@ -5,7 +5,7 @@ import pytest
 from tessera_adapters.opensees_truss import direct_stiffness, run_opensees
 from tessera_core.assurance import (
     create_evidence_record, make_audit_event, verify_audit_chain,
-    verify_evidence_record, verify_structural_results,
+    stable_digest, verify_evidence_record, verify_structural_results,
 )
 from tessera_core.workflow import TaskDef, WorkflowEngine
 
@@ -94,7 +94,7 @@ def test_end_to_end_workflow_revision_and_fail_closed_gate():
         count("evidence", lambda ctx: create_evidence_record(
             project_id="P1",
             revision_id=ctx["upstream"]["INPUT"]["revision"],
-            model_fingerprint="fingerprint-placeholder",
+            model_fingerprint=stable_digest(ctx["upstream"]["INPUT"]["model"]),
             solver_identity={"name": "OpenSeesPy", "version": "3.8.0.0"},
             verification=ctx["upstream"]["CAL"], run_id="RUN",
         ))))
@@ -109,7 +109,7 @@ def test_end_to_end_workflow_revision_and_fail_closed_gate():
     for upstream, downstream in [
         ("INPUT", "SOLVER"), ("INPUT", "REFERENCE"),
         ("SOLVER", "CAL"), ("REFERENCE", "CAL"),
-        ("CAL", "EVIDENCE"), ("EVIDENCE", "REPORT"),
+        ("CAL", "EVIDENCE"), ("INPUT", "EVIDENCE"), ("EVIDENCE", "REPORT"),
     ]:
         wf.depends_on(upstream, downstream)
 
