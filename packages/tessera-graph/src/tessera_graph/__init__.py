@@ -8,6 +8,7 @@ from .manifests import (
 )
 from .models import (
     Edge,
+    ExternalInputContract,
     GraphEnvelope,
     NodeInstance,
     NodeManifest,
@@ -21,6 +22,7 @@ from .validation import Diagnostic, SUPPORTED_CONTRACT_VERSION, validate_graph
 __all__ = [
     "Diagnostic",
     "Edge",
+    "ExternalInputContract",
     "GraphEnvelope",
     "ManifestRegistry",
     "NodeInstance",
