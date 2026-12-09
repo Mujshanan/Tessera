@@ -41,7 +41,7 @@ The stress ceiling is a symmetric numerical constraint on absolute axial stress.
 7. Rebuild the selected candidate and compare OpenSeesPy against the independent NumPy direct-stiffness solution.
 8. Mark the result successful only when the optimizer reports success, constraints are satisfied, and the final solver comparison passes.
 
-The result retains the input model fingerprint, selected areas, objective, constraints response, candidate history and solver-comparison errors.
+The result retains both the input model fingerprint and the fingerprint of the selected candidate model, selected areas, objective, physical constraint margins, candidate history and solver-comparison errors. The candidate fingerprint identifies the exact canonical model with the optimized section areas; it is distinct from the unchanged input-model fingerprint. Expected candidate-level numerical failures are recorded as infeasible, while unexpected programming errors are allowed to surface rather than being silently converted into infeasibility.
 
 ## Expected benchmark behaviour
 
