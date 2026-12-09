@@ -95,6 +95,12 @@ def validate_graph(graph: GraphEnvelope, registry: ManifestRegistry) -> tuple[Di
     for field_name in ("graph_id", "graph_revision", "project_id"):
         if not getattr(graph, field_name).strip():
             add("IDENTITY_REQUIRED", f"{field_name} must not be empty", field_name)
+    for source_field in ("editor", "workflow_id", "workflow_revision", "imported_at"):
+        value = graph.source.get(source_field)
+        if not isinstance(value, str) or not value.strip():
+            add("SOURCE_PROVENANCE_REQUIRED",
+                f"source.{source_field} must be a non-empty string",
+                f"source.{source_field}")
 
     nodes: dict[str, Any] = {}
     manifests: dict[str, NodeManifest] = {}
