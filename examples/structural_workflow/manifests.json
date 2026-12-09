@@ -298,11 +298,7 @@
           "unit": null,
           "cardinality": "one",
           "required": true,
-          "domain": "structural.response-metrics",
-          "provenance_guarantees": [
-            "source-bound",
-            "analysis-result-bound"
-          ]
+          "domain": "structural.response-metrics"
         },
         {
           "name": "model_validation_report",
