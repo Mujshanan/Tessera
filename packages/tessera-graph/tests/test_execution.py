@@ -1,9 +1,10 @@
 import unittest
 
 from tessera_graph import (
-    AuthorizationGrant, Edge, ExternalInputContract, GraphEnvelope, InputSnapshotRef,
-    ManifestRegistry, NodeInstance, NodeManifest, PortRef, PortSpec,
-    authorize_graph, compile_execution_plan, create_execution_request,
+    AuthorizationGrant, CALDisposition, Edge, ExternalInputContract, GraphEnvelope,
+    InputSnapshotRef, ManifestRegistry, NodeExecutionRecord, NodeInstance,
+    NodeManifest, OutputArtifact, PortRef, PortSpec, authorize_graph,
+    build_execution_result, compile_execution_plan, create_execution_request,
 )
 
 SOURCE = {
@@ -170,6 +171,120 @@ class ExecutionBoundaryTests(unittest.TestCase):
                 external_plan, external_graph, substituted_subject,
                 request_id="request-2", model_revision="model-r7",
                 input_snapshots=(snapshot,), cal_policy_version="cal-policy-1",
+            )
+
+
+    def test_success_result_binds_outputs_runtime_and_cal_evidence(self):
+        registry, graph, grant = setup_case()
+        plan = compile_execution_plan(graph, registry, grant, compiler_version="0.1.0")
+        request = create_execution_request(
+            plan, graph, grant, request_id="request-result",
+            model_revision="model-r7", input_snapshots=(),
+            cal_policy_version="cal-policy-1",
+        )
+        records = (
+            NodeExecutionRecord("source", "succeeded"),
+            NodeExecutionRecord(
+                "solve", "succeeded",
+                outputs=(OutputArtifact(
+                    "solve", "result", "artifact://results/displacement",
+                    "b" * 64, "application/json",
+                ),),
+            ),
+        )
+        cal = CALDisposition(
+            "admitted", "cal-policy-1", "cal://decision/1",
+            ("cal://evidence/1",),
+        )
+        result = build_execution_result(
+            plan, request, execution_id="execution-1", state="succeeded",
+            runtime_version="tessera-runtime-0.1",
+            solver_versions=(("linear-static", "2.0.0"),),
+            node_records=records, cal=cal,
+        )
+        self.assertEqual(result.state, "succeeded")
+        self.assertEqual(result.model_revision, "model-r7")
+        self.assertEqual(result.node_records[1].outputs[0].content_sha256, "b" * 64)
+        self.assertEqual(len(result.result_sha256), 64)
+
+    def test_success_result_requires_cal_admission_and_requested_outputs(self):
+        registry, graph, grant = setup_case()
+        plan = compile_execution_plan(graph, registry, grant, compiler_version="0.1.0")
+        request = create_execution_request(
+            plan, graph, grant, request_id="request-result",
+            model_revision="model-r7", input_snapshots=(),
+            cal_policy_version="cal-policy-1",
+        )
+        records = (
+            NodeExecutionRecord("source", "succeeded"),
+            NodeExecutionRecord("solve", "succeeded"),
+        )
+        with self.assertRaisesRegex(ValueError, "missing one or more requested outputs"):
+            build_execution_result(
+                plan, request, execution_id="execution-1", state="succeeded",
+                runtime_version="runtime-1", solver_versions=(),
+                node_records=records,
+                cal=CALDisposition("admitted", "cal-policy-1", "cal://decision/1", ("cal://e/1",)),
+            )
+        output_records = (
+            records[0],
+            NodeExecutionRecord("solve", "succeeded", outputs=(OutputArtifact(
+                "solve", "result", "artifact://result", "c" * 64,
+            ),)),
+        )
+        with self.assertRaisesRegex(ValueError, "requires CAL admission"):
+            build_execution_result(
+                plan, request, execution_id="execution-1", state="succeeded",
+                runtime_version="runtime-1", solver_versions=(),
+                node_records=output_records,
+                cal=CALDisposition("pending", "cal-policy-1"),
+            )
+
+    def test_failed_result_records_node_failure_and_rejected_cal(self):
+        registry, graph, grant = setup_case()
+        plan = compile_execution_plan(graph, registry, grant, compiler_version="0.1.0")
+        request = create_execution_request(
+            plan, graph, grant, request_id="request-failed",
+            model_revision="model-r7", input_snapshots=(),
+            cal_policy_version="cal-policy-1",
+        )
+        result = build_execution_result(
+            plan, request, execution_id="execution-failed", state="failed",
+            runtime_version="runtime-1", solver_versions=(),
+            node_records=(
+                NodeExecutionRecord("source", "succeeded"),
+                NodeExecutionRecord("solve", "failed", diagnostics=()),
+            ),
+            cal=CALDisposition("rejected", "cal-policy-1", "cal://decision/reject", ("cal://evidence/fail",)),
+        )
+        self.assertEqual(result.state, "failed")
+
+    def test_result_rejects_missing_node_records_and_bad_output_hash(self):
+        registry, graph, grant = setup_case()
+        plan = compile_execution_plan(graph, registry, grant, compiler_version="0.1.0")
+        request = create_execution_request(
+            plan, graph, grant, request_id="request-invalid",
+            model_revision="model-r7", input_snapshots=(),
+            cal_policy_version="cal-policy-1",
+        )
+        with self.assertRaisesRegex(ValueError, "missing node execution records"):
+            build_execution_result(
+                plan, request, execution_id="execution-1", state="failed",
+                runtime_version="runtime-1", solver_versions=(),
+                node_records=(NodeExecutionRecord("source", "succeeded"),),
+                cal=CALDisposition("pending", "cal-policy-1"),
+            )
+        with self.assertRaisesRegex(ValueError, "invalid output SHA-256"):
+            build_execution_result(
+                plan, request, execution_id="execution-1", state="failed",
+                runtime_version="runtime-1", solver_versions=(),
+                node_records=(
+                    NodeExecutionRecord("source", "succeeded"),
+                    NodeExecutionRecord("solve", "failed", outputs=(OutputArtifact(
+                        "solve", "result", "artifact://bad", "not-a-hash",
+                    ),)),
+                ),
+                cal=CALDisposition("pending", "cal-policy-1"),
             )
 
     def test_request_rejects_changed_graph_or_wrong_source_reference(self):
