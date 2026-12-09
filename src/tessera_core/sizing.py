@@ -216,13 +216,36 @@ def optimize_truss_areas(
     def inequality_constraints(areas: np.ndarray) -> np.ndarray:
         return evaluate(areas)["constraints"]
 
+    def inequality_constraints_jacobian(areas: np.ndarray) -> np.ndarray:
+        # Central finite differences are more stable than SLSQP's default
+        # forward differences for the OpenSees-evaluated response constraints.
+        values = np.asarray(areas, dtype=float)
+        jacobian = np.empty((count + 1, count), dtype=float)
+        for index in range(count):
+            step = max(1.0e-9, abs(values[index]) * 1.0e-4)
+            lower = max(cfg.area_min_m2, values[index] - step)
+            upper = min(cfg.area_max_m2, values[index] + step)
+            lower_areas = values.copy()
+            upper_areas = values.copy()
+            lower_areas[index] = lower
+            upper_areas[index] = upper
+            jacobian[:, index] = (
+                inequality_constraints(upper_areas)
+                - inequality_constraints(lower_areas)
+            ) / (upper - lower)
+        return jacobian
+
     optimization = minimize(
         objective,
         x0,
         method="SLSQP",
         jac=objective_gradient,
         bounds=[(cfg.area_min_m2, cfg.area_max_m2)] * count,
-        constraints=[{"type": "ineq", "fun": inequality_constraints}],
+        constraints=[{
+            "type": "ineq",
+            "fun": inequality_constraints,
+            "jac": inequality_constraints_jacobian,
+        }],
         options={"maxiter": cfg.max_iterations, "ftol": cfg.ftol, "disp": False},
     )
 
