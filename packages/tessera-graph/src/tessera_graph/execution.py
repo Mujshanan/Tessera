@@ -352,3 +352,195 @@ def create_execution_request(
         cal_policy_version=cal_policy_version,
         request_sha256=_canonical_digest(base),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionDiagnostic:
+    code: str
+    message: str
+    severity: str = "error"
+
+
+@dataclass(frozen=True, slots=True)
+class OutputArtifact:
+    node_id: str
+    port: str
+    artifact_ref: str
+    content_sha256: str
+    media_type: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NodeExecutionRecord:
+    node_id: str
+    status: str
+    started_at: str | None = None
+    completed_at: str | None = None
+    outputs: tuple[OutputArtifact, ...] = ()
+    diagnostics: tuple[ExecutionDiagnostic, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class CALDisposition:
+    status: str
+    policy_version: str
+    decision_ref: str | None = None
+    evidence_refs: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionResult:
+    result_version: str
+    execution_id: str
+    request_sha256: str
+    plan_sha256: str
+    project_id: str
+    graph_id: str
+    graph_revision: str
+    model_revision: str
+    state: str
+    runtime_version: str
+    solver_versions: tuple[tuple[str, str], ...]
+    node_records: tuple[NodeExecutionRecord, ...]
+    cal: CALDisposition
+    result_sha256: str
+
+
+def build_execution_result(
+    plan: CompiledExecutionPlan,
+    request: ExecutionRequest,
+    *,
+    execution_id: str,
+    state: str,
+    runtime_version: str,
+    solver_versions: tuple[tuple[str, str], ...],
+    node_records: tuple[NodeExecutionRecord, ...],
+    cal: CALDisposition,
+) -> ExecutionResult:
+    """Validate and fingerprint a final execution-result record.
+
+    The caller is expected to be a trusted runtime/evidence service. This
+    function does not verify signatures, timestamps, output bytes, or CAL
+    evidence; it validates record consistency and content-addressed references.
+    """
+    if request.plan_sha256 != plan.plan_sha256:
+        raise ValueError("execution request does not reference this plan")
+    if (request.project_id, request.graph_id, request.graph_revision) != (
+        plan.project_id, plan.graph_id, plan.graph_revision
+    ):
+        raise ValueError("execution request identity differs from plan")
+    for name, value in (("execution_id", execution_id), ("runtime_version", runtime_version)):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{name} must be non-empty")
+    if state not in {"succeeded", "failed", "abstained", "cancelled"}:
+        raise ValueError("unsupported final execution state")
+    if cal.policy_version != request.cal_policy_version:
+        raise ValueError("CAL disposition policy version differs from execution request")
+    if cal.status not in {"pending", "admitted", "rejected", "abstained", "not-required"}:
+        raise ValueError("unsupported CAL disposition")
+    cal_required = any(
+        node.cal_policy not in {"none", "not-required", "optional"} for node in plan.nodes
+    )
+    if cal_required and cal.status == "not-required":
+        raise ValueError("plan requires CAL; disposition cannot be not-required")
+    if cal.status in {"admitted", "rejected", "abstained"}:
+        if not isinstance(cal.decision_ref, str) or not cal.decision_ref.strip():
+            raise ValueError("final CAL disposition requires a decision reference")
+        if not cal.evidence_refs or any(
+            not isinstance(item, str) or not item.strip() for item in cal.evidence_refs
+        ):
+            raise ValueError("final CAL disposition requires non-empty evidence references")
+    elif cal.decision_ref is not None or cal.evidence_refs:
+        raise ValueError("pending/not-required CAL disposition cannot carry final evidence")
+
+    expected_nodes = set(plan.execution_order)
+    by_node: dict[str, NodeExecutionRecord] = {}
+    for record in node_records:
+        if record.node_id not in expected_nodes:
+            raise ValueError(f"execution result contains unknown node: {record.node_id}")
+        if record.node_id in by_node:
+            raise ValueError(f"duplicate node execution record: {record.node_id}")
+        if record.status not in {"succeeded", "failed", "skipped", "abstained", "cancelled"}:
+            raise ValueError(f"unsupported node status for {record.node_id}: {record.status}")
+        by_node[record.node_id] = record
+        for output in record.outputs:
+            if output.node_id != record.node_id:
+                raise ValueError(f"output artifact is attributed to the wrong node: {record.node_id}")
+            if not isinstance(output.port, str) or not output.port.strip():
+                raise ValueError("output port must be non-empty")
+            if not isinstance(output.artifact_ref, str) or not output.artifact_ref.strip():
+                raise ValueError("output artifact_ref must be non-empty")
+            if not isinstance(output.content_sha256, str) or not _SHA256.fullmatch(output.content_sha256):
+                raise ValueError(f"invalid output SHA-256 for {record.node_id}.{output.port}")
+    missing_nodes = sorted(expected_nodes - set(by_node))
+    if missing_nodes:
+        raise ValueError("missing node execution records: " + ", ".join(missing_nodes))
+
+    flattened_outputs = [
+        output for record in node_records for output in record.outputs
+    ]
+    output_keys = [(item.node_id, item.port) for item in flattened_outputs]
+    if len(output_keys) != len(set(output_keys)):
+        raise ValueError("duplicate output artifact record")
+    requested = set(request.requested_outputs)
+    actual = {f"{item.node_id}.{item.port}" for item in flattened_outputs}
+    if state == "succeeded":
+        if any(record.status != "succeeded" for record in node_records):
+            raise ValueError("successful execution requires every node to succeed")
+        if not requested.issubset(actual):
+            raise ValueError("successful execution is missing one or more requested outputs")
+        if cal_required and cal.status != "admitted":
+            raise ValueError("successful execution requires CAL admission")
+        if not cal_required and cal.status not in {"admitted", "not-required"}:
+            raise ValueError("successful execution has a non-accepting CAL disposition")
+    elif state == "failed":
+        if not any(record.status == "failed" for record in node_records) and cal.status != "rejected":
+            raise ValueError("failed execution requires a failed node or rejected CAL disposition")
+    elif state == "abstained":
+        if not any(record.status == "abstained" for record in node_records) and cal.status != "abstained":
+            raise ValueError("abstained execution requires a node or CAL abstention")
+    elif state == "cancelled":
+        if not any(record.status == "cancelled" for record in node_records):
+            raise ValueError("cancelled execution requires a cancelled node")
+
+    if not isinstance(solver_versions, tuple) or any(
+        not isinstance(pair, tuple) or len(pair) != 2
+        or any(not isinstance(value, str) or not value.strip() for value in pair)
+        for pair in solver_versions
+    ):
+        raise ValueError("solver_versions must be pairs of non-empty strings")
+    if len(solver_versions) != len(set(solver_versions)):
+        raise ValueError("solver_versions must not contain duplicates")
+
+    ordered_records = tuple(sorted(node_records, key=lambda item: item.node_id))
+    base = {
+        "result_version": "0.1",
+        "execution_id": execution_id,
+        "request_sha256": request.request_sha256,
+        "plan_sha256": plan.plan_sha256,
+        "project_id": request.project_id,
+        "graph_id": request.graph_id,
+        "graph_revision": request.graph_revision,
+        "model_revision": request.model_revision,
+        "state": state,
+        "runtime_version": runtime_version,
+        "solver_versions": [list(pair) for pair in sorted(solver_versions)],
+        "node_records": [asdict(item) for item in ordered_records],
+        "cal": asdict(cal),
+    }
+    return ExecutionResult(
+        result_version="0.1",
+        execution_id=execution_id,
+        request_sha256=request.request_sha256,
+        plan_sha256=plan.plan_sha256,
+        project_id=request.project_id,
+        graph_id=request.graph_id,
+        graph_revision=request.graph_revision,
+        model_revision=request.model_revision,
+        state=state,
+        runtime_version=runtime_version,
+        solver_versions=tuple(sorted(solver_versions)),
+        node_records=ordered_records,
+        cal=cal,
+        result_sha256=_canonical_digest(base),
+    )
