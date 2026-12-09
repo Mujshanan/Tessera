@@ -102,6 +102,33 @@ class GraphValidationTests(unittest.TestCase):
         self.assertIn("EXTERNAL_INPUT_PROVENANCE_UNSATISFIED", codes)
         self.assertIn("EXTERNAL_INPUT_DOMAIN_REQUIREMENT_UNSATISFIED", codes)
 
+    def test_external_input_contract_rejects_malformed_guarantee_tokens(self):
+        graph = GraphEnvelope("0.1", "g", "r", "p",
+            (NodeInstance("n", "tessera.test.solver", "1.0.0", {"method": "linear"}),), (),
+            declared_inputs=(PortRef("n", "load"),), source=SOURCE,
+            external_input_contracts=(ExternalInputContract(
+                "n", "load", "project://load-case/LC1",
+                domain="structural.force",
+                provenance_guarantees=(42,),
+                domain_guarantees=("load-case-defined",),
+            ),))
+        codes = {item.code for item in validate_graph(graph, registry())}
+        self.assertIn("EXTERNAL_INPUT_TOKENS_INVALID", codes)
+
+    def test_duplicate_external_input_contract_is_rejected(self):
+        contract = ExternalInputContract(
+            "n", "load", "project://load-case/LC1",
+            domain="structural.force",
+            provenance_guarantees=("source-bound",),
+            domain_guarantees=("load-case-defined",),
+        )
+        graph = GraphEnvelope("0.1", "g", "r", "p",
+            (NodeInstance("n", "tessera.test.solver", "1.0.0", {"method": "linear"}),), (),
+            declared_inputs=(PortRef("n", "load"),), source=SOURCE,
+            external_input_contracts=(contract, contract))
+        codes = {item.code for item in validate_graph(graph, registry())}
+        self.assertIn("EXTERNAL_INPUT_CONTRACT_DUPLICATE", codes)
+
     def test_external_input_contract_cannot_float_without_declaration(self):
         graph = GraphEnvelope("0.1", "g", "r", "p",
             (NodeInstance("n", "tessera.test.solver", "1.0.0", {"method": "linear"}),), (),
