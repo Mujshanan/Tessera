@@ -1,7 +1,7 @@
 import unittest
 
 from tessera_graph import (
-    Edge, GraphEnvelope, ManifestRegistry, NodeInstance, NodeManifest,
+    Edge, ExternalInputContract, GraphEnvelope, ManifestRegistry, NodeInstance, NodeManifest,
     PortRef, PortSpec, graph_from_dict, validate_graph,
 )
 
@@ -70,8 +70,52 @@ class GraphValidationTests(unittest.TestCase):
     def test_external_input_satisfies_required_port(self):
         graph = GraphEnvelope("0.1", "g", "r", "p",
             (NodeInstance("n", "tessera.test.solver", "1.0.0", {"method": "linear"}),), (),
-            declared_inputs=(PortRef("n", "load"),), source=SOURCE)
+            declared_inputs=(PortRef("n", "load"),), source=SOURCE,
+            external_input_contracts=(ExternalInputContract(
+                "n", "load", "project://load-case/LC1",
+                domain="structural.force",
+                provenance_guarantees=("source-bound",),
+                domain_guarantees=("load-case-defined",),
+            ),))
         self.assertEqual(validate_graph(graph, registry()), ())
+
+
+    def test_external_input_requires_source_contract(self):
+        graph = GraphEnvelope("0.1", "g", "r", "p",
+            (NodeInstance("n", "tessera.test.solver", "1.0.0", {"method": "linear"}),), (),
+            declared_inputs=(PortRef("n", "load"),), source=SOURCE)
+        codes = {item.code for item in validate_graph(graph, registry())}
+        self.assertIn("EXTERNAL_INPUT_CONTRACT_REQUIRED", codes)
+
+    def test_external_input_contract_must_satisfy_provenance_and_domain(self):
+        graph = GraphEnvelope("0.1", "g", "r", "p",
+            (NodeInstance("n", "tessera.test.solver", "1.0.0", {"method": "linear"}),), (),
+            declared_inputs=(PortRef("n", "load"),), source=SOURCE,
+            external_input_contracts=(ExternalInputContract(
+                "n", "load", "project://unverified/input",
+                domain="structural.displacement",
+                provenance_guarantees=("generated",),
+                domain_guarantees=("mesh-checked",),
+            ),))
+        codes = {item.code for item in validate_graph(graph, registry())}
+        self.assertIn("EXTERNAL_INPUT_DOMAIN_MISMATCH", codes)
+        self.assertIn("EXTERNAL_INPUT_PROVENANCE_UNSATISFIED", codes)
+        self.assertIn("EXTERNAL_INPUT_DOMAIN_REQUIREMENT_UNSATISFIED", codes)
+
+    def test_external_input_contract_cannot_float_without_declaration(self):
+        graph = GraphEnvelope("0.1", "g", "r", "p",
+            (NodeInstance("n", "tessera.test.solver", "1.0.0", {"method": "linear"}),), (),
+            declared_inputs=(PortRef("n", "load"),), source=SOURCE,
+            external_input_contracts=(ExternalInputContract(
+                "n", "load", "project://load-case/LC1",
+                domain="structural.force",
+                provenance_guarantees=("source-bound",),
+                domain_guarantees=("load-case-defined",),
+            ), ExternalInputContract(
+                "n", "not-a-port", "project://orphan",
+            )))
+        codes = {item.code for item in validate_graph(graph, registry())}
+        self.assertIn("EXTERNAL_INPUT_CONTRACT_UNDECLARED", codes)
 
     def test_edge_rejects_missing_provenance_guarantee(self):
         manifests = ManifestRegistry()
