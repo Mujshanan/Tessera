@@ -109,8 +109,10 @@ def _canonical_digest(value: Any) -> str:
 
 
 def _graph_payload(graph: GraphEnvelope) -> dict[str, Any]:
-    """Canonical graph meaning; source/layout metadata remain included."""
-    return asdict(graph)
+    """Canonical graph meaning, excluding non-authoritative editor metadata."""
+    payload = asdict(graph)
+    payload.pop("metadata", None)
+    return payload
 
 
 def _topological_order(graph: GraphEnvelope) -> tuple[str, ...]:
@@ -153,11 +155,19 @@ def authorize_graph(
         value = getattr(grant, field_name)
         if not isinstance(value, str) or not value.strip():
             reject("AUTH_GRANT_FIELD_REQUIRED", f"{field_name} must be non-empty")
+    if not isinstance(grant.permissions, tuple) or any(
+        not isinstance(item, str) or not item.strip() for item in grant.permissions
+    ):
+        reject("AUTH_PERMISSIONS_INVALID", "permissions must be a tuple of non-empty strings")
+    if not isinstance(grant.capabilities, tuple) or any(
+        not isinstance(item, str) or not item.strip() for item in grant.capabilities
+    ):
+        reject("AUTH_CAPABILITIES_INVALID", "capabilities must be a tuple of non-empty strings")
     if grant.project_id != graph.project_id:
         reject("AUTH_PROJECT_MISMATCH", "grant is not scoped to this project")
     if grant.graph_id != graph.graph_id or grant.graph_revision != graph.graph_revision:
         reject("AUTH_GRAPH_REVISION_MISMATCH", "grant is not scoped to this exact graph revision")
-    if "workflow.execute" not in grant.permissions:
+    if isinstance(grant.permissions, tuple) and "workflow.execute" not in grant.permissions:
         reject("AUTH_PERMISSION_MISSING", "grant lacks workflow.execute permission")
     if grant.approval_status not in {"approved", "not-required"}:
         reject("AUTH_APPROVAL_REQUIRED", "graph approval is pending, rejected or unspecified")
@@ -172,17 +182,12 @@ def authorize_graph(
             )
             continue
         required.update(manifest.required_capabilities)
-    missing = sorted(required - set(grant.capabilities))
-    if missing:
-        reject("AUTH_CAPABILITY_MISSING", "grant lacks capabilities: " + ", ".join(missing))
-    if not isinstance(grant.permissions, tuple) or any(
-        not isinstance(item, str) or not item.strip() for item in grant.permissions
+    if isinstance(grant.capabilities, tuple) and all(
+        isinstance(item, str) and item.strip() for item in grant.capabilities
     ):
-        reject("AUTH_PERMISSIONS_INVALID", "permissions must be non-empty strings")
-    if not isinstance(grant.capabilities, tuple) or any(
-        not isinstance(item, str) or not item.strip() for item in grant.capabilities
-    ):
-        reject("AUTH_CAPABILITIES_INVALID", "capabilities must be non-empty strings")
+        missing = sorted(required - set(grant.capabilities))
+        if missing:
+            reject("AUTH_CAPABILITY_MISSING", "grant lacks capabilities: " + ", ".join(missing))
     return tuple(errors)
 
 
