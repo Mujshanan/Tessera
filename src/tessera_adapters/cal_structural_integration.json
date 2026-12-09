@@ -1,0 +1,23 @@
+{
+  "schema": "TESSERA-CAL-STRUCTURAL-INTEGRATION-0.1",
+  "cal_distribution": "cal-certified-automation-loop",
+  "cal_commit": "466d234358b5191636ee3a7625cbd2ec0891e88b",
+  "tessera_adapter": "tessera_adapters.cal_engine.CALStructuralGate",
+  "ledger": "separate SQLite EvidenceLedger",
+  "artifact_roles": [
+    "solver",
+    "verifier",
+    "policy",
+    "configuration"
+  ],
+  "version_binding": [
+    "project_id",
+    "revision_id",
+    "model_fingerprint",
+    "software_version",
+    "policy_hash",
+    "verifier_hash"
+  ],
+  "authorization": "explicit host-configured service-principal grant; not human authentication",
+  "engineer_approval": "retained in Tessera report as AWAITING_ENGINEER"
+}
