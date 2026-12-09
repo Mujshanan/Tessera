@@ -1,0 +1,336 @@
+"""Authorization-gated compilation and immutable execution-request contracts.
+
+This module defines contracts only. It does not authenticate principals, issue
+authorization grants, execute implementations, resolve artifact references,
+or provide CAL certification. Those responsibilities belong to trusted
+Tessera services and must be enforced again at runtime.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from .manifests import manifest_digest
+from .models import GraphEnvelope
+from .registry import ManifestRegistry
+from .validation import validate_graph
+
+
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorizationGrant:
+    """A decision record issued by a trusted authorization service.
+
+    A caller-supplied instance is not proof of identity or permission. Runtime
+    admission must verify its issuer, signature, revocation and validity.
+    """
+    grant_id: str
+    issuer: str
+    subject_id: str
+    project_id: str
+    graph_id: str
+    graph_revision: str
+    permissions: tuple[str, ...]
+    capabilities: tuple[str, ...]
+    approval_status: str
+    policy_version: str
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorizationDiagnostic:
+    code: str
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
+class NodePlanEntry:
+    node_id: str
+    type_id: str
+    version: str
+    manifest_sha256: str
+    implementation_ref: str
+    execution_class: str
+    determinism_policy: str
+    cal_policy: str
+
+
+@dataclass(frozen=True, slots=True)
+class CompiledExecutionPlan:
+    plan_version: str
+    compiler_version: str
+    project_id: str
+    graph_id: str
+    graph_revision: str
+    graph_sha256: str
+    execution_order: tuple[str, ...]
+    nodes: tuple[NodePlanEntry, ...]
+    required_capabilities: tuple[str, ...]
+    authorization_grant_id: str
+    authorization_policy_version: str
+    plan_sha256: str
+
+
+@dataclass(frozen=True, slots=True)
+class InputSnapshotRef:
+    node_id: str
+    port: str
+    source_ref: str
+    content_sha256: str
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionRequest:
+    request_id: str
+    plan_sha256: str
+    project_id: str
+    graph_id: str
+    graph_revision: str
+    graph_sha256: str
+    model_revision: str
+    input_snapshots: tuple[InputSnapshotRef, ...]
+    requested_outputs: tuple[str, ...]
+    subject_id: str
+    authorization_grant_id: str
+    cal_policy_version: str
+    request_sha256: str
+
+
+def _canonical_digest(value: Any) -> str:
+    payload = json.dumps(
+        value, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=False, allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _graph_payload(graph: GraphEnvelope) -> dict[str, Any]:
+    """Canonical graph meaning; source/layout metadata remain included."""
+    return asdict(graph)
+
+
+def _topological_order(graph: GraphEnvelope) -> tuple[str, ...]:
+    adjacency = {node.node_id: set() for node in graph.nodes}
+    indegree = {node.node_id: 0 for node in graph.nodes}
+    for edge in graph.edges:
+        source, target = edge.source.node_id, edge.target.node_id
+        if source in adjacency and target in adjacency and target not in adjacency[source]:
+            adjacency[source].add(target)
+            indegree[target] += 1
+    ready = sorted(node_id for node_id, degree in indegree.items() if degree == 0)
+    order: list[str] = []
+    while ready:
+        node_id = ready.pop(0)
+        order.append(node_id)
+        for target in sorted(adjacency[node_id]):
+            indegree[target] -= 1
+            if indegree[target] == 0:
+                ready.append(target)
+                ready.sort()
+    return tuple(order)
+
+
+def authorize_graph(
+    graph: GraphEnvelope,
+    registry: ManifestRegistry,
+    grant: AuthorizationGrant,
+) -> tuple[AuthorizationDiagnostic, ...]:
+    """Check a trusted grant's declared scope against this graph.
+
+    The issuer's cryptographic and live policy checks are intentionally outside
+    this pure contract function.
+    """
+    errors: list[AuthorizationDiagnostic] = []
+
+    def reject(code: str, message: str) -> None:
+        errors.append(AuthorizationDiagnostic(code, message))
+
+    for field_name in ("grant_id", "issuer", "subject_id", "policy_version"):
+        value = getattr(grant, field_name)
+        if not isinstance(value, str) or not value.strip():
+            reject("AUTH_GRANT_FIELD_REQUIRED", f"{field_name} must be non-empty")
+    if grant.project_id != graph.project_id:
+        reject("AUTH_PROJECT_MISMATCH", "grant is not scoped to this project")
+    if grant.graph_id != graph.graph_id or grant.graph_revision != graph.graph_revision:
+        reject("AUTH_GRAPH_REVISION_MISMATCH", "grant is not scoped to this exact graph revision")
+    if "workflow.execute" not in grant.permissions:
+        reject("AUTH_PERMISSION_MISSING", "grant lacks workflow.execute permission")
+    if grant.approval_status not in {"approved", "not-required"}:
+        reject("AUTH_APPROVAL_REQUIRED", "graph approval is pending, rejected or unspecified")
+
+    required: set[str] = set()
+    for node in graph.nodes:
+        manifest = registry.resolve_for_execution(node.type_id, node.version)
+        if manifest is None:
+            reject(
+                "AUTH_NODE_NOT_EXECUTABLE",
+                f"{node.type_id}@{node.version} is not an active exact-version manifest",
+            )
+            continue
+        required.update(manifest.required_capabilities)
+    missing = sorted(required - set(grant.capabilities))
+    if missing:
+        reject("AUTH_CAPABILITY_MISSING", "grant lacks capabilities: " + ", ".join(missing))
+    if not isinstance(grant.permissions, tuple) or any(
+        not isinstance(item, str) or not item.strip() for item in grant.permissions
+    ):
+        reject("AUTH_PERMISSIONS_INVALID", "permissions must be non-empty strings")
+    if not isinstance(grant.capabilities, tuple) or any(
+        not isinstance(item, str) or not item.strip() for item in grant.capabilities
+    ):
+        reject("AUTH_CAPABILITIES_INVALID", "capabilities must be non-empty strings")
+    return tuple(errors)
+
+
+def compile_execution_plan(
+    graph: GraphEnvelope,
+    registry: ManifestRegistry,
+    grant: AuthorizationGrant,
+    *,
+    compiler_version: str,
+) -> CompiledExecutionPlan:
+    """Compile a valid, authorized graph into a deterministic immutable plan.
+
+    This is a contract compiler, not an executor or CAL admission service.
+    """
+    graph_errors = tuple(item for item in validate_graph(graph, registry) if item.severity == "error")
+    if graph_errors:
+        details = "; ".join(f"{item.code}: {item.message}" for item in graph_errors)
+        raise ValueError("graph validation failed: " + details)
+    auth_errors = authorize_graph(graph, registry, grant)
+    if auth_errors:
+        details = "; ".join(f"{item.code}: {item.message}" for item in auth_errors)
+        raise PermissionError("graph authorization failed: " + details)
+    if not isinstance(compiler_version, str) or not compiler_version.strip():
+        raise ValueError("compiler_version must be non-empty")
+
+    entries: list[NodePlanEntry] = []
+    required: set[str] = set()
+    for node in sorted(graph.nodes, key=lambda item: item.node_id):
+        manifest = registry.resolve_for_execution(node.type_id, node.version)
+        if manifest is None:  # defensive re-check at compilation boundary
+            raise PermissionError(f"manifest is not executable: {node.type_id}@{node.version}")
+        required.update(manifest.required_capabilities)
+        entries.append(NodePlanEntry(
+            node_id=node.node_id,
+            type_id=node.type_id,
+            version=node.version,
+            manifest_sha256=manifest_digest(manifest),
+            implementation_ref=manifest.implementation_ref,
+            execution_class=manifest.execution_class,
+            determinism_policy=manifest.determinism_policy,
+            cal_policy=manifest.cal_policy,
+        ))
+
+    base = {
+        "plan_version": "0.1",
+        "compiler_version": compiler_version,
+        "project_id": graph.project_id,
+        "graph_id": graph.graph_id,
+        "graph_revision": graph.graph_revision,
+        "graph_sha256": _canonical_digest(_graph_payload(graph)),
+        "execution_order": list(_topological_order(graph)),
+        "nodes": [asdict(item) for item in entries],
+        "required_capabilities": sorted(required),
+        "authorization_grant_id": grant.grant_id,
+        "authorization_policy_version": grant.policy_version,
+    }
+    return CompiledExecutionPlan(
+        plan_version=base["plan_version"],
+        compiler_version=base["compiler_version"],
+        project_id=base["project_id"],
+        graph_id=base["graph_id"],
+        graph_revision=base["graph_revision"],
+        graph_sha256=base["graph_sha256"],
+        execution_order=tuple(base["execution_order"]),
+        nodes=tuple(entries),
+        required_capabilities=tuple(base["required_capabilities"]),
+        authorization_grant_id=base["authorization_grant_id"],
+        authorization_policy_version=base["authorization_policy_version"],
+        plan_sha256=_canonical_digest(base),
+    )
+
+
+def create_execution_request(
+    plan: CompiledExecutionPlan,
+    graph: GraphEnvelope,
+    grant: AuthorizationGrant,
+    *,
+    request_id: str,
+    model_revision: str,
+    input_snapshots: tuple[InputSnapshotRef, ...],
+    cal_policy_version: str,
+) -> ExecutionRequest:
+    """Bind a compiled plan to exact model and content-addressed input snapshots."""
+    if (plan.project_id, plan.graph_id, plan.graph_revision) != (
+        graph.project_id, graph.graph_id, graph.graph_revision
+    ):
+        raise ValueError("plan and graph identity/revision do not match")
+    if plan.graph_sha256 != _canonical_digest(_graph_payload(graph)):
+        raise ValueError("graph content differs from the compiled plan")
+    if plan.authorization_grant_id != grant.grant_id:
+        raise PermissionError("execution request grant differs from compiled plan")
+    if (grant.project_id, grant.graph_id, grant.graph_revision) != (
+        graph.project_id, graph.graph_id, graph.graph_revision
+    ):
+        raise PermissionError("authorization grant scope does not match graph")
+    for name, value in (
+        ("request_id", request_id),
+        ("model_revision", model_revision),
+        ("cal_policy_version", cal_policy_version),
+    ):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{name} must be non-empty")
+
+    declared = {(item.node_id, item.port): item for item in graph.external_input_contracts}
+    snapshots: dict[tuple[str, str], InputSnapshotRef] = {}
+    for snapshot in input_snapshots:
+        key = (snapshot.node_id, snapshot.port)
+        if key in snapshots:
+            raise ValueError(f"duplicate input snapshot for {snapshot.node_id}.{snapshot.port}")
+        if key not in declared:
+            raise ValueError(f"input snapshot is not a declared external input: {key}")
+        if snapshot.source_ref != declared[key].source_ref:
+            raise ValueError(f"input source reference mismatch for {snapshot.node_id}.{snapshot.port}")
+        if not isinstance(snapshot.content_sha256, str) or not _SHA256.fullmatch(snapshot.content_sha256):
+            raise ValueError(f"invalid SHA-256 for {snapshot.node_id}.{snapshot.port}")
+        snapshots[key] = snapshot
+    missing = sorted(set(declared) - set(snapshots))
+    if missing:
+        raise ValueError("missing input snapshots: " + ", ".join(f"{n}.{p}" for n, p in missing))
+
+    ordered_snapshots = tuple(snapshots[key] for key in sorted(snapshots))
+    requested_outputs = tuple(sorted(f"{ref.node_id}.{ref.port}" for ref in graph.declared_outputs))
+    base = {
+        "request_id": request_id,
+        "plan_sha256": plan.plan_sha256,
+        "project_id": graph.project_id,
+        "graph_id": graph.graph_id,
+        "graph_revision": graph.graph_revision,
+        "graph_sha256": plan.graph_sha256,
+        "model_revision": model_revision,
+        "input_snapshots": [asdict(item) for item in ordered_snapshots],
+        "requested_outputs": list(requested_outputs),
+        "subject_id": grant.subject_id,
+        "authorization_grant_id": grant.grant_id,
+        "cal_policy_version": cal_policy_version,
+    }
+    return ExecutionRequest(
+        request_id=request_id,
+        plan_sha256=plan.plan_sha256,
+        project_id=graph.project_id,
+        graph_id=graph.graph_id,
+        graph_revision=graph.graph_revision,
+        graph_sha256=plan.graph_sha256,
+        model_revision=model_revision,
+        input_snapshots=ordered_snapshots,
+        requested_outputs=requested_outputs,
+        subject_id=grant.subject_id,
+        authorization_grant_id=grant.grant_id,
+        cal_policy_version=cal_policy_version,
+        request_sha256=_canonical_digest(base),
+    )
