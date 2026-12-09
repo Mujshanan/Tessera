@@ -1,4 +1,11 @@
 """Tessera canonical workflow graph contract, version 0.1."""
+from .manifests import (
+    canonical_manifest_json,
+    manifest_digest,
+    manifest_from_dict,
+    manifest_to_dict,
+    validate_manifest,
+)
 from .models import (
     Edge,
     GraphEnvelope,
@@ -21,6 +28,11 @@ __all__ = [
     "PortRef",
     "PortSpec",
     "SUPPORTED_CONTRACT_VERSION",
+    "canonical_manifest_json",
     "graph_from_dict",
+    "manifest_digest",
+    "manifest_from_dict",
+    "manifest_to_dict",
     "validate_graph",
+    "validate_manifest",
 ]
