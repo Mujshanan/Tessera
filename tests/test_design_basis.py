@@ -14,14 +14,14 @@ def draft_basis() -> StructuralDesignBasis:
     return StructuralDesignBasis(
         basis_id="DB-001",
         project_id="PROJECT-001",
-        jurisdiction="Example jurisdiction — to be confirmed",
-        governing_code="Building code to be selected",
-        governing_code_edition="Edition to be confirmed",
-        material_standard="Steel standard to be selected",
-        material_standard_edition="Edition to be confirmed",
+        jurisdiction="Test jurisdiction",
+        governing_code="Test Building Code",
+        governing_code_edition="2022",
+        material_standard="Test Steel Standard",
+        material_standard_edition="2022",
         design_method="LRFD",
-        occupancy_or_use="General occupancy — confirm with client",
-        risk_category="To be confirmed",
+        occupancy_or_use="Office",
+        risk_category="II",
         unit_system="SI",
         load_cases=(
             DesignLoadCase("D", "DEAD", "Project load schedule", "Dead actions"),
@@ -132,3 +132,15 @@ def test_fingerprint_changes_when_design_basis_changes():
     changed = replace(basis, risk_category="Different category")
     assert basis.fingerprint() != changed.fingerprint()
     assert len(basis.fingerprint()) == 64
+
+
+def test_placeholder_values_do_not_satisfy_design_readiness():
+    basis = replace(draft_basis(), risk_category="To be confirmed")
+    assert "risk_category" in basis.readiness_gaps()
+    with pytest.raises(ValueError, match="APPROVED_DESIGN_BASIS_INCOMPLETE"):
+        replace(
+            basis,
+            status="APPROVED",
+            approved_by="Reviewer",
+            approved_at="2026-12-09T12:00:00Z",
+        ).validate()
