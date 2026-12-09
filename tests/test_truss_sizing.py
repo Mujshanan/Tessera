@@ -5,8 +5,8 @@ from tessera_core.sizing import TrussSizingProblem, optimize_truss_areas
 
 
 def test_slsqp_sizes_three_member_truss_and_independently_verifies_result():
-    result = optimize_truss_areas(three_member_truss())
-
+    model = three_member_truss()
+    result = optimize_truss_areas(model)
     assert result.success
     assert result.status == "VERIFIED_DEMONSTRATION_CANDIDATE"
     assert len(result.areas_m2) == 3
@@ -17,15 +17,20 @@ def test_slsqp_sizes_three_member_truss_and_independently_verifies_result():
     assert result.solver_comparison["passed"]
     assert result.candidate_count > 0
     assert len(result.model_fingerprint) == 64
+    assert len(result.candidate_model_fingerprint) == 64
+    assert result.candidate_model_fingerprint != result.model_fingerprint
+    margins = result.constraint_margins
+    assert margins is not None
+    assert margins["loaded_node_displacement_margin_m"] >= -1.0e-9
+    assert min(margins["member_absolute_stress_margins_pa"]) >= -1.0e-3
+    assert min(margins["area_lower_margins_m2"]) >= 0.0
+    assert min(margins["area_upper_margins_m2"]) >= 0.0
     assert result.history
 
 
 def test_sizing_rejects_initial_areas_outside_declared_bounds():
     with pytest.raises(ValueError, match="INITIAL_AREAS_OUTSIDE_BOUNDS"):
-        optimize_truss_areas(
-            three_member_truss(),
-            initial_areas_m2=(0.0001, 0.001, 0.001),
-        )
+        optimize_truss_areas(three_member_truss(), initial_areas_m2=(0.0001, 0.001, 0.001))
 
 
 def test_sizing_problem_rejects_invalid_area_interval():
@@ -48,6 +53,7 @@ def test_result_marks_infeasible_stress_limit_as_not_successful():
     assert not result.success
     assert result.status in {
         "OPTIMIZER_FAILED",
+        "OPTIMIZER_RETURNED_INVALID_CANDIDATE",
         "CONSTRAINTS_NOT_SATISFIED",
         "INDEPENDENT_VERIFICATION_FAILED",
     }
