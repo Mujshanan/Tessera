@@ -23,7 +23,7 @@ This repository is in early consolidation. It contains extracted early core foun
 Python 3.12+ is required by the pinned OpenSeesPy 3.8.0.0 dependency. Install the package and test dependencies:
 
 ```bash
-python -m pip install -e ".[test]"
+python -m pip install -e ".[test,cal]"
 pytest
 ```
 
@@ -40,3 +40,37 @@ Passing these tests establishes agreement and correct behaviour for the declared
 ## Development
 
 See the [master roadmap](docs/roadmap/TESSERA_MASTER_DEVELOPMENT_ROADMAP.md). Keep experimental code under `prototypes/` until it has a stable interface, independent tests, dependency declarations and documented limitations.
+
+
+## Governed CAL structural workflow
+
+The M3 truss workflow can now use the separate CAL kernel through the optional
+`tessera_adapters.cal_engine.CALStructuralGate` adapter. Install the `cal`
+extra to enable it. The adapter binds the project revision, model fingerprint,
+policy/verifier versions and actual solver/verifier/policy/configuration files;
+obtains an explicit host-configured service-principal authorization; executes
+the reconciliation task through `CALEngine`; and retains a CAL EvidenceLedger
+run closure. Only a valid CAL `PASS` with a valid ledger and run closure can
+allow Tessera to create downstream evidence and a review report. `FAIL` and
+`ABSTAIN` block those stages.
+
+Example construction:
+
+```python
+from tessera_adapters.cal_engine import CALStructuralGate
+from tessera_core.production import TrussProductionWorkflow
+
+gate = CALStructuralGate(".tessera/cal-evidence.sqlite")
+workflow = TrussProductionWorkflow(
+    version_store, "PROJECT-001", cal_gate=gate
+)
+result = workflow.run(revision_id, "RUN-001")
+```
+
+The CAL dependency is pinned to a specific MovingSpace commit so the integration
+is reproducible. CAL's current package metadata marks its licence decision as
+pending; this extra is intended for controlled internal development only until
+the licensing position is resolved. The service principal is host configuration,
+not human authentication. The report still requires engineer approval.
+
+See [the CAL structural integration contract](docs/architecture/CAL_STRUCTURAL_INTEGRATION_0_1.md).
