@@ -30,6 +30,80 @@ class ExecutionLedger:
     def rows(self):
         return self.db.execute("SELECT run_id,task_id,state,cache_key,input_fingerprint,output_fingerprint FROM task_events ORDER BY event_id").fetchall()
 
+def _pack_cache_value(value):
+    """Encode Python container types without losing integer mapping keys or tuples."""
+    if isinstance(value, dict):
+        items = [
+            [_pack_cache_value(key), _pack_cache_value(item)]
+            for key, item in sorted(value.items(), key=lambda pair: (type(pair[0]).__name__, repr(pair[0])))
+        ]
+        return {"__tessera_cache_type__": "dict", "items": items}
+    if isinstance(value, tuple):
+        return {
+            "__tessera_cache_type__": "tuple",
+            "items": [_pack_cache_value(item) for item in value],
+        }
+    if isinstance(value, list):
+        return [_pack_cache_value(item) for item in value]
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    raise TypeError(f"Unsupported persistent workflow output type: {type(value).__name__}")
+
+
+def _unpack_cache_value(value):
+    if isinstance(value, list):
+        return [_unpack_cache_value(item) for item in value]
+    if isinstance(value, dict):
+        kind = value.get("__tessera_cache_type__")
+        if kind == "dict" and set(value) == {"__tessera_cache_type__", "items"}:
+            return {
+                _unpack_cache_value(key): _unpack_cache_value(item)
+                for key, item in value["items"]
+            }
+        if kind == "tuple" and set(value) == {"__tessera_cache_type__", "items"}:
+            return tuple(_unpack_cache_value(item) for item in value["items"])
+        return {key: _unpack_cache_value(item) for key, item in value.items()}
+    return value
+
+
+class SQLiteWorkflowCache:
+    """Content-addressed task-output cache stored in the project SQLite database."""
+
+    def __init__(self, connection):
+        self.db = connection
+        self.db.execute("""CREATE TABLE IF NOT EXISTS workflow_cache (
+            cache_key TEXT PRIMARY KEY,
+            output_json TEXT NOT NULL,
+            output_fingerprint TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
+        self.db.commit()
+
+    def get(self, cache_key):
+        row = self.db.execute(
+            "SELECT output_json,output_fingerprint FROM workflow_cache WHERE cache_key=?",
+            (cache_key,),
+        ).fetchone()
+        if row is None:
+            return None
+        output_json, output_fingerprint = row
+        return _unpack_cache_value(json.loads(output_json)), output_fingerprint
+
+    def set(self, cache_key, output, output_fingerprint):
+        encoded = json.dumps(
+            _pack_cache_value(output), sort_keys=True, separators=(",", ":"),
+            allow_nan=False,
+        )
+        self.db.execute(
+            """INSERT INTO workflow_cache(cache_key,output_json,output_fingerprint)
+            VALUES (?,?,?) ON CONFLICT(cache_key) DO UPDATE SET
+            output_json=excluded.output_json,
+            output_fingerprint=excluded.output_fingerprint""",
+            (cache_key, encoded, output_fingerprint),
+        )
+        self.db.commit()
+
+
 class TaskDef:
     def __init__(self, task_id, operation, version, environment, static_inputs, handler):
         self.id=task_id; self.operation=operation; self.version=version
@@ -37,15 +111,20 @@ class TaskDef:
         self.state="READY"; self.output=None; self.output_fp=None
 
 class WorkflowEngine:
-    def __init__(self, ledger=None):
+    def __init__(self, ledger=None, cache_backend=None):
         self.g=nx.DiGraph(); self.tasks={}; self.cache={}; self.ledger=ledger or ExecutionLedger()
+        self.cache_backend=cache_backend
     def add_task(self,t):
         if t.id in self.tasks: raise ValueError("duplicate task")
         self.tasks[t.id]=t; self.g.add_node(t.id)
     def depends_on(self,a,b):
         if a not in self.tasks or b not in self.tasks: raise KeyError("unknown task")
         self.g.add_edge(a,b)
-    def run(self,run_id,targets=None):
+    def run(self,run_id,targets=None,revision_id=None):
+        """Run selected tasks and tag every ledger event with its project revision."""
+        if revision_id is not None and not isinstance(revision_id, str):
+            raise TypeError("revision_id must be a string or None")
+        revision_details = {"revision_id": revision_id} if revision_id else {}
         if not nx.is_directed_acyclic_graph(self.g): raise ValueError("dependency cycle")
         selected=set(self.tasks) if targets is None else set()
         if targets is not None:
@@ -59,26 +138,30 @@ class WorkflowEngine:
             blocked=[d for d in deps if self.tasks[d].state not in {"SUCCEEDED"}]
             if blocked:
                 t.state="BLOCKED"; t.output=None; t.output_fp=None
-                self.ledger.record(run_id,tid,"BLOCKED",details={"blocked_by":blocked})
+                self.ledger.record(run_id,tid,"BLOCKED",details={**revision_details,"blocked_by":blocked})
                 results[tid]=t.state; continue
             upstream={d:self.tasks[d].output_fp for d in deps}
             input_bundle={"static_inputs":t.static_inputs,"upstream_outputs":upstream}
             input_fp=stable_hash(input_bundle)
             key=stable_hash({"operation":t.operation,"version":t.version,
                              "environment":t.environment,"input_fingerprint":input_fp})
-            if key in self.cache:
-                t.output,t.output_fp=self.cache[key]; t.state="SUCCEEDED"
-                self.ledger.record(run_id,tid,"CACHE_HIT",key,input_fp,t.output_fp)
+            cached = self.cache_backend.get(key) if self.cache_backend is not None else self.cache.get(key)
+            if cached is not None:
+                t.output,t.output_fp=cached; t.state="SUCCEEDED"
+                self.ledger.record(run_id,tid,"CACHE_HIT",key,input_fp,t.output_fp,revision_details)
             else:
-                t.state="RUNNING"; self.ledger.record(run_id,tid,"RUNNING",key,input_fp)
+                t.state="RUNNING"; self.ledger.record(run_id,tid,"RUNNING",key,input_fp,details=revision_details)
                 try:
                     t.output=t.handler({ "inputs":t.static_inputs, "upstream":{d:self.tasks[d].output for d in deps} })
                     t.output_fp=stable_hash(t.output); t.state="SUCCEEDED"
-                    self.cache[key]=(t.output,t.output_fp)
-                    self.ledger.record(run_id,tid,"SUCCEEDED",key,input_fp,t.output_fp)
+                    if self.cache_backend is not None:
+                        self.cache_backend.set(key,t.output,t.output_fp)
+                    else:
+                        self.cache[key]=(t.output,t.output_fp)
+                    self.ledger.record(run_id,tid,"SUCCEEDED",key,input_fp,t.output_fp,revision_details)
                 except Exception as exc:
                     t.state="FAILED"; t.output=None; t.output_fp=None
-                    self.ledger.record(run_id,tid,"FAILED",key,input_fp,details={"error":f"{type(exc).__name__}: {exc}"})
+                    self.ledger.record(run_id,tid,"FAILED",key,input_fp,details={**revision_details,"error":f"{type(exc).__name__}: {exc}"})
             results[tid]=t.state
         return results
 

@@ -1,10 +1,12 @@
+import json
+
 import pytest
 
 from tessera_core.parameters import (
     ParameterRegistry, ParameterSpec, regenerate_rectangular_member,
 )
 from tessera_core.peg import PEGObject, ProjectEngineeringGraph
-from tessera_core.workflow import TaskDef, WorkflowEngine
+from tessera_core.workflow import ExecutionLedger, TaskDef, WorkflowEngine
 
 
 def make_registry():
@@ -96,3 +98,46 @@ def test_workflow_engine_caches_and_invalidates_by_upstream_fingerprint():
     assert calls["analysis"] == first["analysis"] + 1
     assert calls["report"] == first["report"] + 1
     assert calls["beam"] == first["beam"]
+
+
+
+def test_peg_snapshot_round_trip_preserves_semantics_not_runtime_status():
+    peg = ProjectEngineeringGraph()
+    peg.add_object(PEGObject("P", "PARAMETER_SET", "PROJECT", "REV-1", "1", {"width": 0.3}))
+    peg.add_object(PEGObject("G", "GEOMETRY", "PROJECT", "REV-1", "1", {"area": 0.09}))
+    peg.link("P", "G", "DERIVED_FROM")
+    peg.invalidate_descendants("P")
+
+    snapshot = peg.to_snapshot()
+    assert "status" not in snapshot["objects"]["G"]
+    rebuilt = ProjectEngineeringGraph.from_snapshot(snapshot, revision_id="REV-2")
+    assert rebuilt.objects["P"].revision_id == "REV-2"
+    assert rebuilt.objects["G"].status == "CURRENT"
+    assert rebuilt.objects["G"].payload == {"area": 0.09}
+    assert rebuilt.typed_edges() == [("P", "G", "DERIVED_FROM")]
+    assert rebuilt.to_snapshot() == snapshot
+
+
+def test_workflow_ledger_records_revision_identity_without_polluting_cache():
+    calls = {"count": 0}
+
+    def handler(_context):
+        calls["count"] += 1
+        return {"result": 42}
+
+    ledger = ExecutionLedger()
+    workflow = WorkflowEngine(ledger=ledger)
+    workflow.add_task(TaskDef("TASK", "deterministic", "1", "test-env", {}, handler))
+
+    assert workflow.run("RUN-1", revision_id="REV-1")["TASK"] == "SUCCEEDED"
+    assert workflow.run("RUN-2", revision_id="REV-2")["TASK"] == "SUCCEEDED"
+    assert calls["count"] == 1
+
+    events = ledger.db.execute(
+        "SELECT run_id,event_json FROM task_events ORDER BY event_id"
+    ).fetchall()
+    recorded = [(run_id, json.loads(event_json)["details"]["revision_id"])
+                for run_id, event_json in events]
+    assert recorded == [
+        ("RUN-1", "REV-1"), ("RUN-1", "REV-1"), ("RUN-2", "REV-2")
+    ]
