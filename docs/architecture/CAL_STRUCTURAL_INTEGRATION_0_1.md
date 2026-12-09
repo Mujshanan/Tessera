@@ -20,7 +20,7 @@ CAL is not the structural solver. The current verifier checks numerical agreemen
 2. The adapter normalizes result identifiers into CAL's JSON contract without changing numeric values.
 3. A CAL `VersionManifest` binds contract, task, model fingerprint, Tessera software version, policy file digest and verifier file digest.
 4. `ArtifactAttestation` measures the actual solver adapter, verifier, policy and integration-configuration files.
-5. A host-configured service-principal grant authorizes the exact task operation, input hash and manifest hash for the `execute` scope.
+5. A host-supplied `AuthorizationService` and explicit service-principal grant authorize the exact task operation, input hash and manifest hash for the `execute` scope. Missing grants are recorded as authorization denials and cause CAL `ABSTAIN`.
 6. `CALEngine` executes the registered reconciliation operation and calls a separate verifier. The verifier returns `PASS`, `FAIL` or `ABSTAIN`.
 7. CAL persists authorization, artifact attestation, runtime measurement, run start, execution, verification, RunRecord and run completion in its SQLite EvidenceLedger.
 8. Tessera checks both ledger integrity and the exact CAL run closure. Only `PASS` plus valid evidence closure can proceed to Tessera's revision-bound evidence and review report.
