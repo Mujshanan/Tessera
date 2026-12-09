@@ -26,3 +26,15 @@ git submodule update --init --recursive
 ```
 
 The baseline build and runtime acceptance checks must be completed on a Docker-capable host before structural-engineering editor adaptations are started. See the acceptance guide for the exact checks and current limitations.
+
+## Canonical graph contract (initial implementation)
+
+The editor-independent Python package is in `packages/tessera-graph`. It provides typed graph records, a versioned node-manifest registry, JSON-envelope parsing, and deterministic graph validation. It rejects unresolved node manifests, invalid configuration settings, missing required inputs, incompatible types/schema versions/units, invalid port references, excess single-cardinality connections, duplicate edges and graph cycles.
+
+Run its standard-library test suite from the package directory:
+
+```bash
+PYTHONPATH=src python -m unittest discover -s tests -v
+```
+
+This is a structural validation layer only. It does not authorize projects, execute solvers, provide unit conversion, or certify engineering results. CAL admission and execution remain separate Tessera responsibilities. See [the contract proposal](docs/architecture/TESSERA_VISUAL_WORKFLOW_CONTRACT_PROPOSAL.md).
