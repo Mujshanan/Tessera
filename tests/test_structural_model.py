@@ -109,3 +109,21 @@ def test_malformed_support_flags_are_rejected():
     broken = replace(model, supports=(replace(model.supports[0], restrain_x=1),) + model.supports[1:])
     with pytest.raises(TypeError, match="SUPPORT_RESTRAINTS_MUST_BE_BOOLEAN"):
         broken.validate()
+
+
+def test_member_with_distinct_nodes_at_same_coordinates_is_rejected():
+    model = three_member_truss()
+    nodes = (
+        model.nodes[0],
+        replace(model.nodes[1], x_m=model.nodes[0].x_m, y_m=model.nodes[0].y_m),
+        model.nodes[2],
+    )
+    with pytest.raises(ValueError, match="MEMBER_ZERO_LENGTH"):
+        replace(model, nodes=nodes).validate()
+
+
+def test_member_with_same_start_and_end_node_is_rejected():
+    model = three_member_truss()
+    broken = replace(model, members=(replace(model.members[0], end_node=model.members[0].start_node),) + model.members[1:])
+    with pytest.raises(ValueError, match="MEMBER_ZERO_SPAN"):
+        broken.validate()
