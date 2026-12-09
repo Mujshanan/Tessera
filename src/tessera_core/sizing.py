@@ -1,0 +1,242 @@
+"""Demonstration continuous area sizing for the canonical 2D truss.
+
+The optimizer is a workflow proof of concept, not a design-code engine.
+Every SLSQP candidate is rebuilt and solved in OpenSeesPy. The final candidate
+is independently checked with the NumPy direct-stiffness reference.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from dataclasses import replace
+import math
+from typing import Any
+
+import numpy as np
+from scipy.optimize import minimize
+
+from tessera_adapters.opensees_truss import compare_solvers, run_opensees
+from .structural_model import TrussModel2D, TrussSection
+
+
+@dataclass(frozen=True)
+class TrussSizingProblem:
+    """Explicit demonstration constraints; none are code-prescribed values."""
+
+    area_min_m2: float = 2.0e-4
+    area_max_m2: float = 3.0e-3
+    max_loaded_node_vertical_displacement_m: float = 3.0e-3
+    max_absolute_axial_stress_pa: float = 100.0e6
+    max_iterations: int = 200
+    ftol: float = 1.0e-12
+
+    def validate(self) -> None:
+        values = (
+            self.area_min_m2,
+            self.area_max_m2,
+            self.max_loaded_node_vertical_displacement_m,
+            self.max_absolute_axial_stress_pa,
+            self.ftol,
+        )
+        if not all(math.isfinite(value) and value > 0.0 for value in values):
+            raise ValueError("SIZING_LIMITS_MUST_BE_POSITIVE_FINITE")
+        if self.area_min_m2 >= self.area_max_m2:
+            raise ValueError("AREA_MIN_MUST_BE_LESS_THAN_AREA_MAX")
+        if self.max_iterations < 1:
+            raise ValueError("MAX_ITERATIONS_MUST_BE_POSITIVE")
+
+
+@dataclass(frozen=True)
+class TrussSizingResult:
+    optimizer_success: bool
+    verified: bool
+    status: str
+    message: str
+    areas_m2: tuple[float, ...]
+    volume_m3: float
+    loaded_node_vertical_displacement_m: float | None
+    member_axial_stresses_pa: tuple[float, ...]
+    candidate_count: int
+    model_fingerprint: str
+    solver_comparison: dict[str, Any] | None
+    history: tuple[dict[str, Any], ...]
+
+    @property
+    def success(self) -> bool:
+        return self.optimizer_success and self.verified
+
+
+def _model_with_member_areas(
+    model: TrussModel2D, areas_m2: tuple[float, ...]
+) -> TrussModel2D:
+    """Create unique section records so each member has an independent area."""
+    if len(areas_m2) != len(model.members):
+        raise ValueError("AREA_VECTOR_LENGTH_MISMATCH")
+    section_ids = tuple(f"POC02-MEMBER-{member.id}-AREA" for member in model.members)
+    updated_members = tuple(
+        replace(member, section_id=section_id)
+        for member, section_id in zip(model.members, section_ids, strict=True)
+    )
+    sections = tuple(
+        TrussSection(section_id, float(area))
+        for section_id, area in zip(section_ids, areas_m2, strict=True)
+    )
+    return replace(model, members=updated_members, sections=sections)
+
+
+def optimize_truss_areas(
+    model: TrussModel2D,
+    problem: TrussSizingProblem | None = None,
+    initial_areas_m2: tuple[float, ...] | None = None,
+) -> TrussSizingResult:
+    """Minimize truss volume subject to demonstration displacement/stress limits.
+
+    Objective: sum(member_length * member_area).
+    Constraints: absolute vertical displacement at the loaded node and
+    symmetric absolute axial stress limits for each member. The stress ceiling
+    is only a numerical demonstration constraint; it is not buckling resistance
+    or a design-code check.
+    """
+    cfg = problem or TrussSizingProblem()
+    cfg.validate()
+    model.validate()
+    model.to_opensees_truss_adapter_dict()  # fail early for unsupported adapters
+
+    count = len(model.members)
+    if initial_areas_m2 is None:
+        section_by_id = {section.id: section for section in model.sections}
+        x0 = np.array(
+            [section_by_id[member.section_id].area_m2 for member in model.members],
+            dtype=float,
+        )
+    else:
+        x0 = np.asarray(initial_areas_m2, dtype=float)
+    if x0.shape != (count,) or not np.all(np.isfinite(x0)):
+        raise ValueError("INITIAL_AREA_VECTOR_INVALID")
+    if np.any(x0 < cfg.area_min_m2) or np.any(x0 > cfg.area_max_m2):
+        raise ValueError("INITIAL_AREAS_OUTSIDE_BOUNDS")
+
+    node_by_id = {node.id: node for node in model.nodes}
+    lengths = np.array(
+        [
+            math.hypot(
+                node_by_id[member.end_node].x_m - node_by_id[member.start_node].x_m,
+                node_by_id[member.end_node].y_m - node_by_id[member.start_node].y_m,
+            )
+            for member in model.members
+        ],
+        dtype=float,
+    )
+    loaded_node = model.loads[0].node_id
+    cache: dict[tuple[float, ...], dict[str, Any]] = {}
+    history: list[dict[str, Any]] = []
+
+    def evaluate(areas: np.ndarray) -> dict[str, Any]:
+        key = tuple(float(value) for value in areas)
+        if key in cache:
+            return cache[key]
+        try:
+            candidate_model = _model_with_member_areas(model, key)
+            adapter_model = candidate_model.to_opensees_truss_adapter_dict()
+            response = run_opensees(adapter_model, adapter_model["load_N"])
+            uy = float(response["displacements"][loaded_node][1])
+            forces = np.array(
+                [response["axial_forces"][member.id] for member in model.members],
+                dtype=float,
+            )
+            stresses = np.abs(forces) / np.asarray(key, dtype=float)
+            volume = float(np.dot(lengths, np.asarray(key, dtype=float)))
+            constraints = np.concatenate(
+                (
+                    np.array(
+                        [
+                            1.0
+                            - abs(uy)
+                            / cfg.max_loaded_node_vertical_displacement_m
+                        ]
+                    ),
+                    1.0 - stresses / cfg.max_absolute_axial_stress_pa,
+                )
+            )
+            item = {
+                "valid": True,
+                "uy_m": uy,
+                "stresses_pa": tuple(float(value) for value in stresses),
+                "volume_m3": volume,
+                "constraints": constraints,
+            }
+        except Exception as exc:  # invalid numerical candidates are infeasible
+            item = {
+                "valid": False,
+                "error": f"{type(exc).__name__}: {exc}",
+                "uy_m": None,
+                "stresses_pa": (),
+                "volume_m3": float("inf"),
+                "constraints": np.full(count + 1, -1.0e6),
+            }
+        cache[key] = item
+        history.append(
+            {
+                "areas_m2": list(key),
+                "valid": item["valid"],
+                "volume_m3": item["volume_m3"],
+                "uy_m": item["uy_m"],
+                "stresses_pa": list(item["stresses_pa"]),
+                "error": item.get("error"),
+            }
+        )
+        return item
+
+    def objective(areas: np.ndarray) -> float:
+        item = evaluate(areas)
+        return item["volume_m3"] / 1.0e-3 if item["valid"] else 1.0e9
+
+    def inequality_constraints(areas: np.ndarray) -> np.ndarray:
+        return evaluate(areas)["constraints"]
+
+    optimization = minimize(
+        objective,
+        x0,
+        method="SLSQP",
+        bounds=[(cfg.area_min_m2, cfg.area_max_m2)] * count,
+        constraints=[{"type": "ineq", "fun": inequality_constraints}],
+        options={"maxiter": cfg.max_iterations, "ftol": cfg.ftol, "disp": False},
+    )
+
+    selected_areas = tuple(float(value) for value in optimization.x)
+    final = evaluate(np.asarray(selected_areas, dtype=float))
+    feasible = final["valid"] and bool(np.all(final["constraints"] >= -1.0e-7))
+    comparison = None
+    verified = False
+    if feasible:
+        selected_model = _model_with_member_areas(model, selected_areas)
+        selected_adapter = selected_model.to_opensees_truss_adapter_dict()
+        comparison = compare_solvers(
+            selected_adapter,
+            selected_adapter["load_N"],
+        )
+        verified = bool(comparison["passed"])
+
+    optimizer_success = bool(optimization.success and feasible)
+    if not optimization.success:
+        status = "OPTIMIZER_FAILED"
+    elif not feasible:
+        status = "CONSTRAINTS_NOT_SATISFIED"
+    elif not verified:
+        status = "INDEPENDENT_VERIFICATION_FAILED"
+    else:
+        status = "VERIFIED_DEMONSTRATION_CANDIDATE"
+
+    return TrussSizingResult(
+        optimizer_success=optimizer_success,
+        verified=verified,
+        status=status,
+        message=str(optimization.message),
+        areas_m2=selected_areas,
+        volume_m3=float(final["volume_m3"]),
+        loaded_node_vertical_displacement_m=final["uy_m"],
+        member_axial_stresses_pa=tuple(final["stresses_pa"]),
+        candidate_count=len(history),
+        model_fingerprint=model.fingerprint(),
+        solver_comparison=comparison,
+        history=tuple(history),
+    )
