@@ -163,6 +163,17 @@ def validate_graph(graph: GraphEnvelope, registry: ManifestRegistry) -> tuple[Di
             add("EDGE_UNIT_MISMATCH",
                 f"unit mismatch ({source_port.unit!r} -> {target_port.unit!r}); add an explicit conversion node",
                 path)
+        if target_port.domain is not None and source_port.domain != target_port.domain:
+            add("EDGE_DOMAIN_MISMATCH",
+                f"domain mismatch ({source_port.domain!r} -> {target_port.domain!r})", path)
+        missing_provenance = sorted(set(target_port.provenance_requirements) - set(source_port.provenance_guarantees))
+        if missing_provenance:
+            add("EDGE_PROVENANCE_UNSATISFIED",
+                f"source does not guarantee required provenance: {', '.join(missing_provenance)}", path)
+        missing_domain = sorted(set(target_port.domain_requirements) - set(source_port.domain_guarantees))
+        if missing_domain:
+            add("EDGE_DOMAIN_REQUIREMENT_UNSATISFIED",
+                f"source does not guarantee required domain qualifiers: {', '.join(missing_domain)}", path)
         incoming[(edge.target.node_id, edge.target.port)].append(index)
         if edge.target.node_id not in adjacency[edge.source.node_id]:
             adjacency[edge.source.node_id].add(edge.target.node_id)
