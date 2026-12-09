@@ -29,6 +29,7 @@ class TrussSizingProblem:
     area_max_m2: float = 3.0e-3
     max_loaded_node_vertical_displacement_m: float = 3.0e-3
     max_absolute_axial_stress_pa: float = 100.0e6
+    optimizer_constraint_buffer_fraction: float = 1.0e-3
     max_iterations: int = 200
     ftol: float = 1.0e-9
 
@@ -44,6 +45,11 @@ class TrussSizingProblem:
             raise ValueError("SIZING_LIMITS_MUST_BE_POSITIVE_FINITE")
         if self.area_min_m2 >= self.area_max_m2:
             raise ValueError("AREA_MIN_MUST_BE_LESS_THAN_AREA_MAX")
+        if (
+            not math.isfinite(self.optimizer_constraint_buffer_fraction)
+            or not 0.0 <= self.optimizer_constraint_buffer_fraction < 1.0
+        ):
+            raise ValueError("OPTIMIZER_CONSTRAINT_BUFFER_FRACTION_INVALID")
         if self.max_iterations < 1:
             raise ValueError("MAX_ITERATIONS_MUST_BE_POSITIVE")
 
@@ -157,16 +163,19 @@ def optimize_truss_areas(
             )
             stresses = np.abs(forces) / np.asarray(key, dtype=float)
             volume = float(np.dot(lengths, np.asarray(key, dtype=float)))
+            # Optimize against a small, explicit interior buffer so the
+            # numerical search does not terminate exactly on a response limit.
+            # Reported physical margins below remain relative to the declared
+            # user-supplied demonstration limits.
+            buffer = cfg.optimizer_constraint_buffer_fraction
+            displacement_target = (
+                cfg.max_loaded_node_vertical_displacement_m * (1.0 - buffer)
+            )
+            stress_target = cfg.max_absolute_axial_stress_pa * (1.0 - buffer)
             constraints = np.concatenate(
                 (
-                    np.array(
-                        [
-                            1.0
-                            - abs(uy)
-                            / cfg.max_loaded_node_vertical_displacement_m
-                        ]
-                    ),
-                    1.0 - stresses / cfg.max_absolute_axial_stress_pa,
+                    np.array([1.0 - abs(uy) / displacement_target]),
+                    1.0 - stresses / stress_target,
                 )
             )
             item = {
