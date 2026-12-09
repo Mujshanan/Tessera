@@ -14,7 +14,7 @@ The M1–M3 software baseline is now integrated on `main`: parameter/PEG/workflo
 
 - [Master development roadmap](docs/roadmap/TESSERA_MASTER_DEVELOPMENT_ROADMAP.md)
 - [Detailed development plan (2026-12-09)](docs/roadmap/DETAILED_DEVELOPMENT_PLAN_2026-12-09.md)
-- [Design-basis and code-check contracts 0.1](docs/architecture/DESIGN_BASIS_AND_CODE_CHECK_CONTRACT_0_1.md)
+- [Design-basis and code-check contracts 0.1](docs/architecture/DESIGN_BASIS_CONTRACT_0_1.md)
 - [Implementation baseline](docs/architecture/IMPLEMENTATION_BASELINE_2026-12-08.md)
 - [Repository layout](docs/architecture/REPOSITORY_LAYOUT.md)
 - [Prototype archive](prototypes/README.md)
