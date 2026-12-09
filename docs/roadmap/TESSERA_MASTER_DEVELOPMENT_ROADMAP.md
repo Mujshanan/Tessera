@@ -1,7 +1,7 @@
 # Tessera Master Development Roadmap
 
 **Status:** Active roadmap  
-**Roadmap revision:** 2026-12-08  
+**Roadmap revision:** 2026-12-09  
 **Purpose:** Preserve the full Tessera product direction while sequencing implementation around demonstrable engineering value.
 
 ## Product direction
@@ -33,6 +33,20 @@ Architect for the complete project lifecycle, but implement and validate one com
 6. **M6 — Controlled AI operations.** Introduce agents to operate the established infrastructure, with sandboxed code generation, explicit permissions, CAL gates and engineer approval boundaries.
 
 The full lifecycle, template library, optimisation, cost/change control, additional disciplines, commercial deployment and maintenance workflows remain the product backlog. They are not discarded; they are promoted when the six active milestones establish their dependencies.
+
+### Current milestone status — 2026-12-09
+
+| Milestone | Status | Evidence and boundary |
+|---|---|---|
+| M1 — Consolidate existing foundations | **Completed** | PR #2 merged to `main`; package, adapters, prototypes archive and 13-test foundation |
+| M2 — Engineering version control | **Completed** | PR #3 merged; immutable SQLite revisions, branches, semantic diffs, execution/evidence links and stale-result handling |
+| M3 — Integrated structural production | **Completed as a limited vertical slice** | PR #3 merged; synthetic 3-member truss workflow, independent direct-stiffness comparison, gross quantities, revision propagation and selective reruns |
+| CAL-governed workflow | **Integrated prototype** | PR #7 merged; process-isolated CAL admission/verification; optional dependency pins CAL 0.10.0 commit `466d234...`; internal-only pending licence decision |
+| M4 — IFC interoperability | **Not started** | No real IFC import/export or physical-to-analytical mapping |
+| M5 — Unified engineering workspace | **Not started** | No production dashboard, node editor, viewer or document environment |
+| M6 — Controlled AI operations | **Not started** | Agent orchestration remains deferred |
+
+The Tessera `main` commit `7f08203531bf4b7d7f006ad3fb0c0cd1abfdf9d5` passes GitHub Actions on Python 3.12 and 3.13: **38 tests passed** on Python 3.12. This validates the declared software fixtures, not structural design-code compliance or physical adequacy.
 
 **Execution rule:** one coherent product, not six disconnected demonstrations. Every milestone must have versioned artifacts, executed tests, recorded evidence, explicit non-claims and a reviewable acceptance gate.
 
@@ -178,8 +192,16 @@ The approved active sequence above governs the immediate implementation order. T
 7. **Do not overbuild integrations.** Prioritize adapters by demonstrated workflow value and testability.
 8. **Measure the pilot.** Compare baseline and Tessera-assisted workflows using recorded evidence, not assumed productivity gains.
 
-## Current recorded starting point (2026-12-08)
+## Current recorded state (2026-12-09)
 
-Milestone 1 consolidation is underway on branch `milestone-1/consolidation-baseline` and draft PR #2. The branch contains extracted parameter, PEG, workflow and CAL assurance foundations, OpenSeesPy cantilever/truss adapters, archived prototype snapshots, architecture/verification records and a 13-test suite. Deepnote and GitHub Actions runs pass on Python 3.12 and 3.13.
+Tessera M1, M2 and M3 are integrated into `main` through PRs #2 and #3. The CAL-governed structural workflow is integrated through PR #7. The current regression suite contains 38 tests and passes on Python 3.12 and 3.13.
 
-The full M0 product acceptance gate remains **not yet demonstrated**. The current integrated fixture is a synthetic 3-member truss; there is no production project store, complete version-control subsystem, real IFC pipeline, user interface or AI-agent production orchestration.
+The integrated workflow remains a deliberately narrow software vertical slice:
+- synthetic 3-member 2D truss only;
+- OpenSeesPy solver plus independent direct-stiffness implementation under shared idealized assumptions;
+- gross prismatic member volume/mass only;
+- immutable local SQLite project revisions and execution/evidence links;
+- optional CAL 0.10.0 external-assurance sidecar, internal-only pending licensing;
+- ETABS adapter is a read-only contract tested with a fake bridge; no live ETABS 22.5 Windows/CSI API connection has been implemented or tested.
+
+The full M0 product acceptance gate remains **not yet demonstrated**. There are no complete design-code, buckling, member-resistance, connection or serviceability checks; no real IFC pipeline; no production user interface; and no AI-agent production orchestration. The next structural development target is section-area optimization only after its benchmark, constraints and independent verification requirements are specified.
