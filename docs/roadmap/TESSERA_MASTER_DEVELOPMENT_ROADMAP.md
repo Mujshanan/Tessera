@@ -21,12 +21,27 @@ The versioned `.tessera` project store is intended to be the authoritative proje
 
 Architect for the complete project lifecycle, but implement and validate one complete vertical workflow before expanding breadth.
 
-## Near-term delivery gate
+## Approved active development sequence
+
+**This sequence is the current execution authority, approved 2026-12-08.** It supersedes the earlier ordering that placed the ETABS read-only spike ahead of repository consolidation. The broader product vision below remains intact.
+
+1. **M1 — Consolidate existing foundations.** Establish one coherent repository, extract reusable parameter/PEG/workflow/CAL and adapter code, declare dependencies, preserve prototypes separately, and create repeatable regression tests.
+2. **M2 — Engineering version control.** Implement immutable project snapshots, branches for alternatives, semantic model diffs, execution history, evidence-to-version links, restore/compare, and stale-result protection.
+3. **M3 — Integrated structural production workflow.** Connect parameterisation → canonical/analytical model → solver → independent CAL checks → quantities → report. Demonstrate revision propagation and selective reruns on one fully specified structural project.
+4. **M4 — IFC interoperability.** Add real IFC import/export, identity preservation, physical-to-analytical mapping, information-loss detection and revision comparison.
+5. **M5 — Unified engineering workspace.** Build the operations dashboard, visual node editor, Three.js viewer and PDF/documentation environment over one shared project state.
+6. **M6 — Controlled AI operations.** Introduce agents to operate the established infrastructure, with sandboxed code generation, explicit permissions, CAL gates and engineer approval boundaries.
+
+The full lifecycle, template library, optimisation, cost/change control, additional disciplines, commercial deployment and maintenance workflows remain the product backlog. They are not discarded; they are promoted when the six active milestones establish their dependencies.
+
+**Execution rule:** one coherent product, not six disconnected demonstrations. Every milestone must have versioned artifacts, executed tests, recorded evidence, explicit non-claims and a reviewable acceptance gate.
+
+## Product-level acceptance gate
 
 ### M0 — Verified End-to-End Engineering Workflow
 
-**Priority:** Immediate  
-**Purpose:** Prove that the central Tessera architecture works in a real engineering workflow. This is a milestone within the original roadmap, not a replacement for it.
+**Priority:** Product acceptance gate after M1–M6  
+**Purpose:** Prove that the consolidated architecture works in a real engineering workflow. M0 is the product-level acceptance gate reached through the six approved active milestones; it is not the first implementation task.
 
 **Target demonstration**
 
@@ -42,9 +57,9 @@ A small structural-engineering workflow that can:
 8. Re-execute only the affected workflow stages, while retaining revision history.
 9. Present the resulting evidence and outstanding engineering decisions for engineer review and approval.
 
-**Initial integration spike**
+**Deferred commercial integration spike**
 
-Use ETABS 22.5.0 as the first specialist-application integration target. Begin with a strictly read-only connection to an already-open instance. Inspect and record application version, model path, units and storeys. Do not modify the model during this first connection test. Use the native CSI API; do not base this proof of concept on the BHoM ETABS Toolkit, which is not compatible with the target 22.5.0 version.
+After the M3 OpenSeesPy-based workflow is reproducible, add ETABS 22.5.0 as a specialist-application integration target. Begin with a strictly read-only connection to an already-open instance. Inspect and record application version, model path, units and storeys. Do not modify the model during this first connection test. Use the native CSI API; do not base this proof of concept on the BHoM ETABS Toolkit, which is not compatible with the target 22.5.0 version.
 
 **M0 work packages**
 
@@ -78,71 +93,79 @@ M0 does not require a complete architectural-to-BOQ platform, broad MEP automati
 
 ## Master development sequence
 
-M0 is the immediate proof gate. The following stages remain the original broader product direction and proceed in dependency order; they are not discarded.
+The approved active sequence above governs the immediate implementation order. The following capability areas describe what each stage builds toward and what follows the first six milestones.
 
-### Stage 1 — Platform foundation
+### M1 — Consolidate existing foundations
 
-- Stabilize the runtime boundary and typed node/port contracts.
-- Establish the versioned `.tessera` project store and migration strategy.
-- Define canonical engineering objects, revisions, provenance and evidence references.
-- Establish deterministic execution semantics, error handling and reproducibility.
-- Keep UI, API, MCP and orchestration adapters outside the core execution authority.
+- Audit the existing Deepnote prototypes and repository artifacts.
+- Extract reusable parameter, PEG, workflow, CAL and adapter modules.
+- Separate archived experiments from importable source.
+- Pin supported runtime dependencies and establish automated CI.
+- Reconcile historical tests, source records and limitations.
 
-**Exit condition:** core project and execution contracts can be tested independently of the UI and any one external application.
+**Exit condition:** one coherent repository with reproducible baseline tests and documented remaining gaps.
 
-### Stage 2 — Workflow authoring and orchestration
+### M2 — Engineering version control
 
-- Develop the visual graph editor and schema-driven node inspector.
-- Support typed inputs/outputs, dependencies, validation and execution state.
-- Integrate Dify as an optional authoring/orchestration layer where useful.
-- Expose selected operations through API and MCP without creating competing sources of truth.
+- Define canonical project/revision identifiers and immutable snapshots.
+- Support design branches and alternative proposals.
+- Implement semantic element/property/geometry diffs.
+- Link workflow executions and evidence to exact input, rule and solver versions.
+- Implement dependency-aware stale-result invalidation and restore/compare.
 
-**Exit condition:** an engineer can author, inspect and execute a validated workflow through the supported interfaces.
+**Exit condition:** an engineer can compare, branch, restore and trace project revisions without stale results appearing current.
 
-### Stage 3 — CAL and engineering assurance
+### M3 — Integrated structural production workflow
 
-- Formalize gate, verification, abstention and approval semantics.
-- Separate solver results from independent checks.
-- Preserve evidence, assumptions, versions, warnings and failure reasons.
-- Add audit views and reproducible execution records.
+- Connect parameter engine, PEG, workflow engine, OpenSeesPy and CAL.
+- Add quantity extraction and traceable report generation.
+- Demonstrate a fully specified structural benchmark/project.
+- Revise one parameter and prove affected-task reruns and unaffected-task reuse.
+- Add ETABS read-only inspection after the open-solver workflow is stable.
 
-**Exit condition:** each workflow run has a traceable assurance record, and failed or incomplete checks cannot be represented as approved.
+**Exit condition:** one repeatable input-to-report structural workflow with independent verification, evidence and controlled revision propagation.
 
-### Stage 4 — Application and data integrations
+### M4 — IFC interoperability
 
-- Expand specialist-application adapters, beginning with validated high-value integrations.
-- Develop IFC, DXF and other data-exchange adapters as bounded interfaces.
-- Add import/export validation and round-trip tests where applicable.
-- Treat external application outputs as sourced data with explicit provenance.
+- Add IfcOpenShell-based IFC import/export.
+- Preserve IFC identities and source provenance.
+- Map physical building objects to analytical structural objects.
+- Validate units, connectivity, supports, releases, loads and analytical assumptions.
+- Detect missing mappings and information loss.
+- Compare IFC revisions and classify added, removed, modified and ambiguous objects.
 
-**Exit condition:** integrations are contract-tested, version-aware and do not bypass CAL or the project record.
+**Exit condition:** a real IFC fixture can be imported, mapped, validated and revision-compared without silent loss of required engineering information.
 
-### Stage 5 — Engineering templates and project lifecycle
+### M5 — Unified engineering workspace
 
-- Build reusable structural templates first, then expand to architectural, MEP and multidisciplinary workflows.
-- Connect calculations, drawings, quantities/BoQ, reports and schedules through explicit dependencies.
-- Support project-wide change-impact analysis and controlled regeneration of affected deliverables.
-- Establish a governed template/data library with versioning and validation.
+- Build dashboard, node editor, Three.js viewer and PDF/documentation surfaces.
+- Keep all views bound to one canonical project state and version history.
+- Show workflow status, AI activity, exceptions, verification, costs and approvals.
+- Connect model elements to calculations, quantities, drawings and evidence.
+- Make review/approval and issue status visible.
 
-**Exit condition:** at least one real project can be managed across multiple linked engineering deliverables with traceable revisions.
+**Exit condition:** engineers can operate and review the same project through the four coordinated surfaces.
 
-### Stage 6 — Optimization and decision support
+### M6 — Controlled AI operations
 
-- Add optimization engines as replaceable services behind declared interfaces.
-- Use open-source/headless engines where appropriate for exploration.
-- Enforce engineering constraints and independent verification before presenting candidates.
-- Report trade-offs, assumptions, feasibility and unresolved checks; preserve engineer authority.
+- Integrate the agent orchestration layer after the core execution contracts are stable.
+- Introduce specialist agents for intake, modelling, integrations, analysis, optimisation, documentation and revisions.
+- Sandbox generated code and test it before production use.
+- Enforce tool permissions, CAL gates and explicit human approvals.
+- Record agent identity, instructions, tool calls and outputs in project history.
 
-**Exit condition:** candidate alternatives are reproducible and independently checked before engineering acceptance.
+**Exit condition:** agents can complete approved repetitive engineering tasks while assumptions, verification failures and professional decisions remain under explicit control.
 
-### Stage 7 — Production and commercial readiness
+### Beyond M6 — Lifecycle and commercial expansion
 
-- Add managed hosting, multi-project operation, permissions and collaboration.
-- Harden security, backups, migrations, observability and operational recovery.
-- Package premium templates, integrations, onboarding and support.
-- Run real pilot projects and measure time, rework, traceability and quality outcomes.
+- Expand the versioned engineering template library for elements, systems and whole structures.
+- Add optimisation engines and verified alternative selection.
+- Connect quantities, rates, cost baselines and change-impact reporting.
+- Extend from proposal and concept design through detailed design, tender, construction, as-built and maintenance.
+- Add multidisciplinary workflows, managed hosting, collaboration, permissions, backups and commercial services.
+- Validate productivity and quality improvements through real consultancy pilots.
 
-**Exit condition:** a pilot customer can use Tessera on a real project with documented operational controls and measurable value.
+**Exit condition:** a pilot consultancy can manage linked engineering deliverables and changes across the intended lifecycle with measurable operational value.
 
 ## Development rules
 
@@ -157,10 +180,6 @@ M0 is the immediate proof gate. The following stages remain the original broader
 
 ## Current recorded starting point (2026-12-08)
 
-The repository contains prototype branches for the Dify/VS Code bridge and ETABS v22 Python adapter, plus a separate CAL truss proof of concept. These are prototypes, not evidence that M0 has passed. The first action under M0 is an audit and fresh test of the current branch contents, followed by the read-only ETABS connection test.
+Milestone 1 consolidation is underway on branch `milestone-1/consolidation-baseline` and draft PR #2. The branch contains extracted parameter, PEG, workflow and CAL assurance foundations, OpenSeesPy cantilever/truss adapters, archived prototype snapshots, architecture/verification records and a 13-test suite. Deepnote and GitHub Actions runs pass on Python 3.12 and 3.13.
 
-- `prototype/dify-fork-etabs-poc`
-- `prototype/dify-vscode-numpy-bridge`
-- `poc/cal-truss-001`
-
-M0 remains **not yet demonstrated end-to-end** until its acceptance criteria are met.
+The full M0 product acceptance gate remains **not yet demonstrated**. The current integrated fixture is a synthetic 3-member truss; there is no production project store, complete version-control subsystem, real IFC pipeline, user interface or AI-agent production orchestration.

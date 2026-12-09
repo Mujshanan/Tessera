@@ -1,0 +1,4 @@
+networkx>=3.2,<4
+numpy>=1.26,<3
+openseespy==3.8.0.0
+pytest>=8,<10

@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tessera-engineering"
+version = "0.1.0"
+description = "Prototype engineering workflow and specialist-software adapters for Tessera"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "networkx>=3.2,<4",
+  "numpy>=1.26,<3",
+  "openseespy==3.8.0.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["tessera_core*", "tessera_adapters*"]
+namespaces = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
