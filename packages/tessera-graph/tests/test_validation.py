@@ -6,6 +6,14 @@ from tessera_graph import (
 )
 
 
+SOURCE = {
+    "editor": "test-editor",
+    "workflow_id": "wf-1",
+    "workflow_revision": "rev-1",
+    "imported_at": "2026-12-09T00:00:00Z",
+}
+
+
 def registry():
     result = ManifestRegistry()
     result.register(NodeManifest(
@@ -35,7 +43,7 @@ def valid_graph():
             NodeInstance("n-solver", "tessera.test.solver", "1.0.0", {"method": "linear"}),
         ),
         edges=(Edge(PortRef("n-source", "force"), PortRef("n-solver", "load")),),
-        declared_outputs=(PortRef("n-solver", "displacement"),),
+        declared_outputs=(PortRef("n-solver", "displacement"),), source=SOURCE,
     )
 
 
@@ -45,20 +53,20 @@ class GraphValidationTests(unittest.TestCase):
 
     def test_unresolved_manifest_is_rejected(self):
         graph = GraphEnvelope("0.1", "g", "r", "p",
-            (NodeInstance("n", "unknown.node", "9"),), ())
+            (NodeInstance("n", "unknown.node", "9"),), (), source=SOURCE)
         codes = {item.code for item in validate_graph(graph, registry())}
         self.assertIn("NODE_MANIFEST_UNRESOLVED", codes)
 
     def test_required_input_must_be_connected_or_declared(self):
         graph = GraphEnvelope("0.1", "g", "r", "p",
-            (NodeInstance("n", "tessera.test.solver", "1.0.0", {"method": "linear"}),), ())
+            (NodeInstance("n", "tessera.test.solver", "1.0.0", {"method": "linear"}),), (), source=SOURCE)
         codes = {item.code for item in validate_graph(graph, registry())}
         self.assertIn("INPUT_REQUIRED_UNSATISFIED", codes)
 
     def test_external_input_satisfies_required_port(self):
         graph = GraphEnvelope("0.1", "g", "r", "p",
             (NodeInstance("n", "tessera.test.solver", "1.0.0", {"method": "linear"}),), (),
-            declared_inputs=(PortRef("n", "load"),))
+            declared_inputs=(PortRef("n", "load"),), source=SOURCE)
         self.assertEqual(validate_graph(graph, registry()), ())
 
     def test_unit_mismatch_requires_explicit_conversion(self):
@@ -70,7 +78,7 @@ class GraphValidationTests(unittest.TestCase):
         graph = GraphEnvelope("0.1", "g", "r", "p",
             (NodeInstance("a", source.type_id, "1"), NodeInstance("b", target.type_id, "1")),
             (Edge(PortRef("a", "x"), PortRef("b", "x")),),
-            declared_inputs=(PortRef("b", "x"),))
+            source=SOURCE)
         codes = {item.code for item in validate_graph(graph, manifests)}
         self.assertIn("EDGE_UNIT_MISMATCH", codes)
 
@@ -85,7 +93,7 @@ class GraphValidationTests(unittest.TestCase):
         graph = GraphEnvelope("0.1", "g", "r", "p",
             (NodeInstance("a", "test.a", "1"), NodeInstance("b", "test.b", "1")),
             (Edge(PortRef("a", "out"), PortRef("b", "in")),
-             Edge(PortRef("b", "out"), PortRef("a", "in"))))
+             Edge(PortRef("b", "out"), PortRef("a", "in"))), source=SOURCE)
         codes = {item.code for item in validate_graph(graph, manifests)}
         self.assertIn("GRAPH_CYCLE", codes)
 
@@ -97,10 +105,15 @@ class GraphValidationTests(unittest.TestCase):
         self.assertIn("CONFIG_ENUM", codes)
         self.assertIn("CONFIG_UNKNOWN", codes)
 
+    def test_source_provenance_is_required(self):
+        graph = GraphEnvelope("0.1", "g", "r", "p", (), ())
+        codes = {item.code for item in validate_graph(graph, registry())}
+        self.assertIn("SOURCE_PROVENANCE_REQUIRED", codes)
+
     def test_json_envelope_parses(self):
         graph = graph_from_dict({
             "contract_version": "0.1", "graph_id": "g", "graph_revision": "r",
-            "project_id": "p", "nodes": [], "edges": [],
+            "project_id": "p", "nodes": [], "edges": [], "source": SOURCE,
         })
         self.assertEqual(graph.graph_id, "g")
         self.assertEqual(validate_graph(graph, registry()), ())
