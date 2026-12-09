@@ -149,9 +149,11 @@ def validate_manifest(manifest: NodeManifest) -> tuple[str, ...]:
         "import", "transform", "analysis", "verification", "optimization",
         "reporting", "integration", "human-review", "utility",
     }
-    if manifest.category is not None and manifest.category not in allowed_categories:
+    if manifest.category is not None and (
+            not isinstance(manifest.category, str) or manifest.category not in allowed_categories):
         errors.append(f"category is unsupported: {manifest.category!r}")
-    if manifest.lifecycle_status not in {"active", "deprecated", "disabled"}:
+    if (not isinstance(manifest.lifecycle_status, str)
+            or manifest.lifecycle_status not in {"active", "deprecated", "disabled"}):
         errors.append(f"lifecycle_status is unsupported: {manifest.lifecycle_status!r}")
     replacement_values = (manifest.replacement_type_id, manifest.replacement_version)
     if (replacement_values[0] is None) != (replacement_values[1] is None):
