@@ -10,13 +10,17 @@ Tessera coordinates parametric engineering models, reusable workflow templates, 
 
 ## Repository status
 
-This repository is in early consolidation. It contains extracted early core foundations for parameters, PEG, workflow execution and CAL assurance; narrow OpenSeesPy benchmark adapters; archived prototypes; and an automated regression suite. It is not yet a production engineering platform.
+The M1–M3 software baseline is now integrated on `main`: parameter/PEG/workflow foundations, immutable project revisions, a synthetic OpenSeesPy structural-production workflow, independent direct-stiffness reconciliation, revision-bound evidence and an optional CAL sidecar integration. The current suite passes 38 tests on Python 3.12 and 3.13. This remains a limited prototype, not a production engineering platform or design-code verification system.
 
 - [Master development roadmap](docs/roadmap/TESSERA_MASTER_DEVELOPMENT_ROADMAP.md)
 - [Implementation baseline](docs/architecture/IMPLEMENTATION_BASELINE_2026-12-08.md)
 - [Repository layout](docs/architecture/REPOSITORY_LAYOUT.md)
 - [Prototype archive](prototypes/README.md)
 - [Milestone 1 core integration verification](docs/verification/MILESTONE_1_CORE_INTEGRATION_2026-12-08.md)
+- [Milestone 2 engineering version control](docs/architecture/MILESTONE_2_ENGINEERING_VERSION_CONTROL.md)
+- [Milestone 3 structural production verification](docs/verification/MILESTONE_3_STRUCTURAL_PRODUCTION_2026-12-08.md)
+- [ETABS read-only adapter boundary](docs/architecture/ETABS_READ_ONLY_INTEGRATION_SPIKE_2026-12-08.md)
+- [CAL structural integration contract](docs/architecture/CAL_STRUCTURAL_INTEGRATION_0_1.md)
 
 ## Quick start
 
