@@ -1,5 +1,6 @@
 """Tessera canonical workflow graph contract, version 0.1."""
 from .dify_import import DifyImportError, import_dify_workflow
+from .dify_catalog import build_dify_node_catalog
 from .execution import (
     AuthorizationDiagnostic,
     AuthorizationGrant,
@@ -40,6 +41,7 @@ from .validation import Diagnostic, SUPPORTED_CONTRACT_VERSION, validate_graph
 __all__ = [
     "DifyImportError",
     "import_dify_workflow",
+    "build_dify_node_catalog",
     "AuthorizationDiagnostic",
     "AuthorizationGrant",
     "CALDisposition",
