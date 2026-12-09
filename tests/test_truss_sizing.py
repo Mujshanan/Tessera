@@ -1,4 +1,5 @@
 import pytest
+from types import SimpleNamespace
 
 from tessera_core.benchmarks import three_member_truss
 from tessera_core.sizing import TrussSizingProblem, optimize_truss_areas
@@ -57,3 +58,35 @@ def test_result_marks_infeasible_stress_limit_as_not_successful():
         "CONSTRAINTS_NOT_SATISFIED",
         "INDEPENDENT_VERIFICATION_FAILED",
     }
+
+
+def test_unexpected_candidate_programming_errors_are_not_silently_swallowed(monkeypatch):
+    import tessera_core.sizing as sizing_module
+
+    def unexpected_failure(*args, **kwargs):
+        raise KeyError("unexpected programming defect")
+
+    monkeypatch.setattr(sizing_module, "run_opensees", unexpected_failure)
+    with pytest.raises(KeyError, match="unexpected programming defect"):
+        optimize_truss_areas(three_member_truss())
+
+
+def test_optimizer_returning_nonfinite_areas_is_not_reported_as_success(monkeypatch):
+    import numpy as np
+    import tessera_core.sizing as sizing_module
+
+    def invalid_optimizer_result(*args, **kwargs):
+        return SimpleNamespace(
+            success=True,
+            x=np.array([float("nan"), 0.001, 0.001]),
+            message="synthetic invalid result",
+            nit=1,
+            nfev=1,
+        )
+
+    monkeypatch.setattr(sizing_module, "minimize", invalid_optimizer_result)
+    result = optimize_truss_areas(three_member_truss())
+    assert not result.success
+    assert result.status == "OPTIMIZER_RETURNED_INVALID_CANDIDATE"
+    assert result.candidate_model_fingerprint is None
+    assert result.constraint_margins is None
