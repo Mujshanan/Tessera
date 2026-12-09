@@ -244,7 +244,7 @@ class CALStructuralGate:
                 "status": "VERIFICATION_ABSTAINED",
                 "cal_verdict": "ABSTAIN",
                 "cal_reason": response.get("error_code", response.get("decision", "CAL admission rejected")),
-                "cal_task_id": task_id, "cal_manifest_hash": manifest["model_version"],
+                "cal_task_id": task_id, "cal_manifest_hash": attestation["manifest_hash"],
                 "cal_ledger_valid": ledger.get("integrity_valid", False),
                 "cal_ledger_head": ledger.get("event_hash"),
                 "cal_closure_valid": False,
@@ -254,7 +254,8 @@ class CALStructuralGate:
             "cal_task_id": task_id, "cal_admission_id": response["admission_id"],
             "cal_binding_hash": response["binding_hash"],
             "cal_ledger_valid": True, "cal_ledger_head": response["ledger"]["event_hash"],
-            "cal_manifest_hash": manifest["model_version"],
+            "cal_manifest_hash": attestation["manifest_hash"],
+            "run_id": run_id,
         }
 
     def verify(
