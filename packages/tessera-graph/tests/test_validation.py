@@ -208,6 +208,34 @@ class GraphValidationTests(unittest.TestCase):
         codes = {item.code for item in validate_graph(graph, manifests)}
         self.assertIn("GRAPH_CYCLE", codes)
 
+
+    def test_disabled_manifest_blocks_graph_validation(self):
+        manifests = ManifestRegistry()
+        manifests.register(NodeManifest(
+            "test.disabled", "1", lifecycle_status="disabled"))
+        graph = GraphEnvelope("0.1", "g", "r", "p",
+            (NodeInstance("n", "test.disabled", "1"),), (), source=SOURCE)
+        diagnostics = validate_graph(graph, manifests)
+        self.assertIn("NODE_MANIFEST_DISABLED", {item.code for item in diagnostics})
+        self.assertTrue(all(item.severity == "error" for item in diagnostics))
+
+    def test_deprecated_manifest_is_a_non_blocking_warning_with_replacement(self):
+        manifests = ManifestRegistry()
+        manifests.register(NodeManifest(
+            "test.old", "1",
+            lifecycle_status="deprecated",
+            replacement_type_id="test.new",
+            replacement_version="2.0.0",
+            sunset_at="2027-06-30",
+        ))
+        graph = GraphEnvelope("0.1", "g", "r", "p",
+            (NodeInstance("n", "test.old", "1"),), (), source=SOURCE)
+        diagnostics = validate_graph(graph, manifests)
+        self.assertEqual(len(diagnostics), 1)
+        self.assertEqual(diagnostics[0].code, "NODE_MANIFEST_DEPRECATED")
+        self.assertEqual(diagnostics[0].severity, "warning")
+        self.assertIn("test.new@2.0.0", diagnostics[0].message)
+
     def test_config_schema_is_enforced(self):
         graph = GraphEnvelope("0.1", "g", "r", "p",
             (NodeInstance("n", "tessera.test.solver", "1.0.0", {"method": "nonlinear", "extra": 1}),),
