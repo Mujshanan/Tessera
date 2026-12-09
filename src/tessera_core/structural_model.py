@@ -24,6 +24,18 @@ def _positive(value: float, field: str) -> None:
         raise ValueError(f"{field}: value must be positive")
 
 
+def _integer_identifier(value: object, field: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{field}: integer identifier required")
+
+
+def _text_identifier(value: object, field: str) -> None:
+    if not isinstance(value, str):
+        raise TypeError(f"{field}: string identifier required")
+    if not value.strip():
+        raise ValueError(f"{field}: identifier must not be blank")
+
+
 @dataclass(frozen=True)
 class Node2D:
     id: int
@@ -80,8 +92,8 @@ class TrussModel2D:
     schema_version: str = "0.1"
 
     def validate(self) -> None:
-        if not self.model_id.strip():
-            raise ValueError("MODEL_ID_REQUIRED")
+        _text_identifier(self.model_id, "MODEL_ID")
+        _text_identifier(self.schema_version, "SCHEMA_VERSION")
         if self.schema_version != "0.1":
             raise ValueError("SCHEMA_VERSION_UNSUPPORTED")
         if len(self.nodes) < 2 or not self.members:
@@ -91,6 +103,37 @@ class TrussModel2D:
             values = [key(item) for item in items]
             if len(values) != len(set(values)):
                 raise ValueError(code)
+
+        expected_types = (
+            (self.nodes, Node2D, "NODES"),
+            (self.members, TrussMember, "MEMBERS"),
+            (self.materials, TrussMaterial, "MATERIALS"),
+            (self.sections, TrussSection, "SECTIONS"),
+            (self.supports, Support2D, "SUPPORTS"),
+            (self.loads, NodalLoad2D, "LOADS"),
+        )
+        for records, record_type, field in expected_types:
+            if not isinstance(records, (tuple, list)):
+                raise TypeError(f"{field}_MUST_BE_A_SEQUENCE")
+            if any(not isinstance(record, record_type) for record in records):
+                raise TypeError(f"{field}_RECORD_TYPE_INVALID")
+
+        for node in self.nodes:
+            _integer_identifier(node.id, "NODE_ID")
+        for member in self.members:
+            _integer_identifier(member.id, "MEMBER_ID")
+            _integer_identifier(member.start_node, "MEMBER_START_NODE")
+            _integer_identifier(member.end_node, "MEMBER_END_NODE")
+            _text_identifier(member.material_id, "MEMBER_MATERIAL_ID")
+            _text_identifier(member.section_id, "MEMBER_SECTION_ID")
+        for material in self.materials:
+            _text_identifier(material.id, "MATERIAL_ID")
+        for section in self.sections:
+            _text_identifier(section.id, "SECTION_ID")
+        for support in self.supports:
+            _integer_identifier(support.node_id, "SUPPORT_NODE_ID")
+        for load in self.loads:
+            _integer_identifier(load.node_id, "LOAD_NODE_ID")
 
         unique(self.nodes, lambda item: item.id, "NODE_ID_DUPLICATE")
         unique(self.members, lambda item: item.id, "MEMBER_ID_DUPLICATE")
