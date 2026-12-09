@@ -5,7 +5,7 @@
 
 ## Purpose
 
-A structural code check is only meaningful when the project design basis is explicit. Tessera must not infer a jurisdiction, code edition, material standard, design method, occupancy, risk category, load combination, or serviceability limit from a model file or from a software default.
+A structural code check is only meaningful when the project design basis is explicit. Tessera must not infer a jurisdiction, code edition, material standard, design method, occupancy, risk category, loading standard, load combination, or serviceability limit from a model file or from a software default.
 
 This contract separates:
 1. **Canonical model data:** geometry, members, materials, sections, supports and applied actions.
@@ -22,7 +22,8 @@ The Python contract is tessera_core.design_basis.StructuralDesignBasis.
 |---|---|
 | Identity | Basis ID, project ID and schema version |
 | Jurisdiction | Explicit jurisdiction or authority |
-| Governing code | Name and edition |
+| Governing code | Structural design code name and edition |
+| Loading standard | Adopted actions/loading standard name and edition |
 | Material standard | Name and edition |
 | Design method | LRFD, ASD, limit-state method or explicitly declared other method |
 | Project classification | Occupancy/use and risk category |
