@@ -5,7 +5,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from .models import GraphEnvelope, NodeManifest, PortRef, PortSpec
+from .models import ExternalInputContract, GraphEnvelope, NodeManifest, PortRef, PortSpec
 from .registry import ManifestRegistry
 
 SUPPORTED_CONTRACT_VERSION = "0.1"
@@ -180,6 +180,8 @@ def validate_graph(graph: GraphEnvelope, registry: ManifestRegistry) -> tuple[Di
             indegree[edge.target.node_id] += 1
 
     external_inputs = {(ref.node_id, ref.port) for ref in graph.declared_inputs}
+    if len(external_inputs) != len(graph.declared_inputs):
+        add("DECLARED_INPUT_DUPLICATE", "declared input references must be unique", "declared_inputs")
     for ref in graph.declared_inputs:
         if ref.node_id not in nodes or ref.port not in inputs.get(ref.node_id, {}):
             add("DECLARED_INPUT_UNKNOWN", f"declared input {ref.node_id}.{ref.port} is not a known node input",
@@ -188,6 +190,50 @@ def validate_graph(graph: GraphEnvelope, registry: ManifestRegistry) -> tuple[Di
             add("DECLARED_INPUT_ALREADY_CONNECTED",
                 f"{ref.node_id}.{ref.port} is both externally declared and edge-connected",
                 "declared_inputs")
+
+    # External values need an explicit source/guarantee declaration too.
+    # A bare declared_inputs reference must not bypass a port's lineage or
+    # domain requirements merely because no graph edge is present.
+    external_contracts: dict[tuple[str, str], ExternalInputContract] = {}
+    for index, contract in enumerate(graph.external_input_contracts):
+        key = (contract.node_id, contract.port)
+        path = f"external_input_contracts[{index}]"
+        if key in external_contracts:
+            add("EXTERNAL_INPUT_CONTRACT_DUPLICATE",
+                f"duplicate external input contract for {contract.node_id}.{contract.port}", path)
+            continue
+        external_contracts[key] = contract
+        if key not in external_inputs:
+            add("EXTERNAL_INPUT_CONTRACT_UNDECLARED",
+                f"contract for {contract.node_id}.{contract.port} has no declared external input", path)
+        if not isinstance(contract.source_ref, str) or not contract.source_ref.strip():
+            add("EXTERNAL_INPUT_SOURCE_REQUIRED", "source_ref must be a non-empty string",
+                f"{path}.source_ref")
+        port = inputs.get(contract.node_id, {}).get(contract.port)
+        if port is None:
+            continue
+        if port.domain is not None and contract.domain != port.domain:
+            add("EXTERNAL_INPUT_DOMAIN_MISMATCH",
+                f"external input domain {contract.domain!r} does not match required {port.domain!r}",
+                f"{path}.domain")
+        missing_provenance = sorted(
+            set(port.provenance_requirements) - set(contract.provenance_guarantees)
+        )
+        if missing_provenance:
+            add("EXTERNAL_INPUT_PROVENANCE_UNSATISFIED",
+                f"external source does not declare required provenance: {', '.join(missing_provenance)}",
+                path)
+        missing_domain = sorted(set(port.domain_requirements) - set(contract.domain_guarantees))
+        if missing_domain:
+            add("EXTERNAL_INPUT_DOMAIN_REQUIREMENT_UNSATISFIED",
+                f"external source does not declare required domain qualifiers: {', '.join(missing_domain)}",
+                path)
+
+    for key in sorted(external_inputs):
+        if key not in external_contracts:
+            add("EXTERNAL_INPUT_CONTRACT_REQUIRED",
+                f"external input {key[0]}.{key[1]} requires a source and guarantee contract",
+                "external_input_contracts")
 
     for index, ref in enumerate(graph.declared_outputs):
         if ref.node_id not in nodes or ref.port not in outputs.get(ref.node_id, {}):
