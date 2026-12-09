@@ -33,6 +33,8 @@ The editor-independent Python package is in `packages/tessera-graph`. It provide
 
 Node manifests have canonical JSON serialization and reconstruction helpers, SHA-256 fingerprints over all contract-relevant fields, registry-side structural validation, and version-specific fingerprint lookup. Fingerprints identify the manifest contract; they do not attest implementation binaries or certify executions.
 
+The [structural workflow fixture](examples/structural_workflow/README.md) contains five illustrative node manifests and a representative IFC-to-CAL graph. These fixtures are deliberately non-executable: they test graph contracts, not engineering calculations.
+
 Run its standard-library test suite from the package directory:
 
 ```bash
