@@ -100,7 +100,7 @@ class GraphValidationTests(unittest.TestCase):
     def test_config_schema_is_enforced(self):
         graph = GraphEnvelope("0.1", "g", "r", "p",
             (NodeInstance("n", "tessera.test.solver", "1.0.0", {"method": "nonlinear", "extra": 1}),),
-            (), declared_inputs=(PortRef("n", "load"),))
+            (), declared_inputs=(PortRef("n", "load"),), source=SOURCE)
         codes = {item.code for item in validate_graph(graph, registry())}
         self.assertIn("CONFIG_ENUM", codes)
         self.assertIn("CONFIG_UNKNOWN", codes)
