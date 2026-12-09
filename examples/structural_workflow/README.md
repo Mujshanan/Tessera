@@ -19,7 +19,7 @@ The manifests use `fixture://non-executable/...` implementation references. They
 
 ## Current limitations intentionally visible in the fixture
 
-The current `PortSpec` supports type, schema version, unit, cardinality and requiredness. It does not yet encode the full proposal's provenance requirements or domain constraints. The current manifest model also lacks display name, description, category and deprecation metadata. These are contract-design gaps, not silently inferred here.
+The current `PortSpec` now declares a semantic `domain`, output-side `provenance_guarantees` and `domain_guarantees`, and input-side `provenance_requirements` and `domain_requirements`. Connections are rejected when the target requires a lineage token or domain qualifier the source does not guarantee, or when explicitly named domains differ. These are contract declarations only: this structural validator does not inspect payload bytes or prove that a producer actually earned its declared guarantees. The current manifest model still lacks display name, description, category and deprecation metadata.
 
 The current graph validator checks graph shape and declared input references; it does not validate the content or provenance of externally supplied values, approve a project, compile a production execution plan, authorize solver execution, or certify results. CAL remains a separate authority.
 
