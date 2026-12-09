@@ -13,6 +13,7 @@ Tessera coordinates parametric engineering models, reusable workflow templates, 
 The M1–M3 software baseline is now integrated on `main`: parameter/PEG/workflow foundations, immutable project revisions, a synthetic OpenSeesPy structural-production workflow, independent direct-stiffness reconciliation, revision-bound evidence and an optional CAL sidecar integration. The current suite passes 38 tests on Python 3.12 and 3.13. This remains a limited prototype, not a production engineering platform or design-code verification system.
 
 - [Master development roadmap](docs/roadmap/TESSERA_MASTER_DEVELOPMENT_ROADMAP.md)
+- [Detailed development plan (2026-12-09)](docs/roadmap/DETAILED_DEVELOPMENT_PLAN_2026-12-09.md)
 - [Implementation baseline](docs/architecture/IMPLEMENTATION_BASELINE_2026-12-08.md)
 - [Repository layout](docs/architecture/REPOSITORY_LAYOUT.md)
 - [Prototype archive](prototypes/README.md)
