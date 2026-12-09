@@ -118,6 +118,8 @@ class StructuralDesignBasis:
     jurisdiction: str | None
     governing_code: str | None
     governing_code_edition: str | None
+    loading_standard: str | None
+    loading_standard_edition: str | None
     material_standard: str | None
     material_standard_edition: str | None
     design_method: str | None
@@ -150,6 +152,8 @@ class StructuralDesignBasis:
             ("jurisdiction", self.jurisdiction),
             ("governing_code", self.governing_code),
             ("governing_code_edition", self.governing_code_edition),
+            ("loading_standard", self.loading_standard),
+            ("loading_standard_edition", self.loading_standard_edition),
             ("material_standard", self.material_standard),
             ("material_standard_edition", self.material_standard_edition),
             ("design_method", self.design_method),
@@ -216,6 +220,8 @@ class StructuralDesignBasis:
             ("jurisdiction", self.jurisdiction),
             ("governing_code", self.governing_code),
             ("governing_code_edition", self.governing_code_edition),
+            ("loading_standard", self.loading_standard),
+            ("loading_standard_edition", self.loading_standard_edition),
             ("material_standard", self.material_standard),
             ("material_standard_edition", self.material_standard_edition),
             ("design_method", self.design_method),
