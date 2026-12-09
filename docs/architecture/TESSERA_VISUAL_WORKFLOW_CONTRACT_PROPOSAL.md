@@ -67,8 +67,11 @@ Every port has:
 - `unit` where dimensional;
 - `cardinality` (one, optional-one or many);
 - `required` flag;
-- `provenance_requirement`;
-- optional domain constraints.
+- optional semantic `domain` identifier;
+- output-side `provenance_guarantees[]` and `domain_guarantees[]`;
+- input-side `provenance_requirements[]` and `domain_requirements[]`.
+
+A connection must preserve every declared target requirement: the source output's guarantee sets must contain the target input's requirement sets. If the target names a semantic domain, the source domain must match exactly. These are manifest-level compatibility checks, not payload inspection or proof that a producer's claims are true. Runtime evidence and CAL must establish actual lineage and validation outcomes.
 
 Every edge identifies `from.node_id`, `from.port`, `to.node_id`, and `to.port`. An edge is valid only if both ports exist, types and schema versions are compatible, units are convertible under an explicit unit policy, cardinalities are respected, and required inputs are satisfied.
 
