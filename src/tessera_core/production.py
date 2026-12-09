@@ -199,6 +199,11 @@ class TrussProductionWorkflow:
             )),
         ))
         add(TaskDef(
+            "CAL_ADMISSION", "cal_external_execution_admission", "1",
+            "cal-sidecar-0.1", {},
+            self._counted("cal_admission", self._admit_and_gate),
+        ))
+        add(TaskDef(
             "SOLVER", "openseespy_truss_analysis", "1",
             "openseespy-3.8.0.0", {},
             self._counted("solver", lambda ctx: run_opensees(
@@ -240,10 +245,13 @@ class TrussProductionWorkflow:
 
         for upstream, downstream in (
             ("STRUCTURE_INPUT", "MODEL"),
+            ("MODEL", "CAL_ADMISSION"), ("LOAD_INPUT", "CAL_ADMISSION"),
+            ("CAL_ADMISSION", "SOLVER"), ("CAL_ADMISSION", "REFERENCE"),
             ("MODEL", "SOLVER"), ("LOAD_INPUT", "SOLVER"),
             ("MODEL", "REFERENCE"), ("LOAD_INPUT", "REFERENCE"),
             ("MODEL", "QUANTITIES"), ("STRUCTURE_INPUT", "QUANTITIES"),
-            ("MODEL", "CAL"), ("SOLVER", "CAL"), ("REFERENCE", "CAL"),
+            ("CAL_ADMISSION", "CAL"), ("MODEL", "CAL"),
+            ("SOLVER", "CAL"), ("REFERENCE", "CAL"),
             ("CAL", "EVIDENCE"), ("MODEL", "EVIDENCE"),
             ("SOLVER", "EVIDENCE"), ("REFERENCE", "EVIDENCE"),
             ("LOAD_INPUT", "EVIDENCE"), ("QUANTITIES", "EVIDENCE"),
@@ -251,6 +259,32 @@ class TrussProductionWorkflow:
             ("CAL", "REPORT"),
         ):
             self.engine.depends_on(upstream, downstream)
+
+    def _admit_and_gate(self, context):
+        if self.cal_gate is None:
+            return {"status": "ADMITTED", "mode": "local"}
+        model = context["upstream"]["MODEL"]
+        load_case = context["upstream"]["LOAD_INPUT"]
+        tolerances = {
+            "displacement_m": CAL_RULESET["displacement_tolerance_m"],
+            "reaction_N": CAL_RULESET["reaction_tolerance_N"],
+            "axial_force_N": CAL_RULESET["axial_force_tolerance_N"],
+        }
+        admission = self.cal_gate.admit(
+            project_id=self.project_id,
+            revision_id=self._active_revision_id,
+            run_id=self._active_run_id,
+            model_fingerprint=stable_digest(model),
+            model=model,
+            load_case=load_case,
+            tolerances=tolerances,
+        )
+        if admission["status"] != "ADMITTED":
+            raise RuntimeError(
+                "CAL_ADMISSION_REJECTED: "
+                + admission.get("cal_reason", "CAL did not admit external execution")
+            )
+        return admission
 
     def _verify_and_gate(self, context):
         solver = context["upstream"]["SOLVER"]
@@ -268,12 +302,8 @@ class TrussProductionWorkflow:
                 axial_force_tolerance_N=tolerances["axial_force_N"],
             )
         else:
-            model = context["upstream"]["MODEL"]
-            verification = self.cal_gate.evaluate(
-                project_id=self.project_id,
-                revision_id=self._active_revision_id,
-                run_id=self._active_run_id,
-                model_fingerprint=stable_digest(model),
+            verification = self.cal_gate.verify(
+                admission=context["upstream"]["CAL_ADMISSION"],
                 solver_result=solver,
                 reference_result=reference,
                 tolerances=tolerances,
@@ -390,6 +420,10 @@ class TrussProductionWorkflow:
         }
         # A governed CAL invocation is run-specific: do not reuse a prior
         # authorization/ledger closure merely because numerical inputs match.
+        self.engine.tasks["CAL_ADMISSION"].static_inputs = (
+            {"revision_id": revision_id, "run_id": run_id}
+            if self.cal_gate is not None else {}
+        )
         self.engine.tasks["CAL"].static_inputs = (
             {"revision_id": revision_id, "run_id": run_id}
             if self.cal_gate is not None else {}
