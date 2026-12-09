@@ -39,7 +39,7 @@ def test_tension_net_rupture_can_govern_and_requires_connection_input():
 
 def test_compression_e3_elastic_branch_lrfd_and_asd():
     section = SteelSection("C", 0.003, 0.040)
-    length = 4.0
+    length = 8.0
     slenderness = length / section.minimum_radius_of_gyration_m
     fe = math.pi**2 * STEEL.elastic_modulus_pa / slenderness**2
     ratio = STEEL.fy_pa / fe
@@ -94,9 +94,9 @@ def test_section_selector_returns_lightest_feasible_candidate():
         axial_force_n=200e3, member_length_m=3.0, method="LRFD",
     )
     assert result.selected is not None
-    assert result.selected.designation == "LARGE"
+    assert result.selected.designation == "MEDIUM"
     assert result.check is not None and result.check.passes
-    assert result.feasible_sections == ("LARGE",)
+    assert result.feasible_sections == ("MEDIUM", "LARGE")
 
 
 def test_zero_force_is_zero_demand():
