@@ -56,6 +56,13 @@ def manifest_to_dict(manifest: NodeManifest) -> dict[str, Any]:
         "required_capabilities": list(manifest.required_capabilities),
         "cal_policy": manifest.cal_policy,
         "implementation_ref": manifest.implementation_ref,
+        "display_name": manifest.display_name,
+        "description": manifest.description,
+        "category": manifest.category,
+        "lifecycle_status": manifest.lifecycle_status,
+        "replacement_type_id": manifest.replacement_type_id,
+        "replacement_version": manifest.replacement_version,
+        "sunset_at": manifest.sunset_at,
     }
 
 
@@ -99,6 +106,13 @@ def manifest_from_dict(value: Mapping[str, Any]) -> NodeManifest:
         required_capabilities=tuple(str(item) for item in capabilities),
         cal_policy=str(value.get("cal_policy", "required")),
         implementation_ref=str(value.get("implementation_ref", "unbound")),
+        display_name=value.get("display_name"),
+        description=str(value.get("description", "")),
+        category=value.get("category"),
+        lifecycle_status=str(value.get("lifecycle_status", "active")),
+        replacement_type_id=value.get("replacement_type_id"),
+        replacement_version=value.get("replacement_version"),
+        sunset_at=value.get("sunset_at"),
     )
 
 
@@ -126,6 +140,39 @@ def validate_manifest(manifest: NodeManifest) -> tuple[str, ...]:
         errors.append("type_id must be a non-empty string")
     if not isinstance(manifest.version, str) or not manifest.version.strip():
         errors.append("version must be a non-empty string")
+    if manifest.display_name is not None and (
+            not isinstance(manifest.display_name, str) or not manifest.display_name.strip()):
+        errors.append("display_name must be null or a non-empty string")
+    if not isinstance(manifest.description, str):
+        errors.append("description must be a string")
+    allowed_categories = {
+        "import", "transform", "analysis", "verification", "optimization",
+        "reporting", "integration", "human-review", "utility",
+    }
+    if manifest.category is not None and manifest.category not in allowed_categories:
+        errors.append(f"category is unsupported: {manifest.category!r}")
+    if manifest.lifecycle_status not in {"active", "deprecated", "disabled"}:
+        errors.append(f"lifecycle_status is unsupported: {manifest.lifecycle_status!r}")
+    replacement_values = (manifest.replacement_type_id, manifest.replacement_version)
+    if (replacement_values[0] is None) != (replacement_values[1] is None):
+        errors.append("replacement_type_id and replacement_version must be supplied together")
+    for field_name in ("replacement_type_id", "replacement_version"):
+        field_value = getattr(manifest, field_name)
+        if field_value is not None and (
+                not isinstance(field_value, str) or not field_value.strip()):
+            errors.append(f"{field_name} must be null or a non-empty string")
+    if manifest.lifecycle_status == "deprecated":
+        if not isinstance(manifest.sunset_at, str) or not manifest.sunset_at.strip():
+            errors.append("deprecated manifests require sunset_at (ISO date)")
+        else:
+            try:
+                from datetime import date
+                if date.fromisoformat(manifest.sunset_at).isoformat() != manifest.sunset_at:
+                    raise ValueError
+            except ValueError:
+                errors.append("sunset_at must be an ISO date (YYYY-MM-DD)")
+    elif manifest.sunset_at is not None:
+        errors.append("sunset_at is only valid for deprecated manifests")
 
     for direction in ("inputs", "outputs"):
         seen: set[str] = set()
