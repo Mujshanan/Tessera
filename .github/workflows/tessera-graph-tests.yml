@@ -23,8 +23,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install package
-        run: python -m pip install --no-deps ./packages/tessera-graph
       - name: Run graph contract tests
         working-directory: packages/tessera-graph
+        env:
+          PYTHONPATH: src
         run: python -m unittest discover -s tests -v
