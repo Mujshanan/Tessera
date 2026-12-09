@@ -27,13 +27,14 @@ python -m pip install -e ".[test]"
 pytest
 ```
 
-The current suite contains 13 tests covering:
+The current suite contains 38 tests covering:
 - Typed parameter validation, snapshots and simple geometry regeneration.
 - PEG relationships, cycle rejection and dependency invalidation.
 - Workflow cache reuse and upstream-change invalidation.
 - OpenSeesPy cantilever and 2D truss numerical benchmarks.
 - CAL numerical reconciliation, evidence integrity and audit-chain tamper detection.
-- A synthetic solver → reference → CAL → evidence → report workflow with revision propagation and fail-closed behaviour.
+- A versioned solver → reference → CAL → evidence → report workflow with revision propagation and fail-closed behaviour.
+- The optional MovingSpace CAL-kernel bridge, including PASS/FAIL/ABSTAIN, host authorization, artifact/runtime attestation and persisted run-closure tests (install the `cal` extra to run these).
 
 Passing these tests establishes agreement and correct behaviour for the declared fixtures only. It does not establish general solver correctness, physical model adequacy, design-code compliance or professional approval.
 
