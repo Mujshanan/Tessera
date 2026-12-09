@@ -56,7 +56,11 @@
         "ifc.import"
       ],
       "cal_policy": "pre-execution-model-validation",
-      "implementation_ref": "fixture://non-executable/ifc-import@0.1.0"
+      "implementation_ref": "fixture://non-executable/ifc-import@0.1.0",
+      "display_name": "IFC model import",
+      "description": "Reads an IFC source and maps it into Tessera's canonical structural-model representation.",
+      "category": "import",
+      "lifecycle_status": "active"
     },
     {
       "type_id": "tessera.structural.model.validate",
@@ -130,7 +134,11 @@
         "model.validate"
       ],
       "cal_policy": "required",
-      "implementation_ref": "fixture://non-executable/model-validation@0.1.0"
+      "implementation_ref": "fixture://non-executable/model-validation@0.1.0",
+      "display_name": "Structural model validation",
+      "description": "Checks structural model identity, connectivity and section data before analysis.",
+      "category": "verification",
+      "lifecycle_status": "active"
     },
     {
       "type_id": "tessera.structural.analysis.linear_static",
@@ -204,7 +212,11 @@
         "solver.linear-static"
       ],
       "cal_policy": "mandatory",
-      "implementation_ref": "fixture://non-executable/linear-static@0.1.0"
+      "implementation_ref": "fixture://non-executable/linear-static@0.1.0",
+      "display_name": "Linear static analysis",
+      "description": "Requests a linear-static structural analysis through an approved solver implementation.",
+      "category": "analysis",
+      "lifecycle_status": "active"
     },
     {
       "type_id": "tessera.structural.results.extract",
@@ -261,7 +273,11 @@
         "results.extract"
       ],
       "cal_policy": "required",
-      "implementation_ref": "fixture://non-executable/results-extract@0.1.0"
+      "implementation_ref": "fixture://non-executable/results-extract@0.1.0",
+      "display_name": "Structural response extraction",
+      "description": "Extracts requested response metrics from a bound analysis result.",
+      "category": "transform",
+      "lifecycle_status": "active"
     },
     {
       "type_id": "tessera.cal.structural.verify",
@@ -340,7 +356,11 @@
         "cal.verify"
       ],
       "cal_policy": "mandatory",
-      "implementation_ref": "fixture://non-executable/cal-structural-verification@0.1.0"
+      "implementation_ref": "fixture://non-executable/cal-structural-verification@0.1.0",
+      "display_name": "CAL structural verification",
+      "description": "Applies the configured CAL policy to the analysis result and supporting evidence.",
+      "category": "verification",
+      "lifecycle_status": "active"
     }
   ]
 }
