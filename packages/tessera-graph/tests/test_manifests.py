@@ -72,6 +72,9 @@ class ManifestContractTests(unittest.TestCase):
             required_capabilities=original.required_capabilities,
             cal_policy=original.cal_policy,
             implementation_ref=original.implementation_ref,
+            display_name=original.display_name,
+            description=original.description,
+            category=original.category,
         )
         self.assertEqual(canonical_manifest_json(original), canonical_manifest_json(reordered))
         self.assertEqual(manifest_digest(original), manifest_digest(reordered))
@@ -87,6 +90,9 @@ class ManifestContractTests(unittest.TestCase):
             required_capabilities=original.required_capabilities,
             cal_policy="optional",
             implementation_ref=original.implementation_ref,
+            display_name=original.display_name,
+            description=original.description,
+            category=original.category,
         )
         self.assertNotEqual(manifest_digest(original), manifest_digest(changed))
 
