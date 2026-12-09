@@ -71,6 +71,7 @@ class CompiledExecutionPlan:
     nodes: tuple[NodePlanEntry, ...]
     required_capabilities: tuple[str, ...]
     authorization_grant_id: str
+    authorization_subject_id: str
     authorization_policy_version: str
     plan_sha256: str
 
@@ -242,6 +243,7 @@ def compile_execution_plan(
         "nodes": [asdict(item) for item in entries],
         "required_capabilities": sorted(required),
         "authorization_grant_id": grant.grant_id,
+        "authorization_subject_id": grant.subject_id,
         "authorization_policy_version": grant.policy_version,
     }
     return CompiledExecutionPlan(
@@ -255,6 +257,7 @@ def compile_execution_plan(
         nodes=tuple(entries),
         required_capabilities=tuple(base["required_capabilities"]),
         authorization_grant_id=base["authorization_grant_id"],
+        authorization_subject_id=base["authorization_subject_id"],
         authorization_policy_version=base["authorization_policy_version"],
         plan_sha256=_canonical_digest(base),
     )
@@ -279,6 +282,16 @@ def create_execution_request(
         raise ValueError("graph content differs from the compiled plan")
     if plan.authorization_grant_id != grant.grant_id:
         raise PermissionError("execution request grant differs from compiled plan")
+    if plan.authorization_subject_id != grant.subject_id:
+        raise PermissionError("execution request subject differs from compiled plan")
+    if plan.authorization_policy_version != grant.policy_version:
+        raise PermissionError("execution request authorization policy differs from compiled plan")
+    if "workflow.execute" not in grant.permissions:
+        raise PermissionError("execution request grant lacks workflow.execute permission")
+    if grant.approval_status not in {"approved", "not-required"}:
+        raise PermissionError("execution request grant is not approved")
+    if not set(plan.required_capabilities).issubset(set(grant.capabilities)):
+        raise PermissionError("execution request grant lacks required capabilities")
     if (grant.project_id, grant.graph_id, grant.graph_revision) != (
         graph.project_id, graph.graph_id, graph.graph_revision
     ):
