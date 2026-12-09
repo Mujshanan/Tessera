@@ -113,6 +113,8 @@ The `packages/tessera-graph` prototype now contains a first, deliberately narrow
 
 The prototype is not a frozen production API. Its role is to make the trust boundary explicit and testable before implementing a scheduler or connecting engineering solvers.
 
+A first immutable `ExecutionResult` contract is also implemented. It binds the execution and plan IDs to the originating request hash, project/graph/model revisions, runtime and solver versions, per-node terminal statuses, output artifact references and hashes, and a versioned CAL disposition with decision/evidence references. The builder checks node-record coverage, status consistency, requested-output presence for successful runs, output hash shape and CAL admission when any node requires CAL. It creates a canonical result digest. This validates record consistency only; it does not verify runtime signatures, artifact bytes, timestamps, CAL evidence authenticity or persist an append-only audit record.
+
 ## 6. Execution request and result separation
 
 The compiled execution request references:
