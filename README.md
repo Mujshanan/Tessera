@@ -42,3 +42,5 @@ PYTHONPATH=src python -m unittest discover -s tests -v
 ```
 
 This is a structural validation layer only. It does not authorize projects, execute solvers, provide unit conversion, or certify engineering results. CAL admission and execution remain separate Tessera responsibilities. See [the contract proposal](docs/architecture/TESSERA_VISUAL_WORKFLOW_CONTRACT_PROPOSAL.md).
+
+The package now also contains an initial authorization-gated execution-boundary prototype: project/revision-scoped grants, required-capability checks, deterministic compiled plans with exact manifest fingerprints, and immutable execution requests bound to model revisions and external-input SHA-256 snapshots. These are contract-level checks only; grant signatures/revocation, artifact resolution, runtime re-authorization, CAL admission, solver execution and execution-result storage are not implemented here.
