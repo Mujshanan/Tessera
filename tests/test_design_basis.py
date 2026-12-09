@@ -17,6 +17,8 @@ def draft_basis() -> StructuralDesignBasis:
         jurisdiction="Test jurisdiction",
         governing_code="Test Building Code",
         governing_code_edition="2022",
+        loading_standard="Test Loading Standard",
+        loading_standard_edition="2022",
         material_standard="Test Steel Standard",
         material_standard_edition="2022",
         design_method="LRFD",
@@ -51,6 +53,8 @@ def test_missing_inputs_are_reported_without_defaulting():
         jurisdiction=None,
         governing_code=None,
         governing_code_edition=None,
+        loading_standard=None,
+        loading_standard_edition=None,
         material_standard=None,
         material_standard_edition=None,
         design_method=None,
@@ -61,6 +65,8 @@ def test_missing_inputs_are_reported_without_defaulting():
     basis.validate()
     assert "jurisdiction" in basis.readiness_gaps()
     assert "governing_code_edition" in basis.readiness_gaps()
+    assert "loading_standard" in basis.readiness_gaps()
+    assert "loading_standard_edition" in basis.readiness_gaps()
     assert "load_combinations" in basis.readiness_gaps()
 
 
