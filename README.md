@@ -31,6 +31,8 @@ The baseline build and runtime acceptance checks must be completed on a Docker-c
 
 The editor-independent Python package is in `packages/tessera-graph`. It provides typed graph records, a versioned node-manifest registry, JSON-envelope parsing, and deterministic graph validation. It rejects unresolved node manifests, invalid configuration settings, missing required inputs, incompatible types/schema versions/units, invalid port references, excess single-cardinality connections, duplicate edges, graph cycles, and missing editor-source provenance.
 
+Node manifests have canonical JSON serialization and reconstruction helpers, SHA-256 fingerprints over all contract-relevant fields, registry-side structural validation, and version-specific fingerprint lookup. Fingerprints identify the manifest contract; they do not attest implementation binaries or certify executions.
+
 Run its standard-library test suite from the package directory:
 
 ```bash
