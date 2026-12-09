@@ -26,6 +26,11 @@ def manifest_to_dict(manifest: NodeManifest) -> dict[str, Any]:
                 "unit": port.unit,
                 "cardinality": port.cardinality,
                 "required": port.required,
+                "domain": port.domain,
+                "provenance_guarantees": list(port.provenance_guarantees),
+                "provenance_requirements": list(port.provenance_requirements),
+                "domain_guarantees": list(port.domain_guarantees),
+                "domain_requirements": list(port.domain_requirements),
             }
             for port in manifest.inputs
         ],
@@ -63,6 +68,11 @@ def manifest_from_dict(value: Mapping[str, Any]) -> NodeManifest:
                 unit=item.get("unit"),
                 cardinality=str(item.get("cardinality", "one")),
                 required=item.get("required", True),
+                domain=item.get("domain"),
+                provenance_guarantees=tuple(item.get("provenance_guarantees", ())),
+                provenance_requirements=tuple(item.get("provenance_requirements", ())),
+                domain_guarantees=tuple(item.get("domain_guarantees", ())),
+                domain_requirements=tuple(item.get("domain_requirements", ())),
             )
             for item in raw_ports
         )
@@ -131,6 +141,23 @@ def validate_manifest(manifest: NodeManifest) -> tuple[str, ...]:
                 errors.append(f"{prefix}.required must be boolean")
             if port.unit is not None and (not isinstance(port.unit, str) or not port.unit.strip()):
                 errors.append(f"{prefix}.unit must be null or a non-empty string")
+            if port.domain is not None and (not isinstance(port.domain, str) or not port.domain.strip()):
+                errors.append(f"{prefix}.domain must be null or a non-empty string")
+            for field_name in ("provenance_guarantees", "provenance_requirements",
+                               "domain_guarantees", "domain_requirements"):
+                tokens = getattr(port, field_name)
+                if not isinstance(tokens, tuple) or any(not isinstance(x, str) or not x.strip() for x in tokens):
+                    errors.append(f"{prefix}.{field_name} must be a tuple of non-empty strings")
+                elif len(tokens) != len(set(tokens)):
+                    errors.append(f"{prefix}.{field_name} must not contain duplicates")
+            if direction == "inputs" and port.provenance_guarantees:
+                errors.append(f"{prefix}.provenance_guarantees is output-only")
+            if direction == "outputs" and port.provenance_requirements:
+                errors.append(f"{prefix}.provenance_requirements is input-only")
+            if direction == "inputs" and port.domain_guarantees:
+                errors.append(f"{prefix}.domain_guarantees is output-only")
+            if direction == "outputs" and port.domain_requirements:
+                errors.append(f"{prefix}.domain_requirements is input-only")
 
     schema = manifest.config_schema
     if not isinstance(schema, Mapping):
