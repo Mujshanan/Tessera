@@ -106,3 +106,20 @@ def test_zero_force_is_zero_demand():
     )
     assert result.passes
     assert result.demand_capacity_ratio == 0.0
+
+def test_compression_e3_inelastic_branch():
+    section = SteelSection("C-INELASTIC", 0.003, 0.040)
+    length = 2.0
+    slenderness = length / section.minimum_radius_of_gyration_m
+    fe = math.pi**2 * STEEL.elastic_modulus_pa / slenderness**2
+    ratio = STEEL.fy_pa / fe
+    assert ratio <= 2.25
+    fcr = (0.658**ratio) * STEEL.fy_pa
+    result = check_axial_member(
+        member_id="C2", section=section, material=STEEL,
+        axial_force_n=-100e3, method="LRFD", effective_length_m=length,
+        local_elements_confirmed_non_slender=True,
+    )
+    assert result.calculation["critical_stress_fcr_pa"] == pytest.approx(fcr)
+    assert result.nominal_strength_n == pytest.approx(fcr * section.gross_area_m2)
+
