@@ -133,5 +133,29 @@
     "fixture": true,
     "execution_enabled": false,
     "description": "Illustrative structural workflow contract fixture only"
-  }
+  },
+  "external_input_contracts": [
+    {
+      "node_id": "ifc-import",
+      "port": "ifc_source",
+      "source_ref": "fixture://external/ifc-model",
+      "domain": "structural.ifc-source",
+      "provenance_guarantees": [
+        "source-bound",
+        "imported"
+      ],
+      "domain_guarantees": [
+        "ifc-schema-identified"
+      ]
+    },
+    {
+      "node_id": "linear-static",
+      "port": "analysis_case",
+      "source_ref": "fixture://external/analysis-case",
+      "domain": "structural.analysis-case",
+      "provenance_guarantees": [
+        "source-bound"
+      ]
+    }
+  ]
 }
