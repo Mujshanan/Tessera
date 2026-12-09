@@ -8,7 +8,12 @@ from tessera_core.sizing import TrussSizingProblem, optimize_truss_areas
 def test_slsqp_sizes_three_member_truss_and_independently_verifies_result():
     model = three_member_truss()
     result = optimize_truss_areas(model)
-    assert result.success
+    assert result.success, (
+        result.status,
+        result.message,
+        result.areas_m2,
+        result.constraint_margins,
+    )
     assert result.status == "VERIFIED_DEMONSTRATION_CANDIDATE"
     assert len(result.areas_m2) == 3
     assert all(2.0e-4 <= area <= 3.0e-3 for area in result.areas_m2)
