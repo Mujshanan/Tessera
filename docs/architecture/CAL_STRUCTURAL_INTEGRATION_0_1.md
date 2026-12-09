@@ -31,8 +31,8 @@ A CAL invocation is run-specific and is not reused from Tessera's numerical task
 ## Installation and pin
 
 The optional `cal` extra pins the MovingSpace package to commit
-`87e64cb7e8f894528a3edb905e3d922a93c4bec6`. This is a reproducible source pin,
-not a release from a merged CAL main branch. CAL's package metadata currently
+`466d234358b5191636ee3a7625cbd2ec0891e88b`. This is a reproducible source pin,
+not a release from a merged CAL main branch. This revision is the CAL 0.10.0 implementation that contains the `cal.external_assurance` sidecar API used by this adapter; the later 0.19.0 revision does not contain that module. CAL's package metadata currently
 marks its licence decision as pending. Do not distribute this dependency or
 claim a settled licensing position until that is resolved.
 
