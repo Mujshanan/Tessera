@@ -218,11 +218,6 @@
           "cardinality": "one",
           "required": true,
           "domain": "structural.analysis-result",
-          "provenance_guarantees": [
-            "source-bound",
-            "model-revision-bound",
-            "solver-run-bound"
-          ],
           "provenance_requirements": [
             "source-bound",
             "model-revision-bound",
@@ -280,11 +275,6 @@
           "cardinality": "one",
           "required": true,
           "domain": "structural.analysis-result",
-          "provenance_guarantees": [
-            "source-bound",
-            "model-revision-bound",
-            "solver-run-bound"
-          ],
           "provenance_requirements": [
             "source-bound",
             "model-revision-bound",
