@@ -272,7 +272,7 @@ def optimize_truss_areas(
     feasible = (
         selected_areas_valid
         and final["valid"]
-        and bool(np.all(final["constraints"] >= -1.0e-7))
+        and bool(np.all(final["constraints"] >= -1.0e-9))
     )
     comparison = None
     verified = False
