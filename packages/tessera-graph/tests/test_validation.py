@@ -18,11 +18,15 @@ def registry():
     result = ManifestRegistry()
     result.register(NodeManifest(
         type_id="tessera.test.source", version="1.0.0",
-        outputs=(PortSpec("force", "scalar", unit="kN"),),
+        outputs=(PortSpec("force", "scalar", unit="kN", domain="structural.force",
+                           provenance_guarantees=("source-bound",),
+                           domain_guarantees=("load-case-defined",)),),
     ))
     result.register(NodeManifest(
         type_id="tessera.test.solver", version="1.0.0",
-        inputs=(PortSpec("load", "scalar", unit="kN"),),
+        inputs=(PortSpec("load", "scalar", unit="kN", domain="structural.force",
+                          provenance_requirements=("source-bound",),
+                          domain_requirements=("load-case-defined",)),),
         outputs=(PortSpec("displacement", "scalar", unit="mm"),),
         config_schema={
             "type": "object",
@@ -68,6 +72,42 @@ class GraphValidationTests(unittest.TestCase):
             (NodeInstance("n", "tessera.test.solver", "1.0.0", {"method": "linear"}),), (),
             declared_inputs=(PortRef("n", "load"),), source=SOURCE)
         self.assertEqual(validate_graph(graph, registry()), ())
+
+    def test_edge_rejects_missing_provenance_guarantee(self):
+        manifests = ManifestRegistry()
+        manifests.register(NodeManifest("test.source", "1", outputs=(
+            PortSpec("out", "payload", provenance_guarantees=("generated",)),)))
+        manifests.register(NodeManifest("test.target", "1", inputs=(
+            PortSpec("in", "payload", provenance_requirements=("source-bound",)),)))
+        graph = GraphEnvelope("0.1", "g", "r", "p",
+            (NodeInstance("a", "test.source", "1"), NodeInstance("b", "test.target", "1")),
+            (Edge(PortRef("a", "out"), PortRef("b", "in")),), source=SOURCE)
+        codes = {item.code for item in validate_graph(graph, manifests)}
+        self.assertIn("EDGE_PROVENANCE_UNSATISFIED", codes)
+
+    def test_edge_rejects_domain_mismatch(self):
+        manifests = ManifestRegistry()
+        manifests.register(NodeManifest("test.source", "1", outputs=(
+            PortSpec("out", "payload", domain="structural.model"),)))
+        manifests.register(NodeManifest("test.target", "1", inputs=(
+            PortSpec("in", "payload", domain="structural.mesh"),)))
+        graph = GraphEnvelope("0.1", "g", "r", "p",
+            (NodeInstance("a", "test.source", "1"), NodeInstance("b", "test.target", "1")),
+            (Edge(PortRef("a", "out"), PortRef("b", "in")),), source=SOURCE)
+        codes = {item.code for item in validate_graph(graph, manifests)}
+        self.assertIn("EDGE_DOMAIN_MISMATCH", codes)
+
+    def test_edge_rejects_missing_domain_qualifier(self):
+        manifests = ManifestRegistry()
+        manifests.register(NodeManifest("test.source", "1", outputs=(
+            PortSpec("out", "payload", domain_guarantees=("validated",)),)))
+        manifests.register(NodeManifest("test.target", "1", inputs=(
+            PortSpec("in", "payload", domain_requirements=("validated", "units-known")),)))
+        graph = GraphEnvelope("0.1", "g", "r", "p",
+            (NodeInstance("a", "test.source", "1"), NodeInstance("b", "test.target", "1")),
+            (Edge(PortRef("a", "out"), PortRef("b", "in")),), source=SOURCE)
+        codes = {item.code for item in validate_graph(graph, manifests)}
+        self.assertIn("EDGE_DOMAIN_REQUIREMENT_UNSATISFIED", codes)
 
     def test_unit_mismatch_requires_explicit_conversion(self):
         source = NodeManifest("tessera.test.mm", "1", outputs=(PortSpec("x", "scalar", unit="mm"),))
