@@ -204,7 +204,8 @@ class ExecutionBoundaryTests(unittest.TestCase):
         )
         self.assertEqual(result.state, "succeeded")
         self.assertEqual(result.model_revision, "model-r7")
-        self.assertEqual(result.node_records[1].outputs[0].content_sha256, "b" * 64)
+        solve_record = next(item for item in result.node_records if item.node_id == "solve")
+        self.assertEqual(solve_record.outputs[0].content_sha256, "b" * 64)
         self.assertEqual(len(result.result_sha256), 64)
 
     def test_success_result_requires_cal_admission_and_requested_outputs(self):
