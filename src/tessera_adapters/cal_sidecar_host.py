@@ -8,7 +8,7 @@ from pathlib import Path
 from cal import AuthorizationGrant, AuthorizationService, EvidenceLedger
 from cal.external_assurance import ExternalAssuranceService, serve_stdio
 
-from tessera_adapters.cal_engine import _TrussVerifier
+from tessera_adapters.cal_truss_verifier import TrussVerifier
 
 
 def main() -> None:
@@ -25,7 +25,7 @@ def main() -> None:
         for item in config["grants"]
     }
     authorization = AuthorizationService(grants)
-    verifier = _TrussVerifier()
+    verifier = TrussVerifier()
     verifier.verifier_sha256 = config["verifier_sha256"]
     ledger = EvidenceLedger(config["ledger_path"])
     service = ExternalAssuranceService(
