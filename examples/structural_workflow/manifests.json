@@ -12,7 +12,11 @@
           "schema_version": "IFC4.3",
           "unit": null,
           "cardinality": "one",
-          "required": true
+          "required": true,
+          "domain": "ifc.document",
+          "provenance_requirements": [
+            "source-bound"
+          ]
         }
       ],
       "outputs": [
@@ -22,7 +26,12 @@
           "schema_version": "1.0",
           "unit": null,
           "cardinality": "one",
-          "required": true
+          "required": true,
+          "domain": "structural.model",
+          "provenance_guarantees": [
+            "source-bound",
+            "imported"
+          ]
         }
       ],
       "config_schema": {
@@ -59,7 +68,12 @@
           "schema_version": "1.0",
           "unit": null,
           "cardinality": "one",
-          "required": true
+          "required": true,
+          "domain": "structural.model",
+          "provenance_requirements": [
+            "source-bound",
+            "imported"
+          ]
         }
       ],
       "outputs": [
@@ -69,7 +83,17 @@
           "schema_version": "1.0",
           "unit": null,
           "cardinality": "one",
-          "required": true
+          "required": true,
+          "domain": "structural.model",
+          "provenance_guarantees": [
+            "source-bound",
+            "imported",
+            "validation-bound"
+          ],
+          "domain_guarantees": [
+            "connectivity-checked",
+            "sections-checked"
+          ]
         },
         {
           "name": "validation_report",
@@ -77,7 +101,12 @@
           "schema_version": "1.0",
           "unit": null,
           "cardinality": "one",
-          "required": true
+          "required": true,
+          "domain": "structural.validation-report",
+          "provenance_guarantees": [
+            "source-bound",
+            "validation-bound"
+          ]
         }
       ],
       "config_schema": {
@@ -113,7 +142,17 @@
           "schema_version": "1.0",
           "unit": null,
           "cardinality": "one",
-          "required": true
+          "required": true,
+          "domain": "structural.model",
+          "provenance_requirements": [
+            "source-bound",
+            "imported",
+            "validation-bound"
+          ],
+          "domain_requirements": [
+            "connectivity-checked",
+            "sections-checked"
+          ]
         },
         {
           "name": "analysis_case",
@@ -121,7 +160,11 @@
           "schema_version": "1.0",
           "unit": null,
           "cardinality": "one",
-          "required": true
+          "required": true,
+          "domain": "structural.analysis-case",
+          "provenance_requirements": [
+            "source-bound"
+          ]
         }
       ],
       "outputs": [
@@ -131,7 +174,13 @@
           "schema_version": "1.0",
           "unit": null,
           "cardinality": "one",
-          "required": true
+          "required": true,
+          "domain": "structural.analysis-result",
+          "provenance_guarantees": [
+            "source-bound",
+            "model-revision-bound",
+            "solver-run-bound"
+          ]
         }
       ],
       "config_schema": {
@@ -167,7 +216,18 @@
           "schema_version": "1.0",
           "unit": null,
           "cardinality": "one",
-          "required": true
+          "required": true,
+          "domain": "structural.analysis-result",
+          "provenance_guarantees": [
+            "source-bound",
+            "model-revision-bound",
+            "solver-run-bound"
+          ],
+          "provenance_requirements": [
+            "source-bound",
+            "model-revision-bound",
+            "solver-run-bound"
+          ]
         }
       ],
       "outputs": [
@@ -177,7 +237,12 @@
           "schema_version": "1.0",
           "unit": null,
           "cardinality": "one",
-          "required": true
+          "required": true,
+          "domain": "structural.response-metrics",
+          "provenance_guarantees": [
+            "source-bound",
+            "analysis-result-bound"
+          ]
         }
       ],
       "config_schema": {
@@ -213,7 +278,18 @@
           "schema_version": "1.0",
           "unit": null,
           "cardinality": "one",
-          "required": true
+          "required": true,
+          "domain": "structural.analysis-result",
+          "provenance_guarantees": [
+            "source-bound",
+            "model-revision-bound",
+            "solver-run-bound"
+          ],
+          "provenance_requirements": [
+            "source-bound",
+            "model-revision-bound",
+            "solver-run-bound"
+          ]
         },
         {
           "name": "response_metrics",
@@ -221,7 +297,12 @@
           "schema_version": "1.0",
           "unit": null,
           "cardinality": "one",
-          "required": true
+          "required": true,
+          "domain": "structural.response-metrics",
+          "provenance_guarantees": [
+            "source-bound",
+            "analysis-result-bound"
+          ]
         },
         {
           "name": "model_validation_report",
@@ -229,7 +310,12 @@
           "schema_version": "1.0",
           "unit": null,
           "cardinality": "one",
-          "required": true
+          "required": true,
+          "domain": "structural.validation-report",
+          "provenance_requirements": [
+            "source-bound",
+            "validation-bound"
+          ]
         }
       ],
       "outputs": [
@@ -239,7 +325,12 @@
           "schema_version": "1.0",
           "unit": null,
           "cardinality": "one",
-          "required": true
+          "required": true,
+          "domain": "cal.assurance-record",
+          "provenance_guarantees": [
+            "source-bound",
+            "cal-decision-bound"
+          ]
         }
       ],
       "config_schema": {
