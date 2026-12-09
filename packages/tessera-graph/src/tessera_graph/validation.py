@@ -16,6 +16,7 @@ class Diagnostic:
     code: str
     message: str
     path: str
+    severity: str = "error"
 
 
 def _schema_type_matches(value: Any, expected: str) -> bool:
@@ -85,8 +86,8 @@ def validate_graph(graph: GraphEnvelope, registry: ManifestRegistry) -> tuple[Di
     """
     out: list[Diagnostic] = []
 
-    def add(code: str, message: str, path: str) -> None:
-        out.append(Diagnostic(code, message, path))
+    def add(code: str, message: str, path: str, severity: str = "error") -> None:
+        out.append(Diagnostic(code, message, path, severity))
 
     if graph.contract_version != SUPPORTED_CONTRACT_VERSION:
         add("CONTRACT_VERSION_UNSUPPORTED",
@@ -120,6 +121,18 @@ def validate_graph(graph: GraphEnvelope, registry: ManifestRegistry) -> tuple[Di
             add("NODE_MANIFEST_UNRESOLVED",
                 f"no enabled manifest for {node.type_id}@{node.version}", f"{path}.type_id")
             continue
+        if manifest.lifecycle_status == "disabled":
+            add("NODE_MANIFEST_DISABLED",
+                f"{node.type_id}@{node.version} is disabled and cannot be used in a graph",
+                f"{path}.type_id")
+        elif manifest.lifecycle_status == "deprecated":
+            replacement = (
+                f"; replace with {manifest.replacement_type_id}@{manifest.replacement_version}"
+                if manifest.replacement_type_id else ""
+            )
+            add("NODE_MANIFEST_DEPRECATED",
+                f"{node.type_id}@{node.version} is deprecated (sunset {manifest.sunset_at}){replacement}",
+                f"{path}.type_id", severity="warning")
         manifests[node.node_id] = manifest
         inputs[node.node_id] = _unique_ports(manifest.inputs, "inputs", path, out)
         outputs[node.node_id] = _unique_ports(manifest.outputs, "outputs", path, out)
