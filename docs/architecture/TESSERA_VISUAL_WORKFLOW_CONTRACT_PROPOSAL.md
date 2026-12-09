@@ -1,6 +1,6 @@
 # Tessera Visual Workflow Contract — Proposal v0.1
 
-**Status:** Proposed for review; not yet frozen or implemented  
+**Status:** Proposed for review; partially prototyped in `packages/tessera-graph`; not frozen or production-ready  
 **Scope:** Boundary contract between a visual workflow editor (initially Dify) and Tessera's authoritative project, execution, CAL and evidence services.
 
 This proposal deliberately separates graph authoring from engineering execution. It is a starting contract for review, not a claim that Dify already emits this schema or that an adapter exists.
