@@ -17,8 +17,14 @@ class ManifestContractTests(unittest.TestCase):
         return NodeManifest(
             type_id="tessera.structural.linear-static",
             version="1.2.0",
-            inputs=(PortSpec("loads", "load-vector", schema_version="2", unit="kN"),),
-            outputs=(PortSpec("displacements", "vector", schema_version="1", unit="mm"),),
+            inputs=(PortSpec("loads", "load-vector", schema_version="2", unit="kN",
+                             domain="structural.load-vector",
+                             provenance_requirements=("source-bound",),
+                             domain_requirements=("load-case-defined",)),),
+            outputs=(PortSpec("displacements", "vector", schema_version="1", unit="mm",
+                              domain="structural.displacement-vector",
+                              provenance_guarantees=("execution-bound",),
+                              domain_guarantees=("solver-identified",)),),
             config_schema={
                 "type": "object",
                 "required": ["solver"],
@@ -35,6 +41,18 @@ class ManifestContractTests(unittest.TestCase):
     def test_manifest_round_trip_preserves_all_fields(self):
         original = self.manifest()
         self.assertEqual(manifest_from_dict(manifest_to_dict(original)), original)
+
+    def test_port_contract_fields_round_trip_and_affect_fingerprint(self):
+        original = self.manifest()
+        restored = manifest_from_dict(manifest_to_dict(original))
+        self.assertEqual(restored, original)
+        changed_port = PortSpec("loads", "load-vector", schema_version="2", unit="kN",
+                                domain="structural.load-vector",
+                                provenance_requirements=("different-source",),
+                                domain_requirements=("load-case-defined",))
+        changed = NodeManifest(type_id=original.type_id, version=original.version,
+                               inputs=(changed_port,), outputs=original.outputs)
+        self.assertNotEqual(manifest_digest(original), manifest_digest(changed))
 
     def test_digest_is_stable_under_mapping_key_order(self):
         original = self.manifest()
