@@ -150,10 +150,11 @@ def calculate_steel_quantities(model, density_kg_m3):
 class TrussProductionWorkflow:
     """Reusable M3 workflow; each run binds to one immutable project revision."""
 
-    def __init__(self, version_store, project_id, branch="main"):
+    def __init__(self, version_store, project_id, branch="main", cal_gate=None):
         self.store = version_store
         self.project_id = project_id
         self.branch = branch
+        self.cal_gate = cal_gate
         self.engine = WorkflowEngine(
             ledger=ExecutionLedger(connection=version_store.db),
             cache_backend=SQLiteWorkflowCache(version_store.db),
@@ -254,14 +255,33 @@ class TrussProductionWorkflow:
     def _verify_and_gate(self, context):
         solver = context["upstream"]["SOLVER"]
         reference = context["upstream"]["REFERENCE"]
-        verification = verify_structural_results(
-            solver, reference,
-            displacement_tolerance_m=CAL_RULESET["displacement_tolerance_m"],
-            reaction_tolerance_N=CAL_RULESET["reaction_tolerance_N"],
-            axial_force_tolerance_N=CAL_RULESET["axial_force_tolerance_N"],
-        )
+        tolerances = {
+            "displacement_m": CAL_RULESET["displacement_tolerance_m"],
+            "reaction_N": CAL_RULESET["reaction_tolerance_N"],
+            "axial_force_N": CAL_RULESET["axial_force_tolerance_N"],
+        }
+        if self.cal_gate is None:
+            verification = verify_structural_results(
+                solver, reference,
+                displacement_tolerance_m=tolerances["displacement_m"],
+                reaction_tolerance_N=tolerances["reaction_N"],
+                axial_force_tolerance_N=tolerances["axial_force_N"],
+            )
+        else:
+            model = context["upstream"]["MODEL"]
+            verification = self.cal_gate.evaluate(
+                project_id=self.project_id,
+                revision_id=self._active_revision_id,
+                run_id=self._active_run_id,
+                model_fingerprint=stable_digest(model),
+                solver_result=solver,
+                reference_result=reference,
+                tolerances=tolerances,
+            )
         if verification["status"] != "VERIFICATION_PASSED":
-            raise RuntimeError("CAL_GATE_REJECTED: independent reconciliation failed")
+            raise RuntimeError(
+                "CAL_GATE_REJECTED: " + verification.get("cal_reason", "structural reconciliation failed")
+            )
         return verification
 
     def _create_and_record_evidence(self, context):
@@ -326,6 +346,11 @@ class TrussProductionWorkflow:
             "execution_id": evidence["execution_id"],
             "computation_status": "COMPUTATION_PASSED",
             "verification_status": cal["status"],
+            "cal_verdict": cal.get("cal_verdict", "LOCAL_PROTOTYPE"),
+            "cal_run_id": cal.get("cal_run_id"),
+            "cal_ledger_head": cal.get("cal_ledger_head"),
+            "cal_ledger_valid": cal.get("cal_ledger_valid"),
+            "cal_closure_valid": cal.get("cal_closure_valid"),
             "evidence_status": "EVIDENCE_VALID",
             "approval_status": "AWAITING_ENGINEER",
             "release_status": "READY_FOR_ENGINEER_REVIEW",
@@ -363,6 +388,12 @@ class TrussProductionWorkflow:
         self.engine.tasks["EVIDENCE"].static_inputs = {
             "revision_id": revision_id, "run_id": run_id,
         }
+        # A governed CAL invocation is run-specific: do not reuse a prior
+        # authorization/ledger closure merely because numerical inputs match.
+        self.engine.tasks["CAL"].static_inputs = (
+            {"revision_id": revision_id, "run_id": run_id}
+            if self.cal_gate is not None else {}
+        )
         states = self.engine.run(run_id, revision_id=revision_id)
         report = self.engine.tasks["REPORT"].output if states.get("REPORT") == "SUCCEEDED" else None
         failures = self.engine.ledger.db.execute(
