@@ -97,6 +97,9 @@ def test_cal_fail_verdict_is_retained_and_blocks_tessera_evidence_and_report(
         ]
         assert len(verification_events) == 1
         assert verification_events[0].payload["verdict"] == "FAIL"
+    finally:
+        gate.close()
+        store.close()
 
 
 def test_cal_abstains_on_malformed_structural_result(tmp_path):
