@@ -30,7 +30,7 @@ class TrussSizingProblem:
     max_loaded_node_vertical_displacement_m: float = 3.0e-3
     max_absolute_axial_stress_pa: float = 100.0e6
     max_iterations: int = 200
-    ftol: float = 1.0e-12
+    ftol: float = 1.0e-9
 
     def validate(self) -> None:
         values = (
@@ -208,6 +208,11 @@ def optimize_truss_areas(
         item = evaluate(areas)
         return item["volume_m3"] / objective_scale if item["valid"] else 1.0e9
 
+    def objective_gradient(areas: np.ndarray) -> np.ndarray:
+        # The volume objective is linear in member areas; provide its exact
+        # gradient so SLSQP does not finite-difference this smooth term.
+        return lengths / objective_scale
+
     def inequality_constraints(areas: np.ndarray) -> np.ndarray:
         return evaluate(areas)["constraints"]
 
@@ -215,6 +220,7 @@ def optimize_truss_areas(
         objective,
         x0,
         method="SLSQP",
+        jac=objective_gradient,
         bounds=[(cfg.area_min_m2, cfg.area_max_m2)] * count,
         constraints=[{"type": "ineq", "fun": inequality_constraints}],
         options={"maxiter": cfg.max_iterations, "ftol": cfg.ftol, "disp": False},
