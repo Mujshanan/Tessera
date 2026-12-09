@@ -15,7 +15,7 @@ def test_structural_workflow_uses_real_cal_engine_and_persists_closed_runs(tmp_p
     try:
         workflow = TrussProductionWorkflow(store, "CAL-GOVERNED-TRUSS", cal_gate=gate)
         first = workflow.run(revision, "CAL-GOVERNED-001")
-        assert all(state == "SUCCEEDED" for state in first["task_states"].values())
+        assert all(state == "SUCCEEDED" for state in first["task_states"].values()), first
         assert first["report"]["cal_verdict"] == "PASS"
         assert first["report"]["cal_ledger_valid"] is True
         assert first["report"]["cal_closure_valid"] is True
@@ -69,7 +69,7 @@ def test_cal_fail_verdict_is_retained_and_blocks_tessera_evidence_and_report(
             event for event in gate.ledger.replay()
             if event.event_type == "cal.verification.completed"
         ]
-        assert len(verification_events) == 1
+        assert len(verification_events) == 1, {"events": [event.event_type for event in gate.ledger.replay()], "failure_details": result["failure_details"]}
         assert verification_events[0].payload["verdict"] == "FAIL"
         run_events = [
             event for event in gate.ledger.replay()
