@@ -243,7 +243,7 @@ class TrussProductionWorkflow:
             ("MODEL", "SOLVER"), ("LOAD_INPUT", "SOLVER"),
             ("MODEL", "REFERENCE"), ("LOAD_INPUT", "REFERENCE"),
             ("MODEL", "QUANTITIES"), ("STRUCTURE_INPUT", "QUANTITIES"),
-            ("SOLVER", "CAL"), ("REFERENCE", "CAL"),
+            ("MODEL", "CAL"), ("SOLVER", "CAL"), ("REFERENCE", "CAL"),
             ("CAL", "EVIDENCE"), ("MODEL", "EVIDENCE"),
             ("SOLVER", "EVIDENCE"), ("REFERENCE", "EVIDENCE"),
             ("LOAD_INPUT", "EVIDENCE"), ("QUANTITIES", "EVIDENCE"),
