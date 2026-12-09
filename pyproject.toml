@@ -11,6 +11,7 @@ requires-python = ">=3.12"
 dependencies = [
   "networkx>=3.2,<4",
   "numpy>=1.26,<3",
+  "scipy>=1.11,<2",
   "openseespy==3.8.0.0",
 ]
 
