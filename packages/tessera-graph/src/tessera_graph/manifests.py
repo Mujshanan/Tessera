@@ -42,6 +42,11 @@ def manifest_to_dict(manifest: NodeManifest) -> dict[str, Any]:
                 "unit": port.unit,
                 "cardinality": port.cardinality,
                 "required": port.required,
+                "domain": port.domain,
+                "provenance_guarantees": list(port.provenance_guarantees),
+                "provenance_requirements": list(port.provenance_requirements),
+                "domain_guarantees": list(port.domain_guarantees),
+                "domain_requirements": list(port.domain_requirements),
             }
             for port in manifest.outputs
         ],
