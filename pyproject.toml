@@ -16,7 +16,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8,<10"]
+test = ["pytest>=8,<10", "httpx>=0.27"]
+server = ["fastapi>=0.115", "uvicorn>=0.30"]
 cal = ["cal-certified-automation-loop @ git+https://github.com/Mujshanan/MovingSpace.git@466d234358b5191636ee3a7625cbd2ec0891e88b"]
 
 [tool.setuptools]
@@ -24,7 +25,7 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["tessera_core*", "tessera_adapters*"]
+include = ["tessera_core*", "tessera_adapters*", "tessera_server*"]
 namespaces = false
 
 [tool.pytest.ini_options]

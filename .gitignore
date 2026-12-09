@@ -1,0 +1,9 @@
+.venv/
+.tessera/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+ui/node_modules/
+ui/dist/
+*.tsbuildinfo
