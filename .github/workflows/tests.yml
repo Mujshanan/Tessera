@@ -4,7 +4,7 @@ on:
   push:
     branches: ["main", "milestone-1/**", "milestone-2/**", "feat/poc-*"]
   pull_request:
-    branches: ["main", "milestone-1/**", "milestone-2/**"]
+    branches: ["main", "milestone-1/**", "milestone-2/**", "feat/poc-*"]
 
 jobs:
   test:
