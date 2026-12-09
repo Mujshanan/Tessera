@@ -61,3 +61,13 @@ The existing AISC 360-22 axial-check prototype remains a separate, limited code-
 - Load combinations must reference known load cases.
 - Duplicate identities, non-finite values, invalid units and malformed approval timestamps are rejected.
 - Fingerprints change when any declared design-basis input changes.
+
+
+## Code-check result contract
+
+The companion module tessera_core.code_checks defines a provision-level CodeCheckResult. Each record is bound to the design-basis and canonical-model fingerprints and identifies the method and method version. It records the provision, limit state, status, evidence references, assumptions, limitations and explanation.
+
+The initial statuses are PASS, FAIL, NOT_EVALUATED, INDETERMINATE and NOT_APPLICABLE. PASS/FAIL records require a non-negative demand, positive capacity, unit and internally consistent demand/capacity utilization. A PASS must have utilization at or below 1.0; a FAIL must exceed 1.0. Unevaluated outcomes cannot carry numerical pass/fail ratios.
+
+This validator checks record consistency only. It does not check a design formula, applicability clause, standard edition, input interpretation or authoritative source. A PASS record is not, by itself, evidence of code compliance. Standard-specific calculation methods must be separately versioned, independently benchmarked and reviewed.
+
