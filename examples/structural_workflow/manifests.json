@@ -1,0 +1,269 @@
+{
+  "fixture_status": "illustrative-non-executable",
+  "contract_version": "0.1",
+  "manifests": [
+    {
+      "type_id": "tessera.structural.ifc.import",
+      "version": "0.1.0",
+      "inputs": [
+        {
+          "name": "ifc_source",
+          "data_type": "ifc-document",
+          "schema_version": "IFC4.3",
+          "unit": null,
+          "cardinality": "one",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "structural_model",
+          "data_type": "structural-model",
+          "schema_version": "1.0",
+          "unit": null,
+          "cardinality": "one",
+          "required": true
+        }
+      ],
+      "config_schema": {
+        "type": "object",
+        "required": [
+          "mapping_profile"
+        ],
+        "properties": {
+          "mapping_profile": {
+            "type": "string",
+            "enum": [
+              "default-structural"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "execution_class": "external-read",
+      "determinism_policy": "conditionally-deterministic",
+      "required_capabilities": [
+        "file.read",
+        "ifc.import"
+      ],
+      "cal_policy": "pre-execution-model-validation",
+      "implementation_ref": "fixture://non-executable/ifc-import@0.1.0"
+    },
+    {
+      "type_id": "tessera.structural.model.validate",
+      "version": "0.1.0",
+      "inputs": [
+        {
+          "name": "structural_model",
+          "data_type": "structural-model",
+          "schema_version": "1.0",
+          "unit": null,
+          "cardinality": "one",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "validated_model",
+          "data_type": "validated-structural-model",
+          "schema_version": "1.0",
+          "unit": null,
+          "cardinality": "one",
+          "required": true
+        },
+        {
+          "name": "validation_report",
+          "data_type": "model-validation-report",
+          "schema_version": "1.0",
+          "unit": null,
+          "cardinality": "one",
+          "required": true
+        }
+      ],
+      "config_schema": {
+        "type": "object",
+        "required": [
+          "validation_profile"
+        ],
+        "properties": {
+          "validation_profile": {
+            "type": "string",
+            "enum": [
+              "connectivity-and-sections"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "execution_class": "verification",
+      "determinism_policy": "deterministic",
+      "required_capabilities": [
+        "model.validate"
+      ],
+      "cal_policy": "required",
+      "implementation_ref": "fixture://non-executable/model-validation@0.1.0"
+    },
+    {
+      "type_id": "tessera.structural.analysis.linear_static",
+      "version": "0.1.0",
+      "inputs": [
+        {
+          "name": "model",
+          "data_type": "validated-structural-model",
+          "schema_version": "1.0",
+          "unit": null,
+          "cardinality": "one",
+          "required": true
+        },
+        {
+          "name": "analysis_case",
+          "data_type": "linear-static-analysis-case",
+          "schema_version": "1.0",
+          "unit": null,
+          "cardinality": "one",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "analysis_result",
+          "data_type": "linear-static-analysis-result",
+          "schema_version": "1.0",
+          "unit": null,
+          "cardinality": "one",
+          "required": true
+        }
+      ],
+      "config_schema": {
+        "type": "object",
+        "required": [
+          "solver_profile"
+        ],
+        "properties": {
+          "solver_profile": {
+            "type": "string",
+            "enum": [
+              "reference-linear-static"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "execution_class": "solver",
+      "determinism_policy": "conditionally-deterministic",
+      "required_capabilities": [
+        "solver.linear-static"
+      ],
+      "cal_policy": "mandatory",
+      "implementation_ref": "fixture://non-executable/linear-static@0.1.0"
+    },
+    {
+      "type_id": "tessera.structural.results.extract",
+      "version": "0.1.0",
+      "inputs": [
+        {
+          "name": "analysis_result",
+          "data_type": "linear-static-analysis-result",
+          "schema_version": "1.0",
+          "unit": null,
+          "cardinality": "one",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "response_metrics",
+          "data_type": "structural-response-metrics",
+          "schema_version": "1.0",
+          "unit": null,
+          "cardinality": "one",
+          "required": true
+        }
+      ],
+      "config_schema": {
+        "type": "object",
+        "required": [
+          "requested_metrics"
+        ],
+        "properties": {
+          "requested_metrics": {
+            "type": "string",
+            "enum": [
+              "displacement-and-reaction-summary"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "execution_class": "pure",
+      "determinism_policy": "deterministic",
+      "required_capabilities": [
+        "results.extract"
+      ],
+      "cal_policy": "required",
+      "implementation_ref": "fixture://non-executable/results-extract@0.1.0"
+    },
+    {
+      "type_id": "tessera.cal.structural.verify",
+      "version": "0.1.0",
+      "inputs": [
+        {
+          "name": "analysis_result",
+          "data_type": "linear-static-analysis-result",
+          "schema_version": "1.0",
+          "unit": null,
+          "cardinality": "one",
+          "required": true
+        },
+        {
+          "name": "response_metrics",
+          "data_type": "structural-response-metrics",
+          "schema_version": "1.0",
+          "unit": null,
+          "cardinality": "one",
+          "required": true
+        },
+        {
+          "name": "model_validation_report",
+          "data_type": "model-validation-report",
+          "schema_version": "1.0",
+          "unit": null,
+          "cardinality": "one",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "assurance_record",
+          "data_type": "cal-assurance-record",
+          "schema_version": "1.0",
+          "unit": null,
+          "cardinality": "one",
+          "required": true
+        }
+      ],
+      "config_schema": {
+        "type": "object",
+        "required": [
+          "policy_id"
+        ],
+        "properties": {
+          "policy_id": {
+            "type": "string",
+            "enum": [
+              "structural-linear-static-demo-policy"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "execution_class": "verification",
+      "determinism_policy": "deterministic",
+      "required_capabilities": [
+        "cal.verify"
+      ],
+      "cal_policy": "mandatory",
+      "implementation_ref": "fixture://non-executable/cal-structural-verification@0.1.0"
+    }
+  ]
+}
