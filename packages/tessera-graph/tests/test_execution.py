@@ -76,6 +76,18 @@ class ExecutionBoundaryTests(unittest.TestCase):
         first = compile_execution_plan(graph, registry, grant, compiler_version="0.1.0")
         second = compile_execution_plan(graph, registry, grant, compiler_version="0.1.0")
         self.assertEqual(first, second)
+        layout_only_change = GraphEnvelope(
+            graph.contract_version, graph.graph_id, graph.graph_revision,
+            graph.project_id, graph.nodes, graph.edges,
+            declared_outputs=graph.declared_outputs, source=graph.source,
+            metadata={"nodes": {"source": {"x": 900, "y": 400}}},
+        )
+        self.assertEqual(
+            first.graph_sha256,
+            compile_execution_plan(
+                layout_only_change, registry, grant, compiler_version="0.1.0"
+            ).graph_sha256,
+        )
         self.assertEqual(first.execution_order, ("source", "solve"))
         self.assertEqual(len(first.nodes), 2)
         self.assertEqual(first.required_capabilities, ("solver.linear-static",))
@@ -146,6 +158,19 @@ class ExecutionBoundaryTests(unittest.TestCase):
         self.assertEqual(request.input_snapshots, (snapshot,))
         self.assertEqual(request.model_revision, "model-r7")
         self.assertEqual(len(request.request_sha256), 64)
+        substituted_subject = AuthorizationGrant(
+            external_grant.grant_id, external_grant.issuer, "different-user",
+            external_grant.project_id, external_grant.graph_id,
+            external_grant.graph_revision, external_grant.permissions,
+            external_grant.capabilities, external_grant.approval_status,
+            external_grant.policy_version,
+        )
+        with self.assertRaisesRegex(PermissionError, "subject differs"):
+            create_execution_request(
+                external_plan, external_graph, substituted_subject,
+                request_id="request-2", model_revision="model-r7",
+                input_snapshots=(snapshot,), cal_policy_version="cal-policy-1",
+            )
 
     def test_request_rejects_changed_graph_or_wrong_source_reference(self):
         registry, graph, grant = setup_case()
