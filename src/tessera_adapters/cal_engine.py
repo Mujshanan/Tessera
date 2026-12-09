@@ -7,13 +7,12 @@ service principal into a human identity or provide professional approval.
 from __future__ import annotations
 
 from hashlib import sha256
-import json
+import math
 from pathlib import Path
 from typing import Any, Mapping
 
 from cal import (
     ArtifactAttestation,
-    AuthorizationGrant,
     AuthorizationService,
     CALEngine,
     EvidenceLedger,
@@ -38,6 +37,8 @@ def _json_value(value: Any) -> Any:
         return {str(key): _json_value(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
         return [_json_value(item) for item in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError("CAL input floats must be finite")
     if value is None or isinstance(value, (str, bool, int, float)):
         return value
     raise TypeError(f"Unsupported CAL input value: {type(value).__name__}")
@@ -90,19 +91,16 @@ class CALStructuralGate:
         self,
         ledger_path: str | Path,
         *,
-        principal_id: str = "tessera-structural-runtime",
+        authorization_service: AuthorizationService,
+        principal_id: str,
     ) -> None:
         if not principal_id.strip():
             raise ValueError("principal_id must not be empty")
+        if not isinstance(authorization_service, AuthorizationService):
+            raise TypeError("authorization_service must be supplied by the host")
         self.ledger = EvidenceLedger(ledger_path)
         self.principal_id = principal_id
-        self.authorization = AuthorizationService({
-            principal_id: AuthorizationGrant(
-                principal_id=principal_id,
-                operations=frozenset({_OPERATION}),
-                scopes=frozenset({_SCOPE}),
-            )
-        })
+        self.authorization = authorization_service
         self.executor = RegistryExecutor(handlers={_OPERATION: lambda inputs: dict(inputs)})
         self.verifier = _TrussVerifier()
         self.engine = CALEngine(self.executor, self.ledger)
@@ -134,16 +132,40 @@ class CALStructuralGate:
             project_id, revision_id, run_id, model_fingerprint
         )):
             raise ValueError("project, revision, run and model identities are required")
-        inputs = _json_value({
-            "project_id": project_id,
-            "revision_id": revision_id,
-            "tessera_run_id": run_id,
-            "model_fingerprint": model_fingerprint,
-            "solver_result": solver_result,
-            "reference_result": reference_result,
-            "tolerances": tolerances,
-        })
         task_id = f"{project_id}:{revision_id}:{run_id}:structural-reconciliation"
+        try:
+            inputs = _json_value({
+                "project_id": project_id,
+                "revision_id": revision_id,
+                "tessera_run_id": run_id,
+                "model_fingerprint": model_fingerprint,
+                "solver_result": solver_result,
+                "reference_result": reference_result,
+                "tolerances": tolerances,
+            })
+            task = TaskSpec(task_id=task_id, operation=_OPERATION, inputs=inputs)
+        except (TypeError, ValueError) as exc:
+            self.ledger.append(
+                event_type="cal.input.abstained",
+                aggregate_id=task_id,
+                payload={
+                    "project_id": project_id,
+                    "revision_id": revision_id,
+                    "tessera_run_id": run_id,
+                    "reason": f"CAL task input rejected: {type(exc).__name__}: {exc}",
+                },
+            )
+            ledger_integrity = self.ledger.verify()
+            return {
+                "status": "VERIFICATION_ABSTAINED",
+                "cal_verdict": Verdict.ABSTAIN.value,
+                "cal_reason": f"CAL task input rejected: {type(exc).__name__}: {exc}",
+                "cal_task_id": task_id,
+                "cal_ledger_valid": ledger_integrity.valid,
+                "cal_ledger_head": ledger_integrity.last_hash,
+                "cal_ledger_event_count": ledger_integrity.event_count,
+                "cal_closure_valid": False,
+            }
         policy_hash = _file_sha256(self.artifact_files["policy"])
         verifier_hash = _file_sha256(self.artifact_files["verifier"])
         manifest = VersionManifest(
@@ -155,8 +177,7 @@ class CALStructuralGate:
             verifier_version=verifier_hash,
         )
         attestation = ArtifactAttestation.create(manifest, self.artifact_files)
-        task = TaskSpec(task_id=task_id, operation=_OPERATION, inputs=inputs)
-        authorization_event = self.authorization.require(
+        authorization_event = self.authorization.authorize(
             task_id=task.task_id,
             operation=task.operation,
             input_hash=task.input_hash,
@@ -165,6 +186,20 @@ class CALStructuralGate:
             action="execute",
             scope=_SCOPE,
         )
+        if not authorization_event.authorized:
+            self.ledger.append_authorization_event(authorization_event)
+            ledger_integrity = self.ledger.verify()
+            return {
+                "status": "VERIFICATION_ABSTAINED",
+                "cal_verdict": Verdict.ABSTAIN.value,
+                "cal_reason": authorization_event.reason,
+                "cal_task_id": task_id,
+                "cal_manifest_hash": manifest.manifest_hash,
+                "cal_ledger_valid": ledger_integrity.valid,
+                "cal_ledger_head": ledger_integrity.last_hash,
+                "cal_ledger_event_count": ledger_integrity.event_count,
+                "cal_closure_valid": False,
+            }
         record = self.engine.run(
             task,
             self.verifier,
@@ -181,6 +216,7 @@ class CALStructuralGate:
                 "status": "VERIFICATION_ABSTAINED",
                 "reason": "CAL run completion event is missing.",
                 "cal_verdict": Verdict.ABSTAIN.value,
+                "cal_reason": "CAL run completion event is missing.",
                 "cal_task_id": task_id,
                 "cal_closure_valid": False,
             }
@@ -196,14 +232,22 @@ class CALStructuralGate:
         )
         status = (
             "VERIFICATION_PASSED" if valid
-            else "VERIFICATION_FAILED" if verdict is Verdict.FAIL
             else "VERIFICATION_ABSTAINED"
+            if not closure.valid or not ledger_integrity.valid
+            or record.execution.status is not ExecutionStatus.SUCCEEDED
+            or verdict is Verdict.ABSTAIN
+            else "VERIFICATION_FAILED"
         )
+        reason = record.verification.reason
+        if not closure.valid or not ledger_integrity.valid:
+            reason = "CAL evidence ledger or run closure failed verification."
+        elif record.execution.status is not ExecutionStatus.SUCCEEDED:
+            reason = "CAL execution failed; verification cannot be accepted."
         return {
             "status": status,
             "method": record.verification.verifier_id,
             "cal_verdict": verdict.value,
-            "cal_reason": record.verification.reason,
+            "cal_reason": reason,
             "cal_task_id": task_id,
             "cal_run_id": cal_run_id,
             "cal_input_hash": record.input_hash,
