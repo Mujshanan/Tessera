@@ -133,7 +133,7 @@ def check_axial_member(
             available_rupture = pn_rupture / 2.00
         available = min(available_yield, available_rupture)
         governing = "GROSS_SECTION_YIELDING" if available_yield <= available_rupture else "NET_SECTION_RUPTURE"
-        nominal = min(pn_yield, pn_rupture)
+        nominal = pn_yield if governing == "GROSS_SECTION_YIELDING" else pn_rupture
         factors = {
             "phi_yield": 0.90, "omega_yield": 1.67,
             "phi_rupture": 0.75, "omega_rupture": 2.00,
