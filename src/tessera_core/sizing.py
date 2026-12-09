@@ -60,6 +60,8 @@ class TrussSizingResult:
     member_axial_stresses_pa: tuple[float, ...]
     candidate_count: int
     model_fingerprint: str
+    candidate_model_fingerprint: str | None
+    constraint_margins: dict[str, Any] | None
     solver_comparison: dict[str, Any] | None
     history: tuple[dict[str, Any], ...]
     problem_definition: dict[str, Any]
@@ -174,7 +176,13 @@ def optimize_truss_areas(
                 "volume_m3": volume,
                 "constraints": constraints,
             }
-        except Exception as exc:  # invalid numerical candidates are infeasible
+        except (
+            ValueError,
+            RuntimeError,
+            FloatingPointError,
+            np.linalg.LinAlgError,
+            OverflowError,
+        ) as exc:  # expected candidate-level numerical failures are infeasible
             item = {
                 "valid": False,
                 "error": f"{type(exc).__name__}: {exc}",
@@ -213,21 +221,59 @@ def optimize_truss_areas(
     )
 
     selected_areas = tuple(float(value) for value in optimization.x)
-    final = evaluate(np.asarray(selected_areas, dtype=float))
-    feasible = final["valid"] and bool(np.all(final["constraints"] >= -1.0e-7))
+    selected_array = np.asarray(selected_areas, dtype=float)
+    selected_areas_valid = (
+        selected_array.shape == (count,)
+        and np.all(np.isfinite(selected_array))
+        and np.all(selected_array >= cfg.area_min_m2)
+        and np.all(selected_array <= cfg.area_max_m2)
+    )
+    final = (
+        evaluate(selected_array)
+        if selected_areas_valid
+        else {
+            "valid": False,
+            "error": "OPTIMIZER_RETURNED_NONFINITE_OR_OUT_OF_BOUNDS_AREAS",
+            "uy_m": None,
+            "stresses_pa": (),
+            "volume_m3": float("inf"),
+            "constraints": np.full(count + 1, -1.0e6),
+        }
+    )
+    feasible = (
+        selected_areas_valid
+        and final["valid"]
+        and bool(np.all(final["constraints"] >= -1.0e-7))
+    )
     comparison = None
     verified = False
-    if feasible:
+    candidate_fingerprint = None
+    constraint_margins = None
+    selected_model = None
+    if final["valid"] and selected_areas_valid:
         selected_model = _model_with_member_areas(model, selected_areas)
+        candidate_fingerprint = selected_model.fingerprint()
+        constraint_margins = {
+            "area_lower_margins_m2": [float(area - cfg.area_min_m2) for area in selected_areas],
+            "area_upper_margins_m2": [float(cfg.area_max_m2 - area) for area in selected_areas],
+            "loaded_node_displacement_margin_m": float(
+                cfg.max_loaded_node_vertical_displacement_m - abs(final["uy_m"])
+            ),
+            "member_absolute_stress_margins_pa": [
+                float(cfg.max_absolute_axial_stress_pa - stress)
+                for stress in final["stresses_pa"]
+            ],
+            "minimum_normalized_constraint_margin": float(np.min(final["constraints"])),
+        }
+    if feasible:
         selected_adapter = selected_model.to_opensees_truss_adapter_dict()
-        comparison = compare_solvers(
-            selected_adapter,
-            selected_adapter["load_N"],
-        )
+        comparison = compare_solvers(selected_adapter, selected_adapter["load_N"])
         verified = bool(comparison["passed"])
 
     optimizer_success = bool(optimization.success and feasible)
-    if not optimization.success:
+    if not selected_areas_valid:
+        status = "OPTIMIZER_RETURNED_INVALID_CANDIDATE"
+    elif not optimization.success:
         status = "OPTIMIZER_FAILED"
     elif not feasible:
         status = "CONSTRAINTS_NOT_SATISFIED"
