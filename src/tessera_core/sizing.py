@@ -134,6 +134,7 @@ def optimize_truss_areas(
         dtype=float,
     )
     loaded_node = model.loads[0].node_id
+    objective_scale = max(float(np.dot(lengths, x0)), 1.0e-12)
     cache: dict[tuple[float, ...], dict[str, Any]] = {}
     history: list[dict[str, Any]] = []
 
@@ -195,7 +196,7 @@ def optimize_truss_areas(
 
     def objective(areas: np.ndarray) -> float:
         item = evaluate(areas)
-        return item["volume_m3"] / 1.0e-3 if item["valid"] else 1.0e9
+        return item["volume_m3"] / objective_scale if item["valid"] else 1.0e9
 
     def inequality_constraints(areas: np.ndarray) -> np.ndarray:
         return evaluate(areas)["constraints"]
