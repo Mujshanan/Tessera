@@ -51,6 +51,13 @@ class NodeManifest:
     required_capabilities: tuple[str, ...] = ()
     cal_policy: str = "required"
     implementation_ref: str = "unbound"
+    display_name: str | None = None
+    description: str = ""
+    category: str | None = None
+    lifecycle_status: str = "active"
+    replacement_type_id: str | None = None
+    replacement_version: str | None = None
+    sunset_at: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
