@@ -1,0 +1,30 @@
+name: Tessera graph contract tests
+
+on:
+  push:
+    branches:
+      - feature/embedded-dify-editor
+  pull_request:
+    branches:
+      - main
+      - feature/embedded-dify-editor
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  graph-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Tessera
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run graph contract tests
+        working-directory: packages/tessera-graph
+        env:
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests -v

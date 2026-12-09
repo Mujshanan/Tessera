@@ -1,0 +1,161 @@
+{
+  "contract_version": "0.1",
+  "graph_id": "fixture.structural.linear-static",
+  "graph_revision": "0.1.0",
+  "project_id": "fixture-project-not-real",
+  "source": {
+    "editor": "tessera-fixture",
+    "workflow_id": "structural-linear-static-demo",
+    "workflow_revision": "0.1.0",
+    "imported_at": "2026-12-09T00:00:00Z"
+  },
+  "nodes": [
+    {
+      "node_id": "ifc-import",
+      "type_id": "tessera.structural.ifc.import",
+      "version": "0.1.0",
+      "config": {
+        "mapping_profile": "default-structural"
+      }
+    },
+    {
+      "node_id": "model-validation",
+      "type_id": "tessera.structural.model.validate",
+      "version": "0.1.0",
+      "config": {
+        "validation_profile": "connectivity-and-sections"
+      }
+    },
+    {
+      "node_id": "linear-static",
+      "type_id": "tessera.structural.analysis.linear_static",
+      "version": "0.1.0",
+      "config": {
+        "solver_profile": "reference-linear-static"
+      }
+    },
+    {
+      "node_id": "result-extraction",
+      "type_id": "tessera.structural.results.extract",
+      "version": "0.1.0",
+      "config": {
+        "requested_metrics": "displacement-and-reaction-summary"
+      }
+    },
+    {
+      "node_id": "cal-verification",
+      "type_id": "tessera.cal.structural.verify",
+      "version": "0.1.0",
+      "config": {
+        "policy_id": "structural-linear-static-demo-policy"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": {
+        "node_id": "ifc-import",
+        "port": "structural_model"
+      },
+      "target": {
+        "node_id": "model-validation",
+        "port": "structural_model"
+      }
+    },
+    {
+      "source": {
+        "node_id": "model-validation",
+        "port": "validated_model"
+      },
+      "target": {
+        "node_id": "linear-static",
+        "port": "model"
+      }
+    },
+    {
+      "source": {
+        "node_id": "linear-static",
+        "port": "analysis_result"
+      },
+      "target": {
+        "node_id": "result-extraction",
+        "port": "analysis_result"
+      }
+    },
+    {
+      "source": {
+        "node_id": "linear-static",
+        "port": "analysis_result"
+      },
+      "target": {
+        "node_id": "cal-verification",
+        "port": "analysis_result"
+      }
+    },
+    {
+      "source": {
+        "node_id": "result-extraction",
+        "port": "response_metrics"
+      },
+      "target": {
+        "node_id": "cal-verification",
+        "port": "response_metrics"
+      }
+    },
+    {
+      "source": {
+        "node_id": "model-validation",
+        "port": "validation_report"
+      },
+      "target": {
+        "node_id": "cal-verification",
+        "port": "model_validation_report"
+      }
+    }
+  ],
+  "declared_inputs": [
+    {
+      "node_id": "ifc-import",
+      "port": "ifc_source"
+    },
+    {
+      "node_id": "linear-static",
+      "port": "analysis_case"
+    }
+  ],
+  "declared_outputs": [
+    {
+      "node_id": "cal-verification",
+      "port": "assurance_record"
+    }
+  ],
+  "metadata": {
+    "fixture": true,
+    "execution_enabled": false,
+    "description": "Illustrative structural workflow contract fixture only"
+  },
+  "external_input_contracts": [
+    {
+      "node_id": "ifc-import",
+      "port": "ifc_source",
+      "source_ref": "fixture://external/ifc-model",
+      "domain": "ifc.document",
+      "provenance_guarantees": [
+        "source-bound",
+        "imported"
+      ],
+      "domain_guarantees": [
+        "ifc-schema-identified"
+      ]
+    },
+    {
+      "node_id": "linear-static",
+      "port": "analysis_case",
+      "source_ref": "fixture://external/analysis-case",
+      "domain": "structural.analysis-case",
+      "provenance_guarantees": [
+        "source-bound"
+      ]
+    }
+  ]
+}

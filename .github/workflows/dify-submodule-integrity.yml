@@ -1,0 +1,35 @@
+name: Dify submodule integrity
+
+on:
+  push:
+    branches:
+      - feature/embedded-dify-editor
+  pull_request:
+    branches:
+      - main
+      - feature/embedded-dify-editor
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-dify-pin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Tessera and initialize Dify
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Verify submodule URL and pinned revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="c835e4a1fd3b05c83f2c10b5105e102bc027c381"
+          actual="$(git -C platform/dify rev-parse HEAD)"
+          test "$actual" = "$expected"
+          grep -F 'url = https://github.com/langgenius/dify.git' .gitmodules
+          test -f platform/dify/LICENSE
+          echo "Dify submodule is initialized at $actual"
