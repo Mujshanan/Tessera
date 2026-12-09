@@ -23,7 +23,7 @@ This repository is in early consolidation. It contains extracted early core foun
 Python 3.12+ is required by the pinned OpenSeesPy 3.8.0.0 dependency. Install the package and test dependencies:
 
 ```bash
-python -m pip install -e ".[test,cal]"
+python -m pip install -e ".[test]"
 pytest
 ```
 
@@ -45,8 +45,7 @@ See the [master roadmap](docs/roadmap/TESSERA_MASTER_DEVELOPMENT_ROADMAP.md). Ke
 ## Governed CAL structural workflow
 
 The M3 truss workflow can now use the separate CAL kernel through the optional
-`tessera_adapters.cal_engine.CALStructuralGate` adapter. Install the `cal`
-extra to enable it. The adapter binds the project revision, model fingerprint,
+`tessera_adapters.cal_engine.CALStructuralGate` adapter. Install the `cal` extra in addition to the core/test dependencies to enable it. The adapter requires a host-supplied CAL AuthorizationService and explicit principal grant. The adapter binds the project revision, model fingerprint,
 policy/verifier versions and actual solver/verifier/policy/configuration files;
 obtains an explicit host-configured service-principal authorization; executes
 the reconciliation task through `CALEngine`; and retains a CAL EvidenceLedger
@@ -60,7 +59,21 @@ Example construction:
 from tessera_adapters.cal_engine import CALStructuralGate
 from tessera_core.production import TrussProductionWorkflow
 
-gate = CALStructuralGate(".tessera/cal-evidence.sqlite")
+from cal import AuthorizationGrant, AuthorizationService
+
+principal = "tessera-structural-runtime"
+authorization = AuthorizationService({
+    principal: AuthorizationGrant(
+        principal_id=principal,
+        operations=frozenset({"structural.reconcile"}),
+        scopes=frozenset({"execute"}),
+    )
+})
+gate = CALStructuralGate(
+    ".tessera/cal-evidence.sqlite",
+    authorization_service=authorization,
+    principal_id=principal,
+)
 workflow = TrussProductionWorkflow(
     version_store, "PROJECT-001", cal_gate=gate
 )
