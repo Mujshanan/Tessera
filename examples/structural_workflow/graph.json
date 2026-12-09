@@ -139,7 +139,7 @@
       "node_id": "ifc-import",
       "port": "ifc_source",
       "source_ref": "fixture://external/ifc-model",
-      "domain": "structural.ifc-source",
+      "domain": "ifc.document",
       "provenance_guarantees": [
         "source-bound",
         "imported"
