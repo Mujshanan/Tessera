@@ -95,3 +95,11 @@ def test_optimizer_returning_nonfinite_areas_is_not_reported_as_success(monkeypa
     assert result.status == "OPTIMIZER_RETURNED_INVALID_CANDIDATE"
     assert result.candidate_model_fingerprint is None
     assert result.constraint_margins is None
+
+
+def test_optimizer_constraint_buffer_must_be_between_zero_and_one():
+    with pytest.raises(ValueError, match="OPTIMIZER_CONSTRAINT_BUFFER_FRACTION_INVALID"):
+        optimize_truss_areas(
+            three_member_truss(),
+            problem=TrussSizingProblem(optimizer_constraint_buffer_fraction=1.0),
+        )
