@@ -2,16 +2,32 @@ import copy
 
 import pytest
 
+from cal import AuthorizationGrant, AuthorizationService
+
 from tessera_adapters.cal_engine import CALStructuralGate
 from tessera_core import production
 from tessera_core.production import TrussProductionWorkflow, make_truss_snapshot
 from tessera_core.versioning import ProjectVersionStore
 
 
+def make_gate(path):
+    principal = "tessera-structural-runtime"
+    authorization = AuthorizationService({
+        principal: AuthorizationGrant(
+            principal_id=principal,
+            operations=frozenset({"structural.reconcile"}),
+            scopes=frozenset({"execute"}),
+        )
+    })
+    return CALStructuralGate(
+        path, authorization_service=authorization, principal_id=principal
+    )
+
+
 def test_structural_workflow_uses_real_cal_engine_and_persists_closed_runs(tmp_path):
     store = ProjectVersionStore(str(tmp_path / "tessera.sqlite"))
     revision = store.create_project("CAL-GOVERNED-TRUSS", make_truss_snapshot())
-    gate = CALStructuralGate(tmp_path / "cal-evidence.sqlite")
+    gate = make_gate(tmp_path / "cal-evidence.sqlite")
     try:
         workflow = TrussProductionWorkflow(store, "CAL-GOVERNED-TRUSS", cal_gate=gate)
         first = workflow.run(revision, "CAL-GOVERNED-001")
@@ -46,7 +62,7 @@ def test_cal_fail_verdict_is_retained_and_blocks_tessera_evidence_and_report(
 ):
     store = ProjectVersionStore()
     revision = store.create_project("CAL-FAIL-TRUSS", make_truss_snapshot())
-    gate = CALStructuralGate(tmp_path / "cal-fail-ledger.sqlite")
+    gate = make_gate(tmp_path / "cal-fail-ledger.sqlite")
     original = production.run_opensees
 
     def corrupted_solver(model, load_N):
@@ -83,7 +99,7 @@ def test_cal_fail_verdict_is_retained_and_blocks_tessera_evidence_and_report(
 
 
 def test_cal_abstains_on_malformed_structural_result(tmp_path):
-    gate = CALStructuralGate(tmp_path / "cal-abstain-ledger.sqlite")
+    gate = make_gate(tmp_path / "cal-abstain-ledger.sqlite")
     try:
         result = gate.evaluate(
             project_id="P-ABSTAIN",
@@ -100,5 +116,36 @@ def test_cal_abstains_on_malformed_structural_result(tmp_path):
         assert result["cal_verdict"] == "ABSTAIN"
         assert result["cal_ledger_valid"] is True
         assert result["cal_closure_valid"] is True
+    finally:
+        gate.close()
+
+
+def test_host_authorization_denial_is_recorded_and_abstains(tmp_path):
+    principal = "unapproved-runtime"
+    authorization = AuthorizationService({})
+    gate = CALStructuralGate(
+        tmp_path / "cal-denied-ledger.sqlite",
+        authorization_service=authorization,
+        principal_id=principal,
+    )
+    try:
+        result = gate.evaluate(
+            project_id="P-DENIED",
+            revision_id="R-1",
+            run_id="RUN-DENIED",
+            model_fingerprint="b" * 64,
+            solver_result={"displacements": {}, "reactions": {}, "axial_forces": {}},
+            reference_result={"displacements": {}, "reactions": {}, "axial_forces": {}},
+            tolerances={"displacement_m": 1e-10, "reaction_N": 1e-5, "axial_force_N": 1e-5},
+        )
+        assert result["status"] == "VERIFICATION_ABSTAINED"
+        assert result["cal_verdict"] == "ABSTAIN"
+        denied = [
+            event for event in gate.ledger.replay()
+            if event.event_type == "cal.authorization"
+        ]
+        assert len(denied) == 1
+        assert denied[0].payload["authorized"] is False
+        assert gate.ledger.verify().valid
     finally:
         gate.close()
