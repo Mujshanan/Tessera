@@ -17,6 +17,11 @@ class PortSpec:
     unit: str | None = None
     cardinality: str = "one"
     required: bool = True
+    domain: str | None = None
+    provenance_guarantees: tuple[str, ...] = ()
+    provenance_requirements: tuple[str, ...] = ()
+    domain_guarantees: tuple[str, ...] = ()
+    domain_requirements: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
