@@ -25,6 +25,21 @@ class PortSpec:
 
 
 @dataclass(frozen=True, slots=True)
+class ExternalInputContract:
+    """Declared metadata for one value supplied from outside the graph.
+
+    These fields describe the claimed source and guarantees. They do not prove
+    payload identity or validate the external artifact; runtime evidence must.
+    """
+    node_id: str
+    port: str
+    source_ref: str
+    domain: str | None = None
+    provenance_guarantees: tuple[str, ...] = ()
+    domain_guarantees: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class NodeManifest:
     type_id: str
     version: str
@@ -70,6 +85,7 @@ class GraphEnvelope:
     declared_outputs: tuple[PortRef, ...] = ()
     source: Mapping[str, Any] = field(default_factory=dict)
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    external_input_contracts: tuple[ExternalInputContract, ...] = ()
 
 
 def _port_ref(value: Mapping[str, Any]) -> PortRef:
@@ -98,6 +114,17 @@ def graph_from_dict(value: Mapping[str, Any]) -> GraphEnvelope:
         )
         for item in value["edges"]
     )
+    external_contracts = tuple(
+        ExternalInputContract(
+            node_id=str(item["node_id"]),
+            port=str(item["port"]),
+            source_ref=str(item["source_ref"]),
+            domain=item.get("domain"),
+            provenance_guarantees=tuple(item.get("provenance_guarantees", ())),
+            domain_guarantees=tuple(item.get("domain_guarantees", ())),
+        )
+        for item in value.get("external_input_contracts", ())
+    )
     return GraphEnvelope(
         contract_version=str(value["contract_version"]),
         graph_id=str(value["graph_id"]),
@@ -109,4 +136,5 @@ def graph_from_dict(value: Mapping[str, Any]) -> GraphEnvelope:
         declared_outputs=tuple(_port_ref(item) for item in value.get("declared_outputs", ())),
         source=dict(value.get("source", {})),
         metadata=dict(value.get("metadata", {})),
+        external_input_contracts=external_contracts,
     )
