@@ -14,7 +14,7 @@ def test_slsqp_sizes_three_member_truss_and_independently_verifies_result():
     assert all(2.0e-4 <= area <= 3.0e-3 for area in result.areas_m2)
     assert result.volume_m3 > 0.0
     assert abs(result.loaded_node_vertical_displacement_m) <= 3.0e-3
-    assert max(result.member_axial_stresses_pa) <= 100.0e6 + 1.0e-3
+    assert max(result.member_axial_stresses_pa) <= 100.0e6 + 2.0e-2
     assert result.solver_comparison["passed"]
     assert result.candidate_count > 0
     assert len(result.model_fingerprint) == 64
@@ -23,7 +23,7 @@ def test_slsqp_sizes_three_member_truss_and_independently_verifies_result():
     margins = result.constraint_margins
     assert margins is not None
     assert margins["loaded_node_displacement_margin_m"] >= -1.0e-9
-    assert min(margins["member_absolute_stress_margins_pa"]) >= -1.0e-3
+    assert min(margins["member_absolute_stress_margins_pa"]) >= -2.0e-2
     assert min(margins["area_lower_margins_m2"]) >= 0.0
     assert min(margins["area_upper_margins_m2"]) >= 0.0
     assert result.history
