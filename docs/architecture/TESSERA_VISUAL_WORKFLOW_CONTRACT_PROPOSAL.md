@@ -99,6 +99,20 @@ Import is a staged process:
 
 A failed stage blocks all later stages. There is no silent fallback to editor-side execution. Cycles are rejected by default; future iterative constructs require explicit bounded loop semantics, termination policy and CAL review.
 
+### 5.1 Implemented execution-boundary prototype
+
+The `packages/tessera-graph` prototype now contains a first, deliberately narrow authorization and compilation boundary:
+
+- `AuthorizationGrant` binds a grant identifier, issuer, subject, project, graph ID, exact graph revision, permissions, capabilities, approval state and authorization-policy version.
+- `authorize_graph` checks project/revision scope, the `workflow.execute` permission, approval state, active exact-version manifests and the union of node-required capabilities.
+- `compile_execution_plan` refuses graph errors or authorization failures, then produces a deterministic topological order, exact node-manifest SHA-256 fingerprints, implementation references, execution/determinism classes, node CAL policies, required capabilities and a plan digest.
+- The graph digest excludes non-authoritative editor metadata/layout while retaining graph structure, configuration, source provenance and declared external-input contracts.
+- `create_execution_request` binds the compiled plan to a model revision, requested outputs, CAL policy version and content-addressed snapshots for every declared external input. It rejects missing/duplicate snapshots, mismatched source references, malformed SHA-256 values and graph/authorization-subject substitution.
+
+**Trust limitation:** these are pure Python contract checks, not an identity provider or authorization server. They do not authenticate the issuer, verify grant signatures, check revocation/expiry, resolve source references, prove that a supplied digest matches artifact bytes, or enforce policy at a runtime boundary. A trusted service must issue and cryptographically verify grants, resolve and hash the actual artifacts, re-check authorization immediately before execution, and pass the request through CAL admission. No solver is invoked by this package. There is not yet an execution-result/evidence store or CAL adapter.
+
+The prototype is not a frozen production API. Its role is to make the trust boundary explicit and testable before implementing a scheduler or connecting engineering solvers.
+
 ## 6. Execution request and result separation
 
 The compiled execution request references:
