@@ -298,6 +298,8 @@ def optimize_truss_areas(
         member_axial_stresses_pa=tuple(final["stresses_pa"]),
         candidate_count=len(history),
         model_fingerprint=model.fingerprint(),
+        candidate_model_fingerprint=candidate_fingerprint,
+        constraint_margins=constraint_margins,
         solver_comparison=comparison,
         history=tuple(history),
         problem_definition=asdict(cfg),
