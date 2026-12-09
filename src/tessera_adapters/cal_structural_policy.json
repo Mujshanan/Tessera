@@ -1,0 +1,23 @@
+{
+  "schema": "TESSERA-CAL-STRUCTURAL-POLICY-0.1",
+  "operation": "structural.reconcile",
+  "scope": "execute",
+  "principal_role": "host_configured_service_principal",
+  "verifier": "tessera.truss-independent-reconciliation",
+  "required_inputs": [
+    "solver_result",
+    "reference_result",
+    "tolerances",
+    "model_fingerprint",
+    "revision_id"
+  ],
+  "pass_condition": "all displacement, reaction and axial-force maximum absolute errors are within declared finite non-negative tolerances",
+  "fail_condition": "one or more numerical reconciliation checks exceed tolerance",
+  "abstain_condition": "missing, malformed, non-finite or uncheckable verification inputs; CAL ledger or run-closure integrity failure",
+  "downstream_release": "PASS only; FAIL and ABSTAIN block evidence and report",
+  "limitations": [
+    "software-to-software numerical reconciliation is not physical validation",
+    "no design-code checks",
+    "no engineer approval is automated"
+  ]
+}
