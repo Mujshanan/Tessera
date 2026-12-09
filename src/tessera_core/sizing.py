@@ -6,10 +6,13 @@ is independently checked with the NumPy direct-stiffness reference.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from dataclasses import replace
+from dataclasses import asdict, dataclass, replace
+from importlib.metadata import PackageNotFoundError, version
 import math
+import platform
 from typing import Any
+
+import scipy
 
 import numpy as np
 from scipy.optimize import minimize
@@ -59,6 +62,10 @@ class TrussSizingResult:
     model_fingerprint: str
     solver_comparison: dict[str, Any] | None
     history: tuple[dict[str, Any], ...]
+    problem_definition: dict[str, Any]
+    software_versions: dict[str, str]
+    optimizer_iterations: int
+    optimizer_function_evaluations: int
 
     @property
     def success(self) -> bool:
@@ -226,6 +233,11 @@ def optimize_truss_areas(
     else:
         status = "VERIFIED_DEMONSTRATION_CANDIDATE"
 
+    try:
+        openseespy_version = version("openseespy")
+    except PackageNotFoundError:
+        openseespy_version = "unknown"
+
     return TrussSizingResult(
         optimizer_success=optimizer_success,
         verified=verified,
@@ -239,4 +251,13 @@ def optimize_truss_areas(
         model_fingerprint=model.fingerprint(),
         solver_comparison=comparison,
         history=tuple(history),
+        problem_definition=asdict(cfg),
+        software_versions={
+            "python": platform.python_version(),
+            "numpy": np.__version__,
+            "scipy": scipy.__version__,
+            "openseespy": openseespy_version,
+        },
+        optimizer_iterations=int(getattr(optimization, "nit", 0)),
+        optimizer_function_evaluations=int(getattr(optimization, "nfev", 0)),
     )
