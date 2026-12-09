@@ -16,7 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=8,<10"]
-cal = ["cal-certified-automation-loop @ git+https://github.com/Mujshanan/MovingSpace.git@87e64cb7e8f894528a3edb905e3d922a93c4bec6"]
+cal = ["cal-certified-automation-loop @ git+https://github.com/Mujshanan/MovingSpace.git@466d234358b5191636ee3a7625cbd2ec0891e88b"]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
