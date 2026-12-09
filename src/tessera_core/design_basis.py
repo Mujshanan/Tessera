@@ -19,6 +19,19 @@ def _text(value: object, field: str) -> None:
         raise ValueError(f"{field}: value must not be blank")
 
 
+_UNRESOLVED_MARKERS = (
+    "to be confirmed", "to be selected", "confirm with", "tbd", "pending",
+    "unknown", "placeholder", "example jurisdiction",
+)
+
+
+def _is_unresolved(value: str | None) -> bool:
+    if value is None:
+        return True
+    normalized = value.casefold()
+    return any(marker in normalized for marker in _UNRESOLVED_MARKERS)
+
+
 def _optional_text(value: object, field: str) -> None:
     if value is not None:
         _text(value, field)
@@ -209,7 +222,10 @@ class StructuralDesignBasis:
             ("occupancy_or_use", self.occupancy_or_use),
             ("risk_category", self.risk_category),
         )
-        gaps = [field for field, value in required if value is None or not value.strip()]
+        gaps = [
+            field for field, value in required
+            if not isinstance(value, str) or not value.strip() or _is_unresolved(value)
+        ]
         if not self.load_cases:
             gaps.append("load_cases")
         if not self.load_combinations:
