@@ -209,6 +209,21 @@ def validate_graph(graph: GraphEnvelope, registry: ManifestRegistry) -> tuple[Di
         if not isinstance(contract.source_ref, str) or not contract.source_ref.strip():
             add("EXTERNAL_INPUT_SOURCE_REQUIRED", "source_ref must be a non-empty string",
                 f"{path}.source_ref")
+        token_fields_valid = True
+        for field_name in ("provenance_guarantees", "domain_guarantees"):
+            tokens = getattr(contract, field_name)
+            if (not isinstance(tokens, tuple)
+                    or any(not isinstance(token, str) or not token.strip() for token in tokens)):
+                add("EXTERNAL_INPUT_TOKENS_INVALID",
+                    f"{field_name} must be a tuple of non-empty strings", f"{path}.{field_name}")
+                token_fields_valid = False
+            elif len(tokens) != len(set(tokens)):
+                add("EXTERNAL_INPUT_TOKENS_DUPLICATE",
+                    f"{field_name} must not contain duplicates", f"{path}.{field_name}")
+        if contract.domain is not None and (
+                not isinstance(contract.domain, str) or not contract.domain.strip()):
+            add("EXTERNAL_INPUT_DOMAIN_INVALID", "domain must be null or a non-empty string",
+                f"{path}.domain")
         port = inputs.get(contract.node_id, {}).get(contract.port)
         if port is None:
             continue
@@ -216,18 +231,19 @@ def validate_graph(graph: GraphEnvelope, registry: ManifestRegistry) -> tuple[Di
             add("EXTERNAL_INPUT_DOMAIN_MISMATCH",
                 f"external input domain {contract.domain!r} does not match required {port.domain!r}",
                 f"{path}.domain")
-        missing_provenance = sorted(
-            set(port.provenance_requirements) - set(contract.provenance_guarantees)
-        )
-        if missing_provenance:
-            add("EXTERNAL_INPUT_PROVENANCE_UNSATISFIED",
-                f"external source does not declare required provenance: {', '.join(missing_provenance)}",
-                path)
-        missing_domain = sorted(set(port.domain_requirements) - set(contract.domain_guarantees))
-        if missing_domain:
-            add("EXTERNAL_INPUT_DOMAIN_REQUIREMENT_UNSATISFIED",
-                f"external source does not declare required domain qualifiers: {', '.join(missing_domain)}",
-                path)
+        if token_fields_valid:
+            missing_provenance = sorted(
+                set(port.provenance_requirements) - set(contract.provenance_guarantees)
+            )
+            if missing_provenance:
+                add("EXTERNAL_INPUT_PROVENANCE_UNSATISFIED",
+                    f"external source does not declare required provenance: {', '.join(missing_provenance)}",
+                    path)
+            missing_domain = sorted(set(port.domain_requirements) - set(contract.domain_guarantees))
+            if missing_domain:
+                add("EXTERNAL_INPUT_DOMAIN_REQUIREMENT_UNSATISFIED",
+                    f"external source does not declare required domain qualifiers: {', '.join(missing_domain)}",
+                    path)
 
     for key in sorted(external_inputs):
         if key not in external_contracts:
