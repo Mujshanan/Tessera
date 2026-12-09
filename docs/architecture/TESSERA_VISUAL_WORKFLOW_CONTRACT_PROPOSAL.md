@@ -47,7 +47,10 @@ Each executable node type is registered in Tessera, not invented by the editor. 
 - `type_id`: namespaced immutable identifier, e.g. `tessera.structural.model.import_ifc`;
 - `version`: semantic version of the node contract;
 - `display_name` and `description`;
-- `category`: import, transform, analysis, verification, optimization, reporting or integration;
+- `category`: import, transform, analysis, verification, optimization, reporting, integration, human-review or utility;
+- `lifecycle_status`: `active`, `deprecated` or `disabled`;
+- `replacement_type_id` and `replacement_version`: optional exact replacement pair; both must be present or both absent;
+- `sunset_at`: required ISO date for deprecated manifests and forbidden for other lifecycle states;
 - `config_schema`: versioned schema for node configuration;
 - `inputs[]` and `outputs[]`: named typed ports;
 - `execution_class`: pure, external-read, solver, optimization, verification or human-review;
@@ -58,6 +61,8 @@ Each executable node type is registered in Tessera, not invented by the editor. 
 - `deprecation`: optional replacement and sunset policy.
 
 An editor-provided node type is not executable merely because it appears in an imported graph. It must resolve to an enabled Tessera manifest with a compatible version.
+
+**Lifecycle and version policy:** `type_id@version` is an exact identity. Registry resolution never performs semantic-version range matching, implicit upgrades, or automatic replacement. Active manifests are eligible for future compilation; deprecated manifests remain resolvable for inspection/migration and produce a non-blocking graph-validation warning with their sunset date and optional exact replacement; disabled manifests produce a blocking graph-validation diagnostic. The registry's execution-resolution method returns active manifests only. A compiler must use that active-only lookup and independently re-check policy at compile/admission time; a warning from graph inspection is not execution authorization. Replacement requires an explicit graph revision and revalidation against the replacement manifest.
 
 ## 4. Port and edge semantics
 
