@@ -20,7 +20,7 @@ def test_three_member_truss_fixture_validates():
     assert len(ir.members) == 3
     # Numerical preflight is separate from engineer release approval.
     assert not any("APPROVAL" in issue for issue in ir.solver_admissibility_issues())
-    assert "UNAUTHENTICATED_ENGINEER_APPROVAL_ASSERTION" in ir.release_admissibility_issues()
+    assert "ENGINEER_APPROVAL_REQUIRED" in ir.release_admissibility_issues()
 
 
 def test_hash_is_stable_for_same_ir():
@@ -75,7 +75,7 @@ def test_missing_engineering_approval_blocks_release_not_numerical_verification(
     data["assurance"]["engineering_approval"] = "NOT_APPROVED"
     ir = StructuralIR.model_validate(data)
     assert not any("APPROVAL" in issue for issue in ir.solver_admissibility_issues())
-    assert "UNAUTHENTICATED_ENGINEER_APPROVAL_ASSERTION" in ir.release_admissibility_issues()
+    assert "ENGINEER_APPROVAL_REQUIRED" in ir.release_admissibility_issues()
 
 
 def test_unknown_fields_are_rejected():
@@ -114,7 +114,7 @@ def test_ai_proposals_in_load_cases_systems_and_assumptions_block_preflight():
     variants.append(load_case_data)
 
     system_data = load_fixture()
-    system_data["systems"].append({
+    system_data.setdefault("systems", []).append({
         "id": "SYS-AI", "system_type": "TRUSS",
         "member_ids": [item["id"] for item in system_data["members"]],
         "surface_ids": [],
