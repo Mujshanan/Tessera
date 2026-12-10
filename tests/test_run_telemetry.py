@@ -3,7 +3,10 @@ from __future__ import annotations
 import copy
 import unittest
 
-from tessera_core.run_telemetry import validate_run_telemetry
+from tessera_core.run_telemetry import (
+    fallback_economics_qualify,
+    validate_run_telemetry,
+)
 
 
 VALID = {
@@ -52,21 +55,26 @@ class RunTelemetryTests(unittest.TestCase):
         record["compute"]["exact_runs_saved"] = 237
         self.assertTrue(any("exact_runs_saved must equal" in e for e in validate_run_telemetry(record)))
 
-    def test_negative_exact_run_savings_rejected(self) -> None:
+    def test_compute_regression_is_valid_telemetry(self) -> None:
         record = copy.deepcopy(VALID)
-        record["compute"]["exact_runs_used"] = 301
-        errors = validate_run_telemetry(record)
-        self.assertTrue(any("cannot exceed" in e for e in errors))
+        record["compute"].update({
+            "exact_runs_used": 320,
+            "exact_runs_saved": -20,
+            "exact_runs_saved_pct": -0.0667,
+        })
+        self.assertEqual(validate_run_telemetry(record), [])
 
     def test_saved_percentage_must_match(self) -> None:
         record = copy.deepcopy(VALID)
         record["compute"]["exact_runs_saved_pct"] = 0.70
         self.assertTrue(any("exact_runs_saved_pct" in e for e in validate_run_telemetry(record)))
 
-    def test_fallback_break_even_is_strict(self) -> None:
+    def test_fallback_break_even_is_strict_and_separate_from_record_validity(self) -> None:
+        self.assertTrue(fallback_economics_qualify(0.14, 0.25))
+        self.assertFalse(fallback_economics_qualify(0.25, 0.25))
         record = copy.deepcopy(VALID)
         record["compute"]["p_fb"] = record["compute"]["p_fb_star"]
-        self.assertTrue(any("strictly less" in e for e in validate_run_telemetry(record)))
+        self.assertEqual(validate_run_telemetry(record), [])
 
     def test_escalation_total_must_equal_rule_sum(self) -> None:
         record = copy.deepcopy(VALID)
