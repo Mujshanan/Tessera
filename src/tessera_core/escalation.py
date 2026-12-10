@@ -207,6 +207,7 @@ class EscalationDecision:
     policy_version: str
     policy_manifest_sha256: str
     evidence_sha256: str | None
+    candidate_manifest_sha256: str | None
 
     def to_event_dict(self) -> dict[str, Any]:
         """Return a payload compatible with CAL's generic escalation event fields."""
@@ -265,6 +266,7 @@ class EngineeringEscalationEngine:
                 policy_version=self.policy.version,
                 policy_manifest_sha256=self.policy.manifest_sha256,
                 evidence_sha256=context.evidence_sha256,
+                candidate_manifest_sha256=context.candidate_manifest_sha256,
             ))
 
         # 1. ABSTAIN always has highest precedence.
