@@ -20,6 +20,9 @@ from tessera_core.structural_ir import (
     Provenance,
     Section,
     Source,
+    Support,
+    LoadCase,
+    NodalLoad,
     StructuralIR,
 )
 
@@ -55,6 +58,8 @@ def convert_inventory_to_ir(
     material_by_member: dict[str, dict[str, Any]],
     member_type_by_guid: dict[str, str],
     coordinate_tolerance_m: float = 1e-6,
+    load_unit_scales: dict[str, Any] | None = None,
+    support_unit_scales: dict[str, Any] | None = None,
 ) -> StructuralIR:
     """Build a proposed IR only when explicit topology and engineering mappings exist.
 
@@ -167,6 +172,175 @@ def convert_inventory_to_ir(
         if guid not in member_type_by_guid:
             blockers.append(f"MEMBER_TYPE_MAPPING_MISSING:{guid}")
 
+
+    # Point supports: only explicit IFC4 Boolean fixed/free conditions are
+    # normalized without an external stiffness-unit mapping.
+    ir_supports: list[Support] = []
+    for record in inventory.get("support_conditions", []):
+        connection_id = record.get("source_connection")
+        condition_id = record.get("source_condition")
+        if record.get("condition_type") != "IfcBoundaryNodeCondition":
+            blockers.append(f"UNSUPPORTED_BOUNDARY_CONDITION_TYPE:{connection_id}")
+            continue
+        if record.get("condition_coordinate_system_present"):
+            blockers.append(f"SUPPORT_LOCAL_COORDINATE_SYSTEM_UNSUPPORTED:{connection_id}")
+            continue
+        dofs = record.get("dofs", {})
+        ordered_names = (
+            "TranslationalStiffnessX", "TranslationalStiffnessY", "TranslationalStiffnessZ",
+            "RotationalStiffnessX", "RotationalStiffnessY", "RotationalStiffnessZ",
+        )
+        restrained: list[bool] = []
+        stiffness: list[float | None] = []
+        for name in ordered_names:
+            item = dofs.get(name, {})
+            kind, value = item.get("kind"), item.get("value")
+            if kind == "BOOLEAN" and isinstance(value, bool):
+                restrained.append(value)
+                stiffness.append(None)
+            elif kind == "NUMERIC" and isinstance(value, (int, float)) and not isinstance(value, bool):
+                scale_key = "translation_to_n_per_m" if name.startswith("Translational") else "rotation_to_nm_per_rad"
+                scale = (support_unit_scales or {}).get(scale_key)
+                if not isinstance(scale, (int, float)) or isinstance(scale, bool) or not isfinite(float(scale)) or scale <= 0:
+                    blockers.append(f"ELASTIC_SUPPORT_STIFFNESS_REQUIRES_UNIT_MAPPING:{connection_id}:{name}")
+                    restrained.append(False)
+                    stiffness.append(None)
+                else:
+                    restrained.append(False)
+                    stiffness.append(float(value) * float(scale))
+            else:
+                blockers.append(f"SUPPORT_DOF_UNSPECIFIED_OR_UNSUPPORTED:{connection_id}:{name}")
+                restrained.append(False)
+                stiffness.append(None)
+        if len(restrained) == 6 and not any(
+            issue.endswith(f":{connection_id}:{name}")
+            for issue in blockers for name in ordered_names
+        ):
+            ir_supports.append(Support(
+                id=f"IFC-SUPPORT:{connection_id}",
+                node_id=f"IFC-NODE:{connection_id}",
+                restrained_dofs=restrained,
+                stiffness=stiffness,
+                provenance=Provenance(
+                    state="SOURCE_EXPLICIT",
+                    source_entities=[connection_id, condition_id],
+                    note="Explicit IfcBoundaryNodeCondition; Boolean TRUE means fixed and FALSE means free.",
+                ),
+            ))
+
+    # Nodal point actions: only GLOBAL_COORDS point forces are normalized.
+    # Unit scales are explicit external mappings; no unit convention is guessed.
+    ir_load_cases: dict[str, LoadCase] = {}
+    ir_nodal_loads: list[NodalLoad] = []
+    actions = inventory.get("structural_actions", [])
+    if actions:
+        scales = load_unit_scales or {}
+        force_scale = scales.get("force_to_n")
+        moment_scale = scales.get("moment_to_nm")
+        units_valid = (
+            isinstance(force_scale, (int, float)) and not isinstance(force_scale, bool)
+            and isfinite(float(force_scale)) and force_scale > 0
+            and isinstance(moment_scale, (int, float)) and not isinstance(moment_scale, bool)
+            and isfinite(float(moment_scale)) and moment_scale > 0
+            and isinstance(scales.get("force_unit"), str) and bool(scales["force_unit"].strip())
+            and isinstance(scales.get("moment_unit"), str) and bool(scales["moment_unit"].strip())
+            and isinstance(scales.get("mapping_id"), str) and bool(scales["mapping_id"].strip())
+        )
+        if not units_valid:
+            blockers.append("LOAD_FORCE_AND_MOMENT_UNIT_MAPPING_REQUIRED")
+        analysis_models = [
+            item for item in entities if item.get("ifc_type") == "IfcStructuralAnalysisModel"
+        ]
+        if any(item.get("has_shared_placement") for item in analysis_models):
+            blockers.append("ANALYSIS_MODEL_SHARED_PLACEMENT_UNSUPPORTED_FOR_GLOBAL_LOADS")
+        group_by_id = {
+            item["source_id"]: item for item in entities
+            if item.get("ifc_type") == "IfcStructuralLoadGroup"
+        }
+        activity_links: dict[str, list[dict[str, Any]]] = {}
+        for link in inventory.get("activity_relationships", []):
+            activity_links.setdefault(link.get("related_activity"), []).append(link)
+        action_groups: dict[str, list[str]] = {}
+        for assignment in inventory.get("load_group_assignments", []):
+            for action_id in assignment.get("actions", []):
+                action_groups.setdefault(action_id, []).append(assignment.get("load_group"))
+        category_by_source = {
+            "DEAD_LOAD_G": "DEAD",
+            "LIVE_LOAD_Q": "LIVE",
+            "WIND_W": "WIND",
+            "EARTHQUAKE_E": "SEISMIC",
+        }
+        for action in actions:
+            action_id = action.get("source_action")
+            if action.get("action_type") != "IfcStructuralPointAction":
+                blockers.append(f"UNSUPPORTED_STRUCTURAL_ACTION_TYPE:{action_id}")
+                continue
+            links = activity_links.get(action_id, [])
+            if len(links) != 1:
+                blockers.append(f"POINT_ACTION_REQUIRES_ONE_STRUCTURAL_TARGET:{action_id}")
+                continue
+            target_id = links[0].get("relating_element")
+            if target_id not in connections:
+                blockers.append(f"POINT_ACTION_TARGET_NOT_POINT_CONNECTION:{action_id}")
+                continue
+            if action.get("global_or_local") != "GLOBAL_COORDS":
+                blockers.append(f"POINT_ACTION_REQUIRES_GLOBAL_COORDINATES:{action_id}")
+                continue
+            if action.get("applied_load_type") != "IfcStructuralLoadSingleForce":
+                blockers.append(f"UNSUPPORTED_APPLIED_LOAD_TYPE:{action_id}")
+                continue
+            components = action.get("components", {})
+            raw_values = [components.get(name) for name in (
+                "ForceX", "ForceY", "ForceZ", "MomentX", "MomentY", "MomentZ"
+            )]
+            if any(
+                not isinstance(value, (int, float)) or isinstance(value, bool) or not isfinite(float(value))
+                for value in raw_values
+            ):
+                blockers.append(f"POINT_ACTION_COMPONENTS_MISSING_OR_INVALID:{action_id}")
+                continue
+            groups = sorted(set(action_groups.get(action_id, [])))
+            if len(groups) != 1 or groups[0] not in group_by_id:
+                blockers.append(f"POINT_ACTION_REQUIRES_ONE_LOAD_GROUP:{action_id}")
+                continue
+            group_id = groups[0]
+            group = group_by_id[group_id]
+            action_source = group.get("actionSource")
+            if not action_source:
+                blockers.append(f"LOAD_GROUP_ACTION_SOURCE_MISSING:{group_id}")
+                continue
+            load_case_id = f"IFC-LOADCASE:{group_id}"
+            if load_case_id not in ir_load_cases:
+                ir_load_cases[load_case_id] = LoadCase(
+                    id=load_case_id,
+                    name=group.get("name") or group_id,
+                    category=category_by_source.get(action_source, "OTHER"),
+                    provenance=Provenance(
+                        state="SOURCE_EXPLICIT",
+                        source_entities=[group_id],
+                        note=f"Category mapped from explicit IfcStructuralLoadGroup.ActionSource={action_source}.",
+                    ),
+                )
+            if units_valid:
+                ir_nodal_loads.append(NodalLoad(
+                    id=f"IFC-NODAL-LOAD:{action_id}",
+                    load_case_id=load_case_id,
+                    node_id=f"IFC-NODE:{target_id}",
+                    force_n=[float(value) * float(force_scale) for value in raw_values[:3]],
+                    moment_nm=[float(value) * float(moment_scale) for value in raw_values[3:]],
+                    provenance=Provenance(
+                        state="EXTERNALLY_MAPPED",
+                        source_entities=[
+                            action_id, action.get("applied_load_id"), group_id, links[0].get("source_id")
+                        ],
+                        rule_id=str(scales["mapping_id"]),
+                        note=(
+                            "IFC point-action components scaled using the explicit external mapping "
+                            f"{scales['force_unit']} to N and {scales['moment_unit']} to N.m."
+                        ),
+                    ),
+                ))
+
     if blockers:
         raise IFCToIRBlocked(sorted(set(blockers)))
 
@@ -239,6 +413,9 @@ def convert_inventory_to_ir(
         members=ir_members,
         sections=list(section_models.values()),
         materials=list(material_models.values()),
+        supports=ir_supports,
+        load_cases=list(ir_load_cases.values()),
+        nodal_loads=ir_nodal_loads,
         assurance=Assurance(
             interpretation_status="PROPOSED",
             validation_status="NOT_VALIDATED",
