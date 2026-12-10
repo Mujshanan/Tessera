@@ -43,6 +43,8 @@ def test_graph_native_truss_vertical_slice_creates_graph_bound_current_evidence(
         assert result["report"]["evidence_status"] == "EVIDENCE_VALID"
         assert result["report"]["approval_status"] == "AWAITING_ENGINEER"
         assert result["report"]["release_status"] == "READY_FOR_ENGINEER_REVIEW"
+        assert result["cal_disposition"] == "PASS"
+        assert result["release_disposition"] == "ENGINEER_REVIEW_REQUIRED"
         assert result["report"]["graph_fingerprint"] == result["graph_fingerprint"]
 
         evidence = result["outputs"]["evidence"]["evidence"]
@@ -193,6 +195,8 @@ def test_incorrect_solver_result_receives_cal_fail_and_blocks_evidence(tmp_path,
         assert result["task_states"]["solver"] == "SUCCEEDED"
         assert result["task_states"]["reference"] == "SUCCEEDED"
         assert result["task_states"]["verification"] == "FAILED"
+        assert result["cal_disposition"] == "FAIL"
+        assert result["release_disposition"] == "HOLD"
         assert result["task_states"]["evidence"] == "BLOCKED"
         assert result["task_states"]["report"] == "BLOCKED"
         assert result["report"] is None
@@ -218,6 +222,8 @@ def test_missing_cal_gate_abstains_and_blocks_solver_dispatch():
     ).run(revision, "GRAPH-NO-CAL-001")
 
     assert result["task_states"]["admission"] == "FAILED"
+    assert result["cal_disposition"] == "ABSTAIN"
+    assert result["release_disposition"] == "HOLD"
     assert result["task_states"]["solver"] == "BLOCKED"
     assert result["task_states"]["reference"] == "BLOCKED"
     assert result["task_states"]["verification"] == "BLOCKED"
@@ -236,6 +242,8 @@ def test_graph_native_workflow_abstains_before_solver_when_cal_denies(tmp_path):
             store, "GRAPH-DENIED", cal_gate=gate
         ).run(revision, "GRAPH-DENIED-001")
         assert result["task_states"]["admission"] == "FAILED"
+        assert result["cal_disposition"] == "REJECT"
+        assert result["release_disposition"] == "HOLD"
         assert result["task_states"]["solver"] == "BLOCKED"
         assert result["task_states"]["reference"] == "BLOCKED"
         assert result["task_states"]["verification"] == "BLOCKED"
