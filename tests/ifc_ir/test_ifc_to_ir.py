@@ -175,3 +175,103 @@ def test_conversion_rejects_malformed_axis_coordinates_with_stable_issue():
             material_by_member={guid: MATERIAL for guid in member_ids},
             member_type_by_guid={guid: "TRUSS" for guid in member_ids},
         )
+
+
+def _conversion_mappings():
+    member_ids = ["MEMBER-1", "MEMBER-2", "MEMBER-3"]
+    return {
+        "section_by_member": {guid: SECTION for guid in member_ids},
+        "material_by_member": {guid: MATERIAL for guid in member_ids},
+        "member_type_by_guid": {guid: "TRUSS" for guid in member_ids},
+    }
+
+
+def test_conversion_blocks_unknown_support_dofs_instead_of_assuming_free():
+    inventory = truss_inventory()
+    inventory["support_conditions"] = [{
+        "source_connection": "NODE-A",
+        "source_condition": "STEP:900",
+        "condition_type": "IfcBoundaryNodeCondition",
+        "condition_coordinate_system_present": False,
+        "dofs": {
+            "TranslationalStiffnessX": {"kind": "BOOLEAN", "value": True},
+            "TranslationalStiffnessY": {"kind": "BOOLEAN", "value": True},
+            "TranslationalStiffnessZ": {"kind": "BOOLEAN", "value": True},
+            "RotationalStiffnessX": {"kind": "BOOLEAN", "value": False},
+            "RotationalStiffnessY": {"kind": "UNKNOWN", "value": None},
+            "RotationalStiffnessZ": {"kind": "BOOLEAN", "value": False},
+        },
+    }]
+    with pytest.raises(IFCToIRBlocked, match="SUPPORT_DOF_UNSPECIFIED_OR_UNSUPPORTED"):
+        convert_inventory_to_ir(
+            inventory, project=PROJECT, source_revision="REV-1",
+            **_conversion_mappings(),
+        )
+
+
+def test_conversion_blocks_elastic_support_without_stiffness_unit_mapping():
+    inventory = truss_inventory()
+    inventory["support_conditions"] = [{
+        "source_connection": "NODE-A",
+        "source_condition": "STEP:901",
+        "condition_type": "IfcBoundaryNodeCondition",
+        "condition_coordinate_system_present": False,
+        "dofs": {
+            "TranslationalStiffnessX": {"kind": "NUMERIC", "value": 125000.0},
+            "TranslationalStiffnessY": {"kind": "BOOLEAN", "value": True},
+            "TranslationalStiffnessZ": {"kind": "BOOLEAN", "value": True},
+            "RotationalStiffnessX": {"kind": "BOOLEAN", "value": False},
+            "RotationalStiffnessY": {"kind": "BOOLEAN", "value": False},
+            "RotationalStiffnessZ": {"kind": "BOOLEAN", "value": False},
+        },
+    }]
+    with pytest.raises(IFCToIRBlocked, match="ELASTIC_SUPPORT_STIFFNESS_REQUIRES_UNIT_MAPPING"):
+        convert_inventory_to_ir(
+            inventory, project=PROJECT, source_revision="REV-1",
+            **_conversion_mappings(),
+        )
+
+
+def test_conversion_blocks_local_point_action_and_conflicting_unit_mapping():
+    inventory = truss_inventory()
+    inventory["structural_entities"].append({
+        "source_id": "LOAD-GROUP-1",
+        "ifc_type": "IfcStructuralLoadGroup",
+        "name": "Live",
+        "actionSource": "LIVE_LOAD_Q",
+    })
+    inventory["structural_actions"] = [{
+        "source_action": "ACTION-1",
+        "action_type": "IfcStructuralPointAction",
+        "global_or_local": "LOCAL_COORDS",
+        "applied_load_id": "STEP:902",
+        "applied_load_type": "IfcStructuralLoadSingleForce",
+        "components": {
+            "ForceX": 0.0, "ForceY": -100.0, "ForceZ": 0.0,
+            "MomentX": 0.0, "MomentY": 0.0, "MomentZ": 0.0,
+        },
+    }]
+    inventory["activity_relationships"] = [{
+        "source_id": "ACTIVITY-REL-1",
+        "relating_element": "NODE-C",
+        "related_activity": "ACTION-1",
+    }]
+    inventory["load_group_assignments"] = [{
+        "source_id": "LOAD-GROUP-REL-1",
+        "load_group": "LOAD-GROUP-1",
+        "actions": ["ACTION-1"],
+    }]
+    inventory["source"]["force_scale_to_n"] = 1.0
+    inventory["source"]["moment_scale_to_nm"] = 1.0
+    with pytest.raises(IFCToIRBlocked) as error:
+        convert_inventory_to_ir(
+            inventory, project=PROJECT, source_revision="REV-1",
+            load_unit_scales={
+                "force_to_n": 2.0, "moment_to_nm": 1.0,
+                "force_unit": "kN", "moment_unit": "N.m",
+                "mapping_id": "CONFLICTING-MAP",
+            },
+            **_conversion_mappings(),
+        )
+    assert "EXTERNAL_FORCE_UNIT_MAPPING_CONFLICTS_WITH_IFC_ASSIGNMENT" in error.value.issues
+    assert "POINT_ACTION_REQUIRES_GLOBAL_COORDINATES:ACTION-1" in error.value.issues
