@@ -129,12 +129,22 @@ def execute_ifc_ir_with_cal(
         "direction": "GLOBAL_Y_NEGATIVE",
         "source_ifc_sha256": ir.source.file_sha256,
         "structural_ir_hash": translated["structural_ir_hash"],
+        "engineer_approval": {
+            "approval_id": approval["approval_id"],
+            "approver_id": approval["approver_id"],
+            "approval_context_hash": _canonical_hash(approval_context),
+        },
         "analysis_input_hash": _canonical_hash({
             "model": model,
             "load_N": translated["load_N"],
             "load_case_id": translated["load_case_id"],
             "source_ifc_sha256": ir.source.file_sha256,
             "structural_ir_hash": translated["structural_ir_hash"],
+            "engineer_approval": {
+                "approval_id": approval["approval_id"],
+                "approver_id": approval["approver_id"],
+                "approval_context_hash": _canonical_hash(approval_context),
+            },
             "tolerances": selected_tolerances,
         }),
     }
