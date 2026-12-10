@@ -52,6 +52,7 @@ The injected token issuer receives:
 - authenticated principal ID
 - exact claims, including all ten binding claims
 - audience
+- trusted broker client_id (configured server-side, never request-supplied)
 - execute scope
 - unique jti/authorization ID
 - policy decision ID
@@ -76,6 +77,7 @@ broker = ExecutionAuthorizationBroker(
     policy_evaluator=trusted_policy,
     token_issuer=trusted_token_issuer,
     audience="tessera-structural-execution",
+    client_id="tessera-authorization-broker",
     audit_sink=durable_audit_sink,
 )
 
@@ -98,7 +100,7 @@ The functions shown above are deployment-provided dependencies, not implementati
 
 ## Tests
 
-The broker test suite covers exact claim binding, missing/extra fields, malformed hashes, absent principal, policy denial, policy exceptions, audit failure, issuer failure, empty token, token-lifetime bounds, audit redaction and broker-backed token-supplier behavior.
+The broker test suite covers exact claim binding, missing/extra fields, malformed hashes, absent principal, policy denial, policy exceptions, audit failure, issuer failure, empty token, token-lifetime bounds, audit redaction and broker-backed token-supplier behavior. An end-to-end test also exercises the broker supplier through signed JWT validation and active-token introspection.
 
 The broker module is included in the IFC governed-execution implementation hash manifest. A broker code change therefore changes the pre-authorization binding and invalidates prior authorization/evidence reuse.
 
