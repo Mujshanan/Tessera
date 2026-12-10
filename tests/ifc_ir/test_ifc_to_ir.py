@@ -192,7 +192,7 @@ def test_conversion_blocks_unknown_support_dofs_instead_of_assuming_free():
         "source_connection": "NODE-A",
         "source_condition": "STEP:900",
         "condition_type": "IfcBoundaryNodeCondition",
-        "condition_coordinate_system_present": False,
+        "connection_axes_global": True,
         "dofs": {
             "TranslationalStiffnessX": {"kind": "BOOLEAN", "value": True},
             "TranslationalStiffnessY": {"kind": "BOOLEAN", "value": True},
@@ -215,7 +215,7 @@ def test_conversion_blocks_elastic_support_without_stiffness_unit_mapping():
         "source_connection": "NODE-A",
         "source_condition": "STEP:901",
         "condition_type": "IfcBoundaryNodeCondition",
-        "condition_coordinate_system_present": False,
+        "connection_axes_global": True,
         "dofs": {
             "TranslationalStiffnessX": {"kind": "NUMERIC", "value": 125000.0},
             "TranslationalStiffnessY": {"kind": "BOOLEAN", "value": True},
