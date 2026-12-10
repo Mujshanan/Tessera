@@ -41,9 +41,10 @@ class NodeImplementation:
     implementation_ref: str
     environment: str
     handler: NodeHandler
+    cache_scope: str = "shared"
 
     def __post_init__(self) -> None:
-        for name in ("type_id", "version", "implementation_ref", "environment"):
+        for name in ("type_id", "version", "implementation_ref", "environment", "cache_scope"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name} must be non-empty")
@@ -146,7 +147,10 @@ class GraphRuntime:
                 task_id=node_id,
                 operation=definition.type_id,
                 version=definition.version,
-                environment=(f"{implementation.environment}|implementation:{implementation.implementation_ref}"),
+                environment=(
+                    f"{implementation.environment}|implementation:{implementation.implementation_ref}"
+                    f"|cache_scope:{implementation.cache_scope}"
+                ),
                 static_inputs={
                     "node_config": node.config,
                     "literal_inputs": node.input_values,
