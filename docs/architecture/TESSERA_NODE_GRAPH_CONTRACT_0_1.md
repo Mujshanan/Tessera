@@ -107,7 +107,7 @@ The graph contract tests validate serialization and static checks. The separate 
 1. The in-process allowlist and graph-to-WorkflowEngine compiler are implemented.
 2. The graph-native OpenSeesPy → independent reference → CAL → evidence → report vertical slice is implemented in `src/tessera_core/graph_production.py`.
 3. Tessera evidence and execution result fingerprints include the graph fingerprint and solver/reference result fingerprints.
-4. The CAL sidecar protocol still needs a distinct graph-fingerprint field and validation before this can be called a CAL-signed graph attestation.
+4. The CAL admission input hash includes the workflow fingerprint and the returned admission binding carries that hash into verification; a separate typed workflow-fingerprint field remains a protocol refinement.
 5. Remaining gates are semantic engineering schemas, explicit conversion nodes, signed package registry, sandboxed execution, durable graph templates, and visual editor.
 
 
@@ -145,4 +145,4 @@ See `docs/architecture/TESSERA_GRAPH_STRUCTURAL_VERTICAL_SLICE_0_1.md`.
 
 The graph now drives the three-member truss workflow through separately registered structure/load inputs, model generation, CAL admission, OpenSeesPy, independent direct stiffness, quantity takeoff, CAL reconciliation, revision-bound evidence and engineer-review reporting. Load-only and section-property revision tests check selective cache reuse and invalidation. Corrupted solver results and CAL authorization denial are required to block evidence and reporting.
 
-The current sidecar protocol does not yet attest the graph fingerprint as a first-class CAL field. Tessera binds it in its own evidence/result fingerprints. The runtime remains an in-process trusted-code prototype, and no visual editor or production sandbox is implied.
+The current sidecar binds the graph fingerprint through the canonical CAL admission input hash and subsequent admission binding, while Tessera also retains it in its evidence/result fingerprints. A separate typed protocol field remains future work. The runtime remains an in-process trusted-code prototype, and no visual editor or production sandbox is implied.
