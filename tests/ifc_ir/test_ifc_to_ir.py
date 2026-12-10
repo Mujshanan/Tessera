@@ -418,3 +418,73 @@ def test_conversion_rejects_generic_load_group_as_load_case():
             **_conversion_mappings(),
         )
     assert "POINT_ACTION_REQUIRES_EXPLICIT_IFC_LOAD_CASE:ACTION-1:LOAD-GROUP-1" in error.value.issues
+
+
+def test_conversion_blocks_negative_elastic_support_stiffness():
+    inventory = truss_inventory()
+    inventory["support_conditions"] = [{
+        "source_connection": "NODE-A",
+        "source_condition": "STEP:920",
+        "condition_type": "IfcBoundaryNodeCondition",
+        "connection_axes_global": True,
+        "dofs": {
+            "TranslationalStiffnessX": {"kind": "NUMERIC", "value": -1000.0},
+            "TranslationalStiffnessY": {"kind": "BOOLEAN", "value": True},
+            "TranslationalStiffnessZ": {"kind": "BOOLEAN", "value": True},
+            "RotationalStiffnessX": {"kind": "BOOLEAN", "value": False},
+            "RotationalStiffnessY": {"kind": "BOOLEAN", "value": False},
+            "RotationalStiffnessZ": {"kind": "BOOLEAN", "value": False},
+        },
+    }]
+    with pytest.raises(IFCToIRBlocked) as error:
+        convert_inventory_to_ir(
+            inventory, project=PROJECT, source_revision="REV-1",
+            **_conversion_mappings(),
+        )
+    assert "NEGATIVE_SUPPORT_STIFFNESS_REQUIRES_STABILITY_REVIEW:NODE-A:TranslationalStiffnessX" in error.value.issues
+
+
+def test_conversion_blocks_factored_load_case_combination_assignments():
+    inventory = truss_inventory()
+    inventory["structural_entities"].extend([
+        {
+            "source_id": "LOAD-CASE-1", "ifc_type": "IfcStructuralLoadCase",
+            "predefinedType": "LOAD_CASE", "name": "Live load case",
+            "actionSource": "LIVE_LOAD_Q", "actionType": "VARIABLE_Q", "coefficient": 1.0,
+        },
+        {
+            "source_id": "COMBINATION-1", "ifc_type": "IfcStructuralLoadGroup",
+            "predefinedType": "LOAD_COMBINATION", "name": "ULS combination",
+        },
+    ])
+    inventory["structural_actions"] = [{
+        "source_action": "ACTION-1", "action_type": "IfcStructuralPointAction",
+        "global_or_local": "GLOBAL_COORDS", "destabilizing_load": False,
+        "applied_load_id": "STEP:921", "applied_load_type": "IfcStructuralLoadSingleForce",
+        "components": {
+            "ForceX": 0.0, "ForceY": -100.0, "ForceZ": 0.0,
+            "MomentX": 0.0, "MomentY": 0.0, "MomentZ": 0.0,
+        },
+    }]
+    inventory["activity_relationships"] = [{
+        "source_id": "ACTIVITY-REL-1", "relating_element": "NODE-C",
+        "related_activity": "ACTION-1",
+    }]
+    inventory["load_group_assignments"] = [{
+        "source_id": "LOAD-CASE-REL-1", "load_group": "LOAD-CASE-1",
+        "actions": ["ACTION-1"],
+    }]
+    inventory["factor_group_assignments"] = [{
+        "source_id": "COMBINATION-FACTOR-REL-1",
+        "ifc_type": "IfcRelAssignsToGroupByFactor",
+        "relating_group": "COMBINATION-1",
+        "related_objects": ["LOAD-CASE-1"], "factor": 1.35,
+    }]
+    inventory["source"]["force_scale_to_n"] = 1.0
+    inventory["source"]["moment_scale_to_nm"] = 1.0
+    with pytest.raises(IFCToIRBlocked) as error:
+        convert_inventory_to_ir(
+            inventory, project=PROJECT, source_revision="REV-1",
+            **_conversion_mappings(),
+        )
+    assert "LOAD_COMBINATION_FACTOR_ASSIGNMENT_UNSUPPORTED:COMBINATION-FACTOR-REL-1" in error.value.issues
