@@ -99,8 +99,8 @@ def to_opensees_2d_truss(
         if len(dofs) == 6 and any(dofs[3:]):
             issues.append(f"ROTATIONAL_RESTRAINTS_UNSUPPORTED:{support.id}")
 
-    if set(supports_by_node) != set(node_ids):
-        issues.append("EXPLICIT_SUPPORT_CONDITION_REQUIRED_FOR_EVERY_NODE")
+    if not supports_by_node:
+        issues.append("AT_LEAST_ONE_EXPLICIT_SUPPORT_CONDITION_REQUIRED")
 
     if load_case_id is None:
         if len(ir.load_cases) == 1:
