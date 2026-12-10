@@ -1,6 +1,6 @@
 # TESSERA-CODE-CONSOLIDATION-001
 
-Status: **Consolidated integration branch — draft; CI verification pending**
+Status: **Consolidated integration branch — draft; CI passed on recorded head**
 
 Branch: `integration/tessera-cal-001`
 Pull request: [#24](https://github.com/Mujshanan/Tessera/pull/24)
@@ -97,7 +97,7 @@ Do not merge #19, #22 and #23 independently in their current divergent state. Re
 
 Previous exact code commit `d4a54f2546cebcc4d8035323379d522e89e90ebc` had 147 passing tests on Python 3.12 and 147 on Python 3.13. Subsequent commits add documentation and the broker contract, so that result does not verify the current head.
 
-The current branch head must pass CI on both supported Python versions before its new test count is stated. The current acceptance run is tracked by PR #24.
+At exact commit `e4ba13731ba677562c2a9b7a6b1fa47c37e33690`, GitHub Actions push run [#640](https://github.com/Mujshanan/Tessera/actions/runs/48645950451) passed on both supported Python versions: **169 tests passed on Python 3.12** and **169 tests passed on Python 3.13**. This verifies the broker contract and end-to-end broker → signed JWT → OIDC verifier → introspection path at that exact commit. Any later code change requires a new exact-head verification.
 
 ## 6. Explicit non-goals
 
