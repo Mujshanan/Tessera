@@ -30,6 +30,7 @@ CAL_RULESET = {
     "reaction_tolerance_N": 1e-5,
     "axial_force_tolerance_N": 1e-5,
 }
+ASSURANCE_MODES = {"CAL_REQUIRED", "LOCAL_DEMO"}
 
 
 def make_truss_snapshot(
@@ -150,11 +151,21 @@ def calculate_steel_quantities(model, density_kg_m3):
 class TrussProductionWorkflow:
     """Reusable M3 workflow; each run binds to one immutable project revision."""
 
-    def __init__(self, version_store, project_id, branch="main", cal_gate=None):
+    def __init__(
+        self, version_store, project_id, branch="main", cal_gate=None,
+        assurance_mode=None,
+    ):
         self.store = version_store
         self.project_id = project_id
         self.branch = branch
         self.cal_gate = cal_gate
+        if assurance_mode is None:
+            assurance_mode = "CAL_REQUIRED" if cal_gate is not None else "LOCAL_DEMO"
+        if assurance_mode not in ASSURANCE_MODES:
+            raise ValueError(f"assurance_mode must be one of {sorted(ASSURANCE_MODES)}")
+        if assurance_mode == "LOCAL_DEMO" and cal_gate is not None:
+            raise ValueError("LOCAL_DEMO cannot be combined with an authoritative CAL gate")
+        self.assurance_mode = assurance_mode
         self.engine = WorkflowEngine(
             ledger=ExecutionLedger(connection=version_store.db),
             cache_backend=SQLiteWorkflowCache(version_store.db),
@@ -261,8 +272,13 @@ class TrussProductionWorkflow:
             self.engine.depends_on(upstream, downstream)
 
     def _admit_and_gate(self, context):
-        if self.cal_gate is None:
-            return {"status": "ADMITTED", "mode": "local"}
+        if self.assurance_mode == "CAL_REQUIRED" and self.cal_gate is None:
+            raise RuntimeError("CAL_REQUIRED_UNAVAILABLE: no authoritative CAL gate is configured")
+        if self.assurance_mode == "LOCAL_DEMO":
+            return {
+                "status": "ADMITTED", "mode": "LOCAL_DEMO",
+                "cal_verdict": "LOCAL_ONLY", "assurance_status": "LOCAL_ONLY",
+            }
         model = context["upstream"]["MODEL"]
         load_case = context["upstream"]["LOAD_INPUT"]
         tolerances = {
@@ -294,13 +310,18 @@ class TrussProductionWorkflow:
             "reaction_N": CAL_RULESET["reaction_tolerance_N"],
             "axial_force_N": CAL_RULESET["axial_force_tolerance_N"],
         }
-        if self.cal_gate is None:
+        if self.assurance_mode == "LOCAL_DEMO":
             verification = verify_structural_results(
                 solver, reference,
                 displacement_tolerance_m=tolerances["displacement_m"],
                 reaction_tolerance_N=tolerances["reaction_N"],
                 axial_force_tolerance_N=tolerances["axial_force_N"],
             )
+            verification = {
+                **verification,
+                "cal_verdict": "LOCAL_ONLY",
+                "assurance_status": "LOCAL_ONLY",
+            }
         else:
             verification = self.cal_gate.verify(
                 admission=context["upstream"]["CAL_ADMISSION"],
@@ -308,9 +329,22 @@ class TrussProductionWorkflow:
                 reference_result=reference,
                 tolerances=tolerances,
             )
-        if verification["status"] != "VERIFICATION_PASSED":
+            if (
+                verification.get("status") != "VERIFICATION_PASSED"
+                or verification.get("cal_verdict") != "PASS"
+                or verification.get("cal_ledger_valid") is not True
+                or verification.get("cal_closure_valid") is not True
+            ):
+                raise RuntimeError(
+                    "CAL_GATE_REJECTED: "
+                    + verification.get("cal_reason", "CAL did not return a closed PASS")
+                )
+            verification = {**verification, "assurance_status": "CAL_VERIFIED"}
+
+        if verification.get("status") != "VERIFICATION_PASSED":
             raise RuntimeError(
-                "CAL_GATE_REJECTED: " + verification.get("cal_reason", "structural reconciliation failed")
+                "STRUCTURAL_RECONCILIATION_FAILED: "
+                + verification.get("cal_reason", "independent comparison failed")
             )
         return verification
 
@@ -376,14 +410,24 @@ class TrussProductionWorkflow:
             "execution_id": evidence["execution_id"],
             "computation_status": "COMPUTATION_PASSED",
             "verification_status": cal["status"],
-            "cal_verdict": cal.get("cal_verdict", "LOCAL_PROTOTYPE"),
+            "assurance_status": cal.get("assurance_status", "LOCAL_ONLY"),
+            "cal_verdict": cal.get("cal_verdict", "LOCAL_ONLY"),
             "cal_run_id": cal.get("cal_run_id"),
             "cal_ledger_head": cal.get("cal_ledger_head"),
             "cal_ledger_valid": cal.get("cal_ledger_valid"),
             "cal_closure_valid": cal.get("cal_closure_valid"),
-            "evidence_status": "EVIDENCE_VALID",
-            "approval_status": "AWAITING_ENGINEER",
-            "release_status": "READY_FOR_ENGINEER_REVIEW",
+            "evidence_status": (
+                "EVIDENCE_VALID" if self.assurance_mode == "CAL_REQUIRED"
+                else "LOCAL_EVIDENCE_ONLY"
+            ),
+            "approval_status": (
+                "AWAITING_ENGINEER" if self.assurance_mode == "CAL_REQUIRED"
+                else "NOT_ELIGIBLE"
+            ),
+            "release_status": (
+                "READY_FOR_ENGINEER_REVIEW" if self.assurance_mode == "CAL_REQUIRED"
+                else "NOT_RELEASEABLE"
+            ),
             "quantity_summary": {
                 "total_gross_volume_m3": quantities["total_gross_volume_m3"],
                 "total_steel_mass_kg": quantities["total_steel_mass_kg"],
@@ -420,14 +464,16 @@ class TrussProductionWorkflow:
         }
         # A governed CAL invocation is run-specific: do not reuse a prior
         # authorization/ledger closure merely because numerical inputs match.
-        self.engine.tasks["CAL_ADMISSION"].static_inputs = (
-            {"revision_id": revision_id, "run_id": run_id}
-            if self.cal_gate is not None else {}
-        )
-        self.engine.tasks["CAL"].static_inputs = (
-            {"revision_id": revision_id, "run_id": run_id}
-            if self.cal_gate is not None else {}
-        )
+        self.engine.tasks["CAL_ADMISSION"].static_inputs = {
+            "revision_id": revision_id,
+            "run_id": run_id,
+            "assurance_mode": self.assurance_mode,
+        }
+        self.engine.tasks["CAL"].static_inputs = {
+            "revision_id": revision_id,
+            "run_id": run_id,
+            "assurance_mode": self.assurance_mode,
+        }
         states = self.engine.run(run_id, revision_id=revision_id)
         report = self.engine.tasks["REPORT"].output if states.get("REPORT") == "SUCCEEDED" else None
         failures = self.engine.ledger.db.execute(
