@@ -180,9 +180,20 @@ def _support_condition(connection: Any) -> dict[str, Any] | None:
                 {"kind": "NUMERIC", "value": number}
                 if number is not None else {"kind": "UNSUPPORTED", "value": str(raw)}
             )
+    condition_coordinate_system = getattr(connection, "ConditionCoordinateSystem", None)
     return {
         "source_connection": _entity_id(connection),
         "source_condition": _entity_id(condition),
+        "source_condition_coordinate_system": (
+            _entity_id(condition_coordinate_system)
+            if condition_coordinate_system is not None else None
+        ),
+        # IFC4 defines the default support axes as parallel to the analysis-model
+        # global axes when ConditionCoordinateSystem is omitted. ObjectPlacement
+        # locates the node; it does not by itself define the support DOF axes.
+        # Explicit condition coordinate systems are held until their full frame
+        # transform is normalized and verified.
+        "connection_axes_global": condition_coordinate_system is None,
         "condition_type": condition_type,
         "dofs": values,
     }
@@ -427,21 +438,17 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
         for connection in model.by_type("IfcStructuralPointConnection"):
             condition = _support_condition(connection)
             if condition is not None:
-                object_placement = getattr(connection, "ObjectPlacement", None)
-                if object_placement is None:
-                    condition["connection_axes_global"] = True
-                else:
-                    transform = support_placement_util.get_local_placement(object_placement)
-                    condition["connection_axes_global"] = all(
-                        abs(float(transform[i][j]) - (1.0 if i == j else 0.0)) <= 1e-9
-                        for i in range(3) for j in range(3)
-                    )
+                # _support_condition uses the IFC ConditionCoordinateSystem
+                # semantics. Do not infer support axes from ObjectPlacement.
                 support_conditions.append(condition)
     except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
         support_issues.append(f"SUPPORT_EXTRACTION_UNAVAILABLE:{type(exc).__name__}")
 
     structural_actions: list[dict[str, Any]] = []
-    load_groups = [item for item in entities if item["ifc_type"] == "IfcStructuralLoadGroup"]
+    load_groups = [
+        item for item in entities
+        if item["ifc_type"] in {"IfcStructuralLoadGroup", "IfcStructuralLoadCase"}
+    ]
     load_issues: list[str] = []
     try:
         for action in model.by_type("IfcStructuralPointAction"):
