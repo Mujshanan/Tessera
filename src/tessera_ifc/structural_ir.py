@@ -180,10 +180,19 @@ def convert_inventory_to_ir(
             blockers.append(f"MEMBER_TYPE_MAPPING_MISSING:{guid}")
 
 
+    # A partially extracted support set is not a complete boundary model.
+    # Do not silently treat missing connection conditions as free DOFs.
+    support_records = inventory.get("support_conditions", [])
+    support_connection_ids = [record.get("source_connection") for record in support_records]
+    if len(support_connection_ids) != len(set(support_connection_ids)):
+        blockers.append("DUPLICATE_SUPPORT_CONDITION_FOR_POINT_CONNECTION")
+    if support_records and set(support_connection_ids) != set(connections):
+        blockers.append("SUPPORT_CONDITIONS_INCOMPLETE_FOR_POINT_CONNECTIONS")
+
     # Point supports: only explicit IFC4 Boolean fixed/free conditions are
     # normalized without an external stiffness-unit mapping.
     ir_supports: list[Support] = []
-    for record in inventory.get("support_conditions", []):
+    for record in support_records:
         support_blocker_start = len(blockers)
         connection_id = record.get("source_connection")
         condition_id = record.get("source_condition")
