@@ -292,7 +292,9 @@ class CALStructuralGate:
                     if response.get("decision") in {"REJECT", "ABSTAIN"}
                     else "ABSTAIN"
                 ),
-                "cal_reason": response.get("error_code", response.get("decision", "CAL admission rejected")),
+                "cal_reason": response.get(
+                    "error_code", response.get("decision", "CAL admission rejected")
+                ),
                 "cal_task_id": task_id,
                 "cal_manifest_hash": attestation["manifest_hash"],
                 "cal_ledger_valid": ledger.get("integrity_valid") is True,
@@ -404,7 +406,9 @@ class CALStructuralGate:
             )
         if response.get("ok") is not True:
             return _abstain(
-                response.get("error_code", response.get("decision", "CAL verification rejected request")),
+                response.get(
+                    "error_code", response.get("decision", "CAL verification rejected request")
+                ),
                 cal_task_id=admission.get("cal_task_id"),
                 cal_run_id=admission.get("cal_admission_id"),
                 cal_binding_hash=admission.get("cal_binding_hash"),
