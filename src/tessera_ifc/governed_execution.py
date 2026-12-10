@@ -225,8 +225,30 @@ def execute_ifc_ir_with_cal(
     ):
         return _abstained("CAL_ADMISSION_BINDING_MISMATCH", admission=admission)
 
-    # Solver dispatch occurs only after the CAL sidecar has durably admitted
-    # this exact project/revision/run and its bound inputs.
+    claim_method = getattr(cal_gate, "claim_dispatch", None)
+    if not callable(claim_method):
+        return _abstained("CAL_ONE_SHOT_DISPATCH_GUARD_REQUIRED", admission=admission)
+    try:
+        dispatch_claim = claim_method(
+            project_id=ir.project.project_id,
+            revision_id=revision_id,
+            run_id=run_id,
+            model_fingerprint=model_fingerprint,
+            admission=admission,
+        )
+    except Exception as exc:
+        return _abstained(
+            f"CAL_DISPATCH_CLAIM_FAILED:{type(exc).__name__}", admission=admission
+        )
+    if not isinstance(dispatch_claim, Mapping) or dispatch_claim.get("claimed") is not True:
+        reason = (
+            dispatch_claim.get("reason", "CAL_DISPATCH_CLAIM_REJECTED")
+            if isinstance(dispatch_claim, Mapping) else "CAL_DISPATCH_CLAIM_RESPONSE_INVALID"
+        )
+        return _abstained(reason, admission=admission)
+
+    # Solver dispatch occurs only after durable CAL admission and an atomic,
+    # persistent one-shot claim for this exact project/revision/run binding.
     solver_result: dict[str, Any] = {}
     reference_result: dict[str, Any] = {}
     solver_succeeded = False
@@ -261,11 +283,13 @@ def execute_ifc_ir_with_cal(
             "solver_dispatched": True,
             "solver_succeeded": solver_succeeded,
             "solver_error": solver_error,
+            "dispatch_claim_id": dispatch_claim["claim_id"],
             "source_ifc_sha256": ir.source.file_sha256,
             "structural_ir_hash": translated["structural_ir_hash"],
             "analysis_input_hash": load_case["analysis_input_hash"],
             "solver_result": solver_result,
             "reference_result": reference_result,
+            "dispatch_claim_id": dispatch_claim["claim_id"],
             "execution_authorization": dict(authorization),
             "execution_authorization_status": "AUTHENTICATED",
             "approval_status": "AWAITING_ENGINEER",
@@ -280,6 +304,7 @@ def execute_ifc_ir_with_cal(
             "source_ifc_sha256": ir.source.file_sha256,
             "structural_ir_hash": translated["structural_ir_hash"],
             "analysis_input_hash": load_case["analysis_input_hash"],
+            "dispatch_claim_id": dispatch_claim["claim_id"],
             "execution_authorization": dict(authorization),
             "execution_authorization_status": "AUTHENTICATED",
             "approval_status": "AWAITING_ENGINEER",
@@ -329,6 +354,7 @@ def execute_ifc_ir_with_cal(
         "admission": admission,
         "execution_authorization": dict(authorization),
         "execution_authorization_status": "AUTHENTICATED",
+        "dispatch_claim_id": dispatch_claim["claim_id"],
         "solver_dispatched": True,
         "solver_succeeded": True,
         "solver_error": None,
