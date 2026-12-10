@@ -103,7 +103,16 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
         "Model", "Model", 3, 1e-5, world, None
     )
     metre = model.createIfcSIUnit(UnitType="LENGTHUNIT", Name="METRE")
-    units = model.createIfcUnitAssignment([metre])
+    newton = model.createIfcSIUnit(UnitType="FORCEUNIT", Name="NEWTON")
+    torque_unit = model.createIfcDerivedUnit(
+        [
+            model.createIfcDerivedUnitElement(newton, 1),
+            model.createIfcDerivedUnitElement(metre, 1),
+        ],
+        "TORQUEUNIT",
+        None,
+    )
+    units = model.createIfcUnitAssignment([metre, newton, torque_unit])
     model.create_entity(
         "IfcProject",
         GlobalId=ifcopenshell.guid.new(),
@@ -231,6 +240,8 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     result = read_ifc(source)
     assert result["source"]["ifc_schema"].upper() == "IFC4"
     assert result["source"]["length_scale_to_m"] == pytest.approx(1.0)
+    assert result["source"]["force_scale_to_n"] == pytest.approx(1.0)
+    assert result["source"]["moment_scale_to_nm"] == pytest.approx(1.0)
     assert result["counts"]["analysis_models"] == 1
     assert result["counts"]["curve_members"] == 3
     assert result["counts"]["connections"] == 3
@@ -263,7 +274,8 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     assert "SECTION_AND_MATERIAL_ASSIGNMENTS_NOT_NORMALIZED" in result["issues"]
     assert "SUPPORTS_AND_LOADS_NOT_NORMALIZED" in result["issues"]
     assert len(result["support_conditions"]) == 3
-    assert result["support_conditions"][0]["dofs"]["TranslationalStiffnessX"] == {
+    support_by_node = {item["source_connection"]: item for item in result["support_conditions"]}
+    assert support_by_node[connections[0].GlobalId]["dofs"]["TranslationalStiffnessX"] == {
         "kind": "BOOLEAN", "value": support_dofs[0][0]
     }
     assert result["structural_actions"][0]["applied_load_type"] == "IfcStructuralLoadSingleForce"
