@@ -91,3 +91,18 @@ def test_read_ifc_uses_optional_ifcopenshell_parser(tmp_path, monkeypatch):
     assert result["source"]["file_sha256"]
     assert result["source"]["byte_length"] == len(b"ISO-10303-21;")
     assert result["status"] == "INCOMPLETE"
+
+def test_real_ifcopenshell_parser_reads_valid_ifc4_file(tmp_path):
+    ifcopenshell = pytest.importorskip("ifcopenshell")
+    source = tmp_path / "empty-valid.ifc"
+    model = ifcopenshell.file(schema="IFC4")
+    model.write(str(source))
+
+    from tessera_ifc.reader import read_ifc
+
+    result = read_ifc(source)
+    assert result["source"]["ifc_schema"].upper() == "IFC4"
+    assert result["source"]["byte_length"] > 0
+    assert result["source"]["file_sha256"]
+    assert result["status"] == "INCOMPLETE"
+    assert "NO_EXPLICIT_STRUCTURAL_ANALYSIS_MODEL" in result["issues"]
