@@ -15,7 +15,6 @@ from tessera_core.assurance import (
     create_evidence_record,
     stable_digest,
     verify_evidence_record,
-    verify_structural_results,
 )
 from tessera_core.graph_contract import GraphEdge, NodeInstance, NodeType, PortSpec, WorkflowGraph
 from tessera_core.graph_runtime import GraphRuntime, NodeImplementation, NodeRegistry
@@ -159,11 +158,8 @@ def make_truss_registry(*, store, project_id: str, branch: str,
             "axial_force_N": production.CAL_RULESET["axial_force_tolerance_N"],
         }
         if cal_gate is None:
-            admission = {
-                "status": "ADMITTED", "cal_verdict": "LOCAL_PROTOTYPE",
-            }
-        else:
-            admission = cal_gate.admit(
+            raise RuntimeError("CAL_ADMISSION_ABSTAINED: external CAL gate is not configured")
+        admission = cal_gate.admit(
                 project_id=project_id,
                 revision_id=revision_id,
                 run_id=run_id,
@@ -206,19 +202,13 @@ def make_truss_registry(*, store, project_id: str, branch: str,
             "axial_force_N": production.CAL_RULESET["axial_force_tolerance_N"],
         }
         if cal_gate is None:
-            verification = verify_structural_results(
-                inputs["solver_result"], inputs["reference_result"],
-                displacement_tolerance_m=tolerances["displacement_m"],
-                reaction_tolerance_N=tolerances["reaction_N"],
-                axial_force_tolerance_N=tolerances["axial_force_N"],
-            )
-        else:
-            verification = cal_gate.verify(
-                admission=inputs["admission"],
-                solver_result=inputs["solver_result"],
-                reference_result=inputs["reference_result"],
-                tolerances=tolerances,
-            )
+            raise RuntimeError("CAL_RECONCILIATION_ABSTAINED: external CAL gate is not configured")
+        verification = cal_gate.verify(
+            admission=inputs["admission"],
+            solver_result=inputs["solver_result"],
+            reference_result=inputs["reference_result"],
+            tolerances=tolerances,
+        )
         if verification.get("status") != "VERIFICATION_PASSED":
             raise RuntimeError(
                 "CAL_RECONCILIATION_REJECTED: "
@@ -302,7 +292,7 @@ def make_truss_registry(*, store, project_id: str, branch: str,
         }}
 
     run_cache_scope = f"{project_id}:{revision_id}:{run_id}"
-    solver_cache_scope = run_cache_scope if cal_gate is not None else "shared"
+    solver_cache_scope = run_cache_scope
 
     implementations = (
         ("project.structure", "tessera.builtin.structure", "tessera-core-0.1", structure_node),
