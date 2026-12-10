@@ -17,6 +17,11 @@ import tempfile
 from typing import Any, Mapping
 import uuid
 
+from tessera_core.assurance_context import (
+    assurance_context_fingerprint,
+    validate_assurance_context,
+)
+
 
 _OPERATION = "structural.reconcile"
 _PROTOCOL = "cal.external-assurance/1"
@@ -192,11 +197,23 @@ class CALStructuralGate:
         workflow_fingerprint: str | None = None,
         load_case: Mapping[str, Any],
         tolerances: Mapping[str, float],
+        assurance_context: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         task_id = f"{project_id}:{revision_id}:{run_id}:structural-reconciliation"
         try:
+            if assurance_context is None:
+                raise ValueError("assurance_context is required for CAL admission")
+            context = validate_assurance_context(assurance_context)
+            if (
+                context["identity"]["project_id"] != project_id
+                or context["identity"]["revision_id"] != revision_id
+            ):
+                raise ValueError("assurance context identity does not match the execution")
+            context_fingerprint = assurance_context_fingerprint(context)
             inputs_payload = {
                 "model": model, "load_case": load_case, "tolerances": tolerances,
+                "assurance_context": context,
+                "assurance_context_fingerprint": context_fingerprint,
             }
             if workflow_fingerprint is not None:
                 if not isinstance(workflow_fingerprint, str) or not workflow_fingerprint.strip():
@@ -210,8 +227,18 @@ class CALStructuralGate:
                 raise ValueError("project, revision, run and model identities are required")
             manifest, attestation = self._manifest_and_attestation(model_fingerprint)
         except (TypeError, ValueError) as exc:
+            message = str(exc)
+            if "assurance_context is required" in message:
+                reason_code = "CONTEXT_INCOMPLETE"
+            elif "context identity does not match" in message:
+                reason_code = "CONTEXT_MISMATCH"
+            elif "assurance context" in message.lower():
+                reason_code = "CONTEXT_INVALID"
+            else:
+                reason_code = "CAL_ADMISSION_INPUT_INVALID"
             return {
                 "status": "VERIFICATION_ABSTAINED", "cal_verdict": "ABSTAIN",
+                "cal_reason_code": reason_code,
                 "cal_reason": f"CAL admission input rejected: {type(exc).__name__}: {exc}",
                 "cal_closure_valid": False, "cal_ledger_valid": False,
             }
@@ -261,6 +288,7 @@ class CALStructuralGate:
             "cal_binding_hash": response["binding_hash"],
             "cal_ledger_valid": True, "cal_ledger_head": response["ledger"]["event_hash"],
             "cal_manifest_hash": attestation["manifest_hash"],
+            "cal_assurance_context_fingerprint": context_fingerprint,
             "run_id": run_id,
         }
 
@@ -314,6 +342,7 @@ class CALStructuralGate:
             "cal_task_id": admission.get("cal_task_id"),
             "cal_run_id": admission.get("cal_admission_id"),
             "cal_binding_hash": admission.get("cal_binding_hash"),
+            "cal_assurance_context_fingerprint": admission.get("cal_assurance_context_fingerprint"),
             "cal_ledger_head": ledger.get("event_hash"),
             "cal_ledger_valid": ledger.get("closure_valid", ledger.get("integrity_valid", False)),
             "cal_closure_valid": ledger.get("closure_valid", False),

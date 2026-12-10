@@ -4,7 +4,11 @@ from cal import AuthorizationGrant, AuthorizationService, EvidenceLedger
 
 from tessera_adapters.cal_engine import CALStructuralGate
 from tessera_core import production
-from tessera_core.production import TrussProductionWorkflow, make_truss_snapshot
+from tessera_core.assurance import stable_digest
+from tessera_core.assurance_context import make_truss_assurance_context
+from tessera_core.production import (
+    CAL_RULESET, TrussProductionWorkflow, build_truss_model, make_truss_snapshot,
+)
 from tessera_core.versioning import ProjectVersionStore
 
 
@@ -109,11 +113,20 @@ def test_cal_abstains_on_malformed_structural_result(tmp_path):
         "displacement_m": 1e-10, "reaction_N": 1e-5, "axial_force_N": 1e-5,
     }
     try:
+        snapshot = make_truss_snapshot()
+        structure = snapshot["objects"]["TRUSS-STRUCTURE"]["payload"]
+        load_case = snapshot["objects"]["LOAD-CASE-01"]["payload"]
+        model = build_truss_model(structure)
+        context = make_truss_assurance_context(
+            project_id="P-ABSTAIN", revision_id="R-1", snapshot=snapshot,
+            model=model, load_case=load_case, ruleset=CAL_RULESET,
+        )
         admission = gate.admit(
             project_id="P-ABSTAIN", revision_id="R-1", run_id="RUN-ABSTAIN",
-            model_fingerprint="a" * 64,
-            model={"nodes": {}, "members": []},
-            load_case={"load_N": 100.0}, tolerances=tolerances,
+            model_fingerprint=stable_digest(model),
+            model=model,
+            load_case=load_case, tolerances=tolerances,
+            assurance_context=context,
         )
         assert admission["status"] == "ADMITTED"
         result = gate.verify(
@@ -162,3 +175,31 @@ def test_host_authorization_denial_blocks_solver_dispatch(tmp_path):
     finally:
         gate.close()
         store.close()
+
+
+
+def test_cal_admission_abstains_when_assurance_context_is_missing(tmp_path):
+    ledger_path = tmp_path / "missing-context-ledger.sqlite"
+    gate = make_gate(ledger_path)
+    try:
+        admission = gate.admit(
+            project_id="P-MISSING-CONTEXT",
+            revision_id="R-1",
+            run_id="RUN-MISSING-CONTEXT",
+            model_fingerprint="a" * 64,
+            model={"nodes": {}, "members": []},
+            load_case={"load_N": 100.0},
+            tolerances={
+                "displacement_m": 1e-10,
+                "reaction_N": 1e-5,
+                "axial_force_N": 1e-5,
+            },
+        )
+        assert admission["status"] == "VERIFICATION_ABSTAINED"
+        assert admission["cal_verdict"] == "ABSTAIN"
+        assert admission["cal_reason_code"] == "CONTEXT_INCOMPLETE"
+        assert "assurance_context is required" in admission["cal_reason"]
+        # The sidecar was never invoked, so no ledger database is created.
+        assert not ledger_path.exists()
+    finally:
+        gate.close()

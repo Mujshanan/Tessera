@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Mujshanan/Tessera/blob/main/schemas/cal-assurance-context.schema.json",
+  "title": "Tessera CAL Assurance Context",
+  "description": "Claim-scoped context bound to CAL admission and evidence. Hash integrity does not authenticate source truth.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "identity",
+    "physical_basis",
+    "regulatory_basis",
+    "computational_basis",
+    "verification_basis",
+    "qualified_domain",
+    "provenance",
+    "scope"
+  ],
+  "properties": {
+    "schema": { "const": "TESSERA-CAL-ASSURANCE-CONTEXT-0.1" },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project_id", "revision_id", "claim_id"],
+      "properties": {
+        "project_id": { "type": "string", "minLength": 1 },
+        "revision_id": { "type": "string", "minLength": 1 },
+        "claim_id": { "type": "string", "minLength": 1 }
+      }
+    },
+    "physical_basis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model_family",
+        "geometry_sha256",
+        "load_case_sha256",
+        "support_conditions_sha256",
+        "material_law",
+        "units"
+      ],
+      "properties": {
+        "model_family": { "type": "string", "minLength": 1 },
+        "geometry_sha256": { "$ref": "#/$defs/sha256" },
+        "load_case_sha256": { "$ref": "#/$defs/sha256" },
+        "support_conditions_sha256": { "$ref": "#/$defs/sha256" },
+        "material_law": { "type": "string", "minLength": 1 },
+        "units": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "regulatory_basis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["disposition", "authority", "code", "edition", "rationale"],
+      "properties": {
+        "disposition": { "enum": ["ASSESSED", "NOT_APPLICABLE"] },
+        "authority": { "type": ["string", "null"], "minLength": 1 },
+        "code": { "type": ["string", "null"], "minLength": 1 },
+        "edition": { "type": ["string", "null"], "minLength": 1 },
+        "rationale": { "type": "string", "minLength": 1 }
+      }
+    },
+    "computational_basis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "solver",
+        "solver_version",
+        "analysis_type",
+        "dimensionality",
+        "model_idealization"
+      ],
+      "properties": {
+        "solver": { "type": "string", "minLength": 1 },
+        "solver_version": { "type": "string", "minLength": 1 },
+        "analysis_type": { "type": "string", "minLength": 1 },
+        "dimensionality": { "type": "integer", "enum": [1, 2, 3] },
+        "model_idealization": { "type": "string", "minLength": 1 }
+      }
+    },
+    "verification_basis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "primary_method",
+        "independent_method",
+        "ruleset_sha256",
+        "acceptance_claim"
+      ],
+      "properties": {
+        "primary_method": { "type": "string", "minLength": 1 },
+        "independent_method": { "type": "string", "minLength": 1 },
+        "ruleset_sha256": { "$ref": "#/$defs/sha256" },
+        "acceptance_claim": { "type": "string", "minLength": 1 }
+      }
+    },
+    "qualified_domain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["domain_id", "domain_status", "parameter_point", "envelope_claim"],
+      "properties": {
+        "domain_id": { "type": "string", "minLength": 1 },
+        "domain_status": {
+          "enum": ["SINGLE_POINT_CASE_ONLY", "BOUNDED_ENVELOPE_QUALIFIED"]
+        },
+        "parameter_point": { "type": "object", "minProperties": 1 },
+        "envelope_claim": { "type": "string", "minLength": 1 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "domain_status": { "const": "SINGLE_POINT_CASE_ONLY" } } },
+          "then": { "properties": { "envelope_claim": { "const": "NONE" } } }
+        }
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trust_level", "authentication", "root_artifacts"],
+      "properties": {
+        "trust_level": {
+          "enum": ["LOCAL_HASHED_REVISION", "EXTERNALLY_AUTHENTICATED"]
+        },
+        "authentication": { "enum": ["UNSIGNED", "SIGNED"] },
+        "root_artifacts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["artifact_id", "role", "sha256", "authority"],
+            "properties": {
+              "artifact_id": { "type": "string", "minLength": 1 },
+              "role": { "type": "string", "minLength": 1 },
+              "sha256": { "$ref": "#/$defs/sha256" },
+              "authority": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "trust_level": { "const": "EXTERNALLY_AUTHENTICATED" } } },
+          "then": { "properties": { "authentication": { "const": "SIGNED" } } }
+        }
+      ]
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["included_claims", "excluded_claims", "unknown_risk_register"],
+      "properties": {
+        "included_claims": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "excluded_claims": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "unknown_risk_register": { "type": "string", "minLength": 1 }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    }
+  }
+}

@@ -11,6 +11,7 @@ import json
 from typing import Any
 
 from tessera_core import production
+from tessera_core.assurance_context import make_truss_assurance_context
 from tessera_core.assurance import (
     create_evidence_record,
     stable_digest,
@@ -25,7 +26,7 @@ def _object_port(name: str) -> PortSpec:
     return PortSpec(name, "object")
 
 
-def build_truss_graph(snapshot: dict[str, Any]):
+def build_truss_graph(snapshot: dict[str, Any], *, project_id: str, revision_id: str):
     """Build a fully connected, typed graph for one immutable project revision."""
     if snapshot.get("schema") != production.PROJECT_SCHEMA:
         raise ValueError("Unsupported structural project schema")
@@ -38,6 +39,14 @@ def build_truss_graph(snapshot: dict[str, Any]):
     except (KeyError, TypeError) as exc:
         raise ValueError("Project snapshot is missing required structural inputs") from exc
 
+    assurance_context = make_truss_assurance_context(
+        project_id=project_id,
+        revision_id=revision_id,
+        snapshot=snapshot,
+        model=production.build_truss_model(structure_payload),
+        load_case=load_payload,
+        ruleset=production.CAL_RULESET,
+    )
     graph = WorkflowGraph("TRUSS-PRODUCTION-TEMPLATE-0.1")
 
     definitions = (
@@ -84,7 +93,10 @@ def build_truss_graph(snapshot: dict[str, Any]):
         NodeInstance("load_case", "project.load_case", "1",
                      config={"load_case": load_payload}),
         NodeInstance("model", "truss.model", "1"),
-        NodeInstance("admission", "cal.admission", "1"),
+        NodeInstance(
+            "admission", "cal.admission", "1",
+            config={"assurance_context": assurance_context},
+        ),
         NodeInstance("solver", "solver.openseespy", "1"),
         NodeInstance("reference", "reference.direct_stiffness", "1"),
         NodeInstance("quantities", "quantity.steel", "1"),
@@ -168,11 +180,19 @@ def make_truss_registry(*, store, project_id: str, branch: str,
                 model=inputs["model"],
                 load_case=inputs["load_case"],
                 tolerances=tolerances,
+                assurance_context=config["assurance_context"],
             )
         if admission.get("status") != "ADMITTED":
+            prefix = (
+                "CAL_ADMISSION_ABSTAINED"
+                if admission.get("cal_reason_code") in {
+                    "CONTEXT_INCOMPLETE", "CONTEXT_MISMATCH", "CONTEXT_INVALID",
+                    "CAL_ADMISSION_INPUT_INVALID",
+                }
+                else "CAL_ADMISSION_REJECTED"
+            )
             raise RuntimeError(
-                "CAL_ADMISSION_REJECTED: "
-                + str(admission.get("cal_reason", admission.get("status")))
+                prefix + ": " + str(admission.get("cal_reason", admission.get("status")))
             )
         return {"admission": admission}
 
@@ -243,6 +263,9 @@ def make_truss_registry(*, store, project_id: str, branch: str,
                 "reference_result": stable_digest(inputs["reference_result"]),
                 "result_bundle": result_fp,
                 "graph_fingerprint": graph_fp,
+                "assurance_context": inputs["verification"].get(
+                    "cal_assurance_context_fingerprint"
+                ),
             },
         )
         execution_id = store.record_execution(
@@ -330,7 +353,9 @@ class GraphTrussProductionWorkflow:
         if head["revision_id"] != revision_id:
             raise ValueError("Cannot execute a revision that is not the selected branch head")
         snapshot = revision["snapshot"]
-        graph = build_truss_graph(snapshot)
+        graph = build_truss_graph(
+            snapshot, project_id=self.project_id, revision_id=revision_id
+        )
         graph_fp_ref = {"value": graph.fingerprint}
         registry = make_truss_registry(
             store=self.store, project_id=self.project_id, branch=self.branch,
@@ -363,6 +388,8 @@ class GraphTrussProductionWorkflow:
                 cal_disposition = "FAIL"
             elif "CAL_ADMISSION_REJECTED" in failure_text:
                 cal_disposition = "REJECT"
+            elif "CAL_ADMISSION_ABSTAINED" in failure_text:
+                cal_disposition = "ABSTAIN"
             else:
                 cal_disposition = "ABSTAIN"
         return {
