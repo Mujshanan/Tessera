@@ -20,6 +20,7 @@ STRUCTURAL_TYPES = (
     "IfcStructuralPointAction",
     "IfcStructuralLoadSingleForce",
     "IfcStructuralLoadGroup",
+    "IfcStructuralLoadCase",
     "IfcBoundaryCondition",
 )
 RELATION_TYPES = (
@@ -27,6 +28,7 @@ RELATION_TYPES = (
     "IfcRelConnectsWithRealizingElements",
     "IfcRelConnectsStructuralActivity",
     "IfcRelAssignsToGroup",
+    "IfcRelAssignsToGroupByFactor",
 )
 
 
@@ -264,24 +266,34 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
         raise ValueError("IFC parser did not expose a schema identifier")
 
     entities: list[dict[str, Any]] = []
+    seen_entity_ids: set[str] = set()
     for ifc_type in STRUCTURAL_TYPES:
         try:
             found = model.by_type(ifc_type)
         except (RuntimeError, TypeError):
             found = []
-        entities.extend(_entity_summary(entity) for entity in found)
+        for entity in found:
+            summary = _entity_summary(entity)
+            if summary["source_id"] not in seen_entity_ids:
+                entities.append(summary)
+                seen_entity_ids.add(summary["source_id"])
     entities.sort(key=lambda item: (item["ifc_type"], item["source_id"]))
 
     relationships: list[dict[str, Any]] = []
     group_assignments: list[dict[str, Any]] = []
     factor_group_assignments: list[dict[str, Any]] = []
     activity_relationships: list[dict[str, Any]] = []
+    seen_relationship_ids: set[str] = set()
     for ifc_type in RELATION_TYPES:
         try:
             found = model.by_type(ifc_type)
         except (RuntimeError, TypeError):
             found = []
         for rel in found:
+            relationship_id = _entity_id(rel)
+            if relationship_id in seen_relationship_ids:
+                continue
+            seen_relationship_ids.add(relationship_id)
             relationship_type = rel.is_a()
             if relationship_type in {"IfcRelConnectsStructuralMember", "IfcRelConnectsWithEccentricity"}:
                 relating = getattr(rel, "RelatingStructuralMember", None)
