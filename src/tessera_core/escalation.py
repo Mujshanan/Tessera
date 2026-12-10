@@ -285,7 +285,7 @@ class EngineeringEscalationEngine:
             context.cumulative_resets >= self.policy.reset_count_limit
             or reset_rate >= self.policy.reset_rate_limit
         )
-        if context.ghrs_reset:
+        if context.ghrs_reset or context.disposition == Disposition.GHRS_RESET:
             if repeated_reset:
                 emit(
                     "ESC-RESET", Severity.HARD_STOP, WorkflowAction.DISABLE_SURROGATE,
