@@ -74,6 +74,7 @@ def test_ifc_ir_cal_admits_before_solver_and_closes_evidence(tmp_path):
         assert result["solver_dispatched"] is True
         assert result["source_ifc_sha256"] == ir.source.file_sha256
         assert result["structural_ir_hash"] == ir.structural_ir_hash()
+        assert result["execution_authorization_status"] == "AUTHENTICATED"
         assert result["approval_status"] == "AWAITING_ENGINEER"
         assert result["release_status"] == "READY_FOR_ENGINEER_REVIEW"
     finally:
@@ -158,3 +159,28 @@ def test_missing_approval_verifier_fails_closed_before_solver_dispatch(tmp_path)
         assert result["cal_reason"] == "AUTHENTICATED_ENGINEER_APPROVAL_VERIFIER_REQUIRED"
     finally:
         gate.close()
+
+
+def test_cal_verification_exception_does_not_hide_solver_dispatch(tmp_path):
+    base_gate = make_gate(tmp_path / "ifc-ir-verify-error.sqlite")
+
+    class VerificationFailureGate:
+        def admit(self, **kwargs):
+            return base_gate.admit(**kwargs)
+
+        def verify(self, **kwargs):
+            raise RuntimeError("simulated verification transport failure")
+
+    try:
+        result = execute_ifc_ir_with_cal(
+            approved_fixture_ir(), cal_gate=VerificationFailureGate(),
+            revision_id="IFC-REV-001", run_id="IFC-RUN-VERIFY-ERROR",
+            approval_verifier=verify_approval,
+        )
+        assert result["cal_verdict"] == "ABSTAIN"
+        assert result["solver_dispatched"] is True
+        assert result["solver_succeeded"] is True
+        assert result["cal_closure_valid"] is False
+        assert result["release_status"] == "BLOCKED"
+    finally:
+        base_gate.close()
