@@ -188,24 +188,26 @@ def _support_condition(connection: Any) -> dict[str, Any] | None:
                 {"kind": "NUMERIC", "value": number}
                 if number is not None else {"kind": "UNSUPPORTED", "value": str(raw)}
             )
+    condition_coordinate_system = getattr(connection, "ConditionCoordinateSystem", None)
     return {
         "source_connection": _entity_id(connection),
         "source_condition": _entity_id(condition),
+        "source_condition_coordinate_system": (
+            _entity_id(condition_coordinate_system)
+            if condition_coordinate_system is not None else None
+        ),
+        # IFC4 defaults support axes to the analysis-model global axes when
+        # ConditionCoordinateSystem is omitted. ObjectPlacement establishes
+        # the reference/global frame; it is not itself the support DOF frame.
+        "connection_axes_global": condition_coordinate_system is None,
         "condition_type": condition_type,
         "dofs": values,
     }
 
 
-def _connection_axes_are_global(connection: Any, placement_util: Any) -> bool:
-    """Only normalize supports when the connection's local axes align globally."""
-    object_placement = getattr(connection, "ObjectPlacement", None)
-    if object_placement is None:
-        return True
-    transform = placement_util.get_local_placement(object_placement)
-    return all(
-        abs(float(transform[i][j]) - (1.0 if i == j else 0.0)) <= 1e-9
-        for i in range(3) for j in range(3)
-    )
+def _support_axes_are_global(connection: Any) -> bool:
+    """Only accept the IFC4 default global support frame in this converter slice."""
+    return getattr(connection, "ConditionCoordinateSystem", None) is None
 
 
 def _structural_action(action: Any) -> dict[str, Any]:
@@ -462,13 +464,10 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
     support_conditions: list[dict[str, Any]] = []
     support_issues: list[str] = []
     try:
-        import ifcopenshell.util.placement as support_placement_util
         for connection in model.by_type("IfcStructuralPointConnection"):
             condition = _support_condition(connection)
             if condition is not None:
-                condition["connection_axes_global"] = _connection_axes_are_global(
-                    connection, support_placement_util
-                )
+                condition["connection_axes_global"] = _support_axes_are_global(connection)
                 support_conditions.append(condition)
     except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
         support_issues.append(f"SUPPORT_EXTRACTION_UNAVAILABLE:{type(exc).__name__}")
