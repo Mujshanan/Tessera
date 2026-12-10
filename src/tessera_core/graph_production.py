@@ -28,6 +28,17 @@ def _object_port(name: str) -> PortSpec:
 
 def build_truss_graph(snapshot: dict[str, Any], *, revision_id: str, run_id: str):
     """Build a fully connected, typed graph for one immutable project revision."""
+    if snapshot.get("schema") != production.PROJECT_SCHEMA:
+        raise ValueError("Unsupported structural project schema")
+    objects = snapshot.get("objects")
+    if not isinstance(objects, dict):
+        raise ValueError("Project snapshot objects must be a mapping")
+    try:
+        structure_payload = objects["TRUSS-STRUCTURE"]["payload"]
+        load_payload = objects["LOAD-CASE-01"]["payload"]
+    except (KeyError, TypeError) as exc:
+        raise ValueError("Project snapshot is missing required structural inputs") from exc
+
     graph = WorkflowGraph(f"TRUSS-PRODUCTION:{revision_id}:{run_id}")
 
     definitions = (
@@ -70,9 +81,9 @@ def build_truss_graph(snapshot: dict[str, Any], *, revision_id: str, run_id: str
 
     nodes = (
         NodeInstance("structure", "project.structure", "1",
-                     config={"structure": snapshot["objects"]["TRUSS-STRUCTURE"]["payload"]}),
+                     config={"structure": structure_payload}),
         NodeInstance("load_case", "project.load_case", "1",
-                     config={"load_case": snapshot["objects"]["LOAD-CASE-01"]["payload"]}),
+                     config={"load_case": load_payload}),
         NodeInstance("model", "truss.model", "1"),
         NodeInstance("admission", "cal.admission", "1",
                      config={"revision_id": revision_id, "run_id": run_id}),
