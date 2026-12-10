@@ -559,3 +559,50 @@ def test_conversion_blocks_factor_assignments_to_load_cases():
             inventory, project=PROJECT, source_revision="REV-1",
             **_conversion_mappings(),
         )
+
+
+def test_external_load_unit_mapping_requires_its_own_identity_and_labels():
+    inventory = truss_inventory()
+    inventory["structural_entities"].append({
+        "source_id": "LOAD-CASE-1", "ifc_type": "IfcStructuralLoadCase",
+        "predefinedType": "LOAD_CASE", "name": "Live load case",
+        "actionSource": "LIVE_LOAD_Q", "actionType": "VARIABLE_Q", "coefficient": 1.0,
+    })
+    inventory["structural_actions"] = [{
+        "source_action": "ACTION-1", "action_type": "IfcStructuralPointAction",
+        "global_or_local": "GLOBAL_COORDS", "destabilizing_load": False,
+        "applied_load_id": "STEP:930", "applied_load_type": "IfcStructuralLoadSingleForce",
+        "components": {
+            "ForceX": 0.0, "ForceY": -100.0, "ForceZ": 0.0,
+            "MomentX": 0.0, "MomentY": 0.0, "MomentZ": 0.0,
+        },
+    }]
+    inventory["activity_relationships"] = [{
+        "source_id": "ACTIVITY-REL-1", "relating_element": "NODE-C",
+        "related_activity": "ACTION-1",
+    }]
+    inventory["load_group_assignments"] = [{
+        "source_id": "LOAD-CASE-REL-1", "load_group": "LOAD-CASE-1",
+        "actions": ["ACTION-1"],
+    }]
+    inventory["source"].update({
+        "force_scale_to_n": 1.0, "moment_scale_to_nm": 1.0,
+        "unit_assignment_id": "STEP:UNIT-ASSIGNMENT",
+    })
+    incomplete_mappings = [
+        {
+            "force_to_n": 1.0, "moment_to_nm": 1.0,
+            "force_unit": "N", "moment_unit": "N.m",
+        },
+        {
+            "force_to_n": None, "moment_to_nm": 1.0,
+            "force_unit": "N", "moment_unit": "N.m", "mapping_id": "MAP-001",
+        },
+    ]
+    for scales in incomplete_mappings:
+        with pytest.raises(IFCToIRBlocked) as error:
+            convert_inventory_to_ir(
+                inventory, project=PROJECT, source_revision="REV-1",
+                load_unit_scales=scales, **_conversion_mappings(),
+            )
+        assert "LOAD_FORCE_AND_MOMENT_UNIT_MAPPING_REQUIRED" in error.value.issues
