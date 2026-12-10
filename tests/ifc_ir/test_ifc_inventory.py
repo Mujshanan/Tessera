@@ -147,15 +147,16 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     ]
     boundary_conditions = []
     for index, dofs in enumerate(support_dofs):
+        typed_dofs = [model.create_entity("IfcBoolean", value) for value in dofs]
         condition = model.create_entity(
             "IfcBoundaryNodeCondition",
             Name=f"Support condition {index + 1}",
-            TranslationalStiffnessX=dofs[0],
-            TranslationalStiffnessY=dofs[1],
-            TranslationalStiffnessZ=dofs[2],
-            RotationalStiffnessX=dofs[3],
-            RotationalStiffnessY=dofs[4],
-            RotationalStiffnessZ=dofs[5],
+            TranslationalStiffnessX=typed_dofs[0],
+            TranslationalStiffnessY=typed_dofs[1],
+            TranslationalStiffnessZ=typed_dofs[2],
+            RotationalStiffnessX=typed_dofs[3],
+            RotationalStiffnessY=typed_dofs[4],
+            RotationalStiffnessZ=typed_dofs[5],
         )
         connections[index].Condition = condition
         boundary_conditions.append(condition)
