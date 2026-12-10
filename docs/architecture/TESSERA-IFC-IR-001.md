@@ -81,4 +81,4 @@ The IR must not contain OpenSeesPy element tags or other solver-specific identif
 - IFC ingestion, geometric kernel validation, member eccentricities, releases, diaphragms, distributed loads, combinations and surface meshing need additional benchmarked support.
 - The current JSON Schema file describes the interchange envelope; Pydantic models are the detailed runtime validator for this draft.
 - The truss fixture is a normalized IR JSON fixture, not a validated IFC STEP fixture.
-- GitHub Actions run 48617495654 passed the full repository suite on Python 3.12 and 3.13 at the pre-warning-cleanup IR commit: 77 tests passed on Python 3.12. The subsequent field-alias warning cleanup and integration-branch CI trigger change have not yet been observed in a completed CI run.
+- GitHub Actions run 48617867781 passed the full repository suite on the integration head `4973fb6d1e65c8ebe915bd1fc0e115d877cb62db`: 77 tests passed on Python 3.12 and 77 passed on Python 3.13. The Pydantic field-shadow warning was removed.
