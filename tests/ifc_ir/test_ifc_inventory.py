@@ -375,3 +375,24 @@ def test_support_axes_follow_condition_coordinate_system_not_object_placement():
     explicit_record = _support_condition(explicit_axes_connection)
     assert explicit_record["connection_axes_global"] is False
     assert explicit_record["source_condition_coordinate_system"] == "condition-cs-guid"
+
+
+def test_inventory_preserves_factored_group_assignments_separately():
+    load_case = FakeEntity("load-case", "IfcStructuralLoadCase")
+    combination = FakeEntity("combination", "IfcStructuralLoadGroup")
+    relation = FakeEntity(
+        "factor-assignment", "IfcRelAssignsToGroupByFactor",
+        RelatingGroup=combination, RelatedObjects=[load_case], Factor=1.35,
+    )
+    result = inventory_model(FakeModel({
+        "IfcStructuralLoadGroup": [load_case, combination],
+        "IfcRelAssignsToGroup": [relation],
+    }), b"source")
+    assert result["group_assignments"] == []
+    assert result["factor_group_assignments"] == [{
+        "source_id": "factor-assignment",
+        "ifc_type": "IfcRelAssignsToGroupByFactor",
+        "relating_group": "combination",
+        "related_objects": ["load-case"],
+        "factor": pytest.approx(1.35),
+    }]
