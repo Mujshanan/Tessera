@@ -327,16 +327,22 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
         if len(projects) == 1 and getattr(projects[0], "UnitsInContext", None) is not None:
             unit_assignment = projects[0].UnitsInContext
             unit_assignment_id = _entity_id(unit_assignment)
+            declared_units = tuple(getattr(unit_assignment, "Units", ()) or ())
+            declared_by_type: dict[str, list[Any]] = {}
+            for unit in declared_units:
+                unit_type = str(getattr(unit, "UnitType", "") or "").strip(".").upper()
+                if unit_type:
+                    declared_by_type.setdefault(unit_type, []).append(unit)
+            force_units = declared_by_type.get("FORCEUNIT", [])
+            torque_units = declared_by_type.get("TORQUEUNIT", [])
             try:
-                force_unit = unit_util.get_project_unit(model, "FORCEUNIT")
-                if force_unit is not None:
-                    force_scale_to_n = float(unit_util.get_unit_scale(force_unit))
+                if len(force_units) == 1:
+                    force_scale_to_n = float(unit_util.get_unit_scale(force_units[0]))
             except (AttributeError, RuntimeError, TypeError, ValueError):
                 force_scale_to_n = None
             try:
-                moment_unit = unit_util.get_project_unit(model, "TORQUEUNIT")
-                if moment_unit is not None:
-                    moment_scale_to_nm = float(unit_util.get_unit_scale(moment_unit))
+                if len(torque_units) == 1:
+                    moment_scale_to_nm = float(unit_util.get_unit_scale(torque_units[0]))
             except (AttributeError, RuntimeError, TypeError, ValueError):
                 moment_scale_to_nm = None
         if not (length_scale > 0):
