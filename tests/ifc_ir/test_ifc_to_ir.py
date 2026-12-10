@@ -275,3 +275,67 @@ def test_conversion_blocks_local_point_action_and_conflicting_unit_mapping():
         )
     assert "EXTERNAL_FORCE_UNIT_MAPPING_CONFLICTS_WITH_IFC_ASSIGNMENT" in error.value.issues
     assert "POINT_ACTION_REQUIRES_GLOBAL_COORDINATES:ACTION-1" in error.value.issues
+
+
+def test_conversion_blocks_partial_point_support_boundary_model():
+    inventory = truss_inventory()
+    inventory["support_conditions"] = [{
+        "source_connection": "NODE-A",
+        "source_condition": "STEP:910",
+        "condition_type": "IfcBoundaryNodeCondition",
+        "connection_axes_global": True,
+        "dofs": {
+            "TranslationalStiffnessX": {"kind": "BOOLEAN", "value": True},
+            "TranslationalStiffnessY": {"kind": "BOOLEAN", "value": True},
+            "TranslationalStiffnessZ": {"kind": "BOOLEAN", "value": True},
+            "RotationalStiffnessX": {"kind": "BOOLEAN", "value": False},
+            "RotationalStiffnessY": {"kind": "BOOLEAN", "value": False},
+            "RotationalStiffnessZ": {"kind": "BOOLEAN", "value": False},
+        },
+    }]
+    with pytest.raises(IFCToIRBlocked) as error:
+        convert_inventory_to_ir(
+            inventory, project=PROJECT, source_revision="REV-1",
+            **_conversion_mappings(),
+        )
+    assert "SUPPORT_CONDITIONS_INCOMPLETE_FOR_POINT_CONNECTIONS" in error.value.issues
+
+
+def test_conversion_blocks_duplicate_point_support_conditions():
+    inventory = truss_inventory()
+    record = {
+        "source_connection": "NODE-A",
+        "source_condition": "STEP:911",
+        "condition_type": "IfcBoundaryNodeCondition",
+        "connection_axes_global": True,
+        "dofs": {
+            "TranslationalStiffnessX": {"kind": "BOOLEAN", "value": True},
+            "TranslationalStiffnessY": {"kind": "BOOLEAN", "value": True},
+            "TranslationalStiffnessZ": {"kind": "BOOLEAN", "value": True},
+            "RotationalStiffnessX": {"kind": "BOOLEAN", "value": False},
+            "RotationalStiffnessY": {"kind": "BOOLEAN", "value": False},
+            "RotationalStiffnessZ": {"kind": "BOOLEAN", "value": False},
+        },
+    }
+    inventory["support_conditions"] = [record, dict(record)]
+    with pytest.raises(IFCToIRBlocked) as error:
+        convert_inventory_to_ir(
+            inventory, project=PROJECT, source_revision="REV-1",
+            **_conversion_mappings(),
+        )
+    assert "DUPLICATE_SUPPORT_CONDITION_FOR_POINT_CONNECTION" in error.value.issues
+
+
+def test_conversion_blocks_support_or_load_extraction_errors():
+    for issue_key, issue in (
+        ("support_issues", "SUPPORT_EXTRACTION_UNAVAILABLE:RuntimeError"),
+        ("load_issues", "LOAD_EXTRACTION_UNAVAILABLE:RuntimeError"),
+    ):
+        inventory = truss_inventory()
+        inventory[issue_key] = [issue]
+        with pytest.raises(IFCToIRBlocked) as error:
+            convert_inventory_to_ir(
+                inventory, project=PROJECT, source_revision="REV-1",
+                **_conversion_mappings(),
+            )
+        assert any(issue in item for item in error.value.issues)
