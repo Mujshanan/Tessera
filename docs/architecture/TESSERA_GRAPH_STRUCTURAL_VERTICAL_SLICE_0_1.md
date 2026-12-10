@@ -25,7 +25,8 @@ The load-case input is a separate source node from the structural input. This is
 ## Trust and evidence boundaries
 
 - Graph nodes resolve only to repository-owned, explicitly registered implementations. The graph does not supply Python source or import paths.
-- CAL admission occurs before solver and reference dispatch when an external CAL gate is configured.
+- A real external CAL gate is mandatory for this graph production workflow. If CAL is absent, unavailable or unauthorized, admission abstains/fails and solver, reference, evidence and report nodes are blocked.
+- CAL admission occurs before solver and reference dispatch.
 - OpenSeesPy and the direct-stiffness reference are separate operations.
 - The reconciliation node fails closed unless CAL returns VERIFICATION_PASSED.
 - Evidence binds the exact project revision, graph fingerprint, solver identity, rules fingerprint, solver-result fingerprint, reference-result fingerprint and result-bundle fingerprint.
@@ -44,8 +45,9 @@ tests/test_graph_production.py covers:
 3. Section-property revision: invalidate structure, model and quantities.
 4. Corrupted solver output: reconciliation fails and evidence/report are blocked.
 5. External CAL PASS with a valid ledger closure and engineer-review hold.
-6. Authorization denial: solver and reference execution are blocked before dispatch.
-7. Repeated CAL-gated runs with the same graph fingerprint create separate admissions and fresh solver/reference executions; no prior CAL verdict is reused.
+6. Missing CAL gate: admission abstains and solver/reference/evidence/report are blocked.
+7. Authorization denial: solver and reference execution are blocked before dispatch.
+8. Repeated CAL-gated runs with the same graph fingerprint create separate admissions and fresh solver/reference executions; no prior CAL verdict is reused.
 
 ## Limitations
 
@@ -54,6 +56,7 @@ tests/test_graph_production.py covers:
 - The graph fingerprint is stable across runs of the same project snapshot and changes when its literal structural/load inputs change. CAL admission, reconciliation and evidence nodes use explicit project/revision/run-scoped cache identities so prior authorizations or evidence cannot be reused. When the external CAL gate is enabled, solver and reference nodes are also run-scoped so the current admission is bound to a fresh execution rather than a cached prior result. Durable graph-template storage and UI editing are separate work.
 - The current graph runtime uses trusted in-process handlers. It is not a sandbox for agent- or user-supplied code.
 - The external CAL admission input hash includes the workflow fingerprint along with the structural model, load case and tolerances; the admission binding then governs result verification. The fingerprint is not yet a separate typed protocol field.
+- There is no local numerical-reconciliation fallback in this graph workflow. Without the external CAL gate, it fails closed before solver dispatch.
 - Numerical reconciliation does not establish code compliance, physical model adequacy, buckling resistance, connection design or professional approval.
 
 ## Acceptance gate before visual editor work
