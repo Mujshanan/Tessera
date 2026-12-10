@@ -124,7 +124,7 @@ def execute_ifc_ir_with_cal(
         authorization = execution_authorization_verifier(**authorization_context)
     except Exception as exc:
         return _abstained(f"EXECUTION_AUTHORIZATION_VERIFICATION_EXCEPTION:{type(exc).__name__}")
-    if not isinstance(approval, Mapping) or authorization.get("valid") is not True:
+    if not isinstance(authorization, Mapping) or authorization.get("valid") is not True:
         return _abstained("EXECUTION_AUTHORIZATION_NOT_AUTHENTICATED")
     if (
         not isinstance(authorization.get("authorization_id"), str)
@@ -294,6 +294,8 @@ def execute_ifc_ir_with_cal(
             "release_status": "BLOCKED",
         }
 
+    release_issues = ir.release_admissibility_issues()
+    unauthenticated_assertion = "UNAUTHENTICATED_ENGINEER_APPROVAL_ASSERTION" in release_issues
     return {
         **verification,
         "admission": admission,
@@ -308,6 +310,11 @@ def execute_ifc_ir_with_cal(
         "implementation_hashes": implementation_hashes,
         "solver_result": solver_result,
         "reference_result": reference_result,
-        "approval_status": "AWAITING_ENGINEER",
-        "release_status": "READY_FOR_ENGINEER_REVIEW",
+        "release_admissibility_issues": release_issues,
+        "approval_status": (
+            "UNAUTHENTICATED_ASSERTION" if unauthenticated_assertion else "AWAITING_ENGINEER"
+        ),
+        "release_status": (
+            "BLOCKED" if unauthenticated_assertion else "READY_FOR_ENGINEER_REVIEW"
+        ),
     }
