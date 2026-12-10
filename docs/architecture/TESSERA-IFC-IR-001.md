@@ -220,9 +220,11 @@ authenticate approval, validate the IR for engineering release, call CAL, or
 authorize execution. CAL admission and the separate engineer-approval workflow
 must remain upstream of governed solver dispatch.
 
-The new adapter test compares the translated model using the existing
-OpenSeesPy solver and independent direct-stiffness reference. It also checks
-that non-planar geometry, unsupported rotations/moments, missing out-of-plane
-restraints and multiple material moduli are blocked. This demonstrates
-numerical agreement for the supported synthetic fixture only; it is not yet an
-end-to-end IFC-file-to-CAL evidence benchmark.
+The adapter tests compare translated models using the existing OpenSeesPy
+solver and independent direct-stiffness reference, and check that non-planar
+geometry, unsupported rotations/moments, missing out-of-plane restraints and
+multiple material moduli are blocked. The IfcOpenShell-generated IFC4 fixture
+now traverses the complete IFC-file -> inventory -> Structural IR -> M3 adapter
+-> OpenSeesPy/direct-stiffness comparison path. This is an end-to-end numerical
+reconciliation test for one controlled fixture, not an end-to-end CAL evidence
+or engineer-approval workflow.
