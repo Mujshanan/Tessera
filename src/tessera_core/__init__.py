@@ -23,7 +23,7 @@ from .design_basis import (
 )
 from .parameters import ParameterRegistry, ParameterSnapshot, ParameterSpec
 from .peg import PEGObject, ProjectEngineeringGraph
-from .workflow import ExecutionLedger, TaskDef, WorkflowEngine
+from .surrogate_qualification import (\n    QualificationStatus,\n    SurrogateBenchmarkMetrics,\n    SurrogateQualification,\n    SurrogateQualificationThresholds,\n    qualify_surrogate,\n)\nfrom .workflow import ExecutionLedger, TaskDef, WorkflowEngine
 
 __all__ = [
     "CALStatus",
