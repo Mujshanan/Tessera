@@ -1,8 +1,6 @@
-from types import SimpleNamespace
-
 import pytest
 
-from tessera_ifc.reader import inventory_model, _support_condition, _connection_axes_are_global
+from tessera_ifc.reader import inventory_model, _support_condition, _support_axes_are_global
 
 
 class FakeEntity:
@@ -368,25 +366,31 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     assert numerical_check["passed"] is True
 
 
-def test_support_axes_follow_structural_connection_local_placement():
-    placement = FakeEntity("placement-guid", "IfcLocalPlacement")
-    identity_frame = SimpleNamespace(get_local_placement=lambda _: [
-        [1.0, 0.0, 0.0, 4.0],
-        [0.0, 1.0, 0.0, 2.0],
-        [0.0, 0.0, 1.0, 0.0],
-        [0.0, 0.0, 0.0, 1.0],
-    ])
-    rotated_frame = SimpleNamespace(get_local_placement=lambda _: [
-        [0.0, -1.0, 0.0, 4.0],
-        [1.0, 0.0, 0.0, 2.0],
-        [0.0, 0.0, 1.0, 0.0],
-        [0.0, 0.0, 0.0, 1.0],
-    ])
-    connection = FakeEntity(
-        "connection-guid", "IfcStructuralPointConnection", ObjectPlacement=placement
+def test_support_axes_follow_condition_coordinate_system_not_object_placement():
+    condition = FakeEntity("condition-guid", "IfcBoundaryNodeCondition")
+    rotated_object_placement = FakeEntity("placement-guid", "IfcLocalPlacement")
+    default_axes_connection = FakeEntity(
+        "connection-default-axes", "IfcStructuralPointConnection",
+        AppliedCondition=condition,
+        ObjectPlacement=rotated_object_placement,
+        ConditionCoordinateSystem=None,
     )
-    assert _connection_axes_are_global(connection, identity_frame) is True
-    assert _connection_axes_are_global(connection, rotated_frame) is False
+    default_record = _support_condition(default_axes_connection)
+    assert _support_axes_are_global(default_axes_connection) is True
+    assert default_record["connection_axes_global"] is True
+    assert default_record["source_condition_coordinate_system"] is None
+
+    explicit_coordinate_system = FakeEntity("condition-cs-guid", "IfcAxis2Placement3D")
+    explicit_axes_connection = FakeEntity(
+        "connection-explicit-axes", "IfcStructuralPointConnection",
+        AppliedCondition=condition,
+        ObjectPlacement=None,
+        ConditionCoordinateSystem=explicit_coordinate_system,
+    )
+    explicit_record = _support_condition(explicit_axes_connection)
+    assert _support_axes_are_global(explicit_axes_connection) is False
+    assert explicit_record["connection_axes_global"] is False
+    assert explicit_record["source_condition_coordinate_system"] == "condition-cs-guid"
 
 
 def test_inventory_preserves_factored_group_assignments_separately():
