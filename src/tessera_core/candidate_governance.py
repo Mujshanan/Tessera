@@ -66,8 +66,8 @@ class GateResult:
             raise ValueError("GATE_EVIDENCE_REF_INVALID")
         if not isinstance(self.reason, str) or not self.reason.strip():
             raise ValueError("GATE_REASON_REQUIRED")
-        if self.status == GateStatus.PASS and not self.evidence_refs:
-            raise ValueError("PASS_GATE_REQUIRES_EVIDENCE")
+        if self.status in {GateStatus.PASS, GateStatus.FAIL} and not self.evidence_refs:
+            raise ValueError("DECISIVE_GATE_REQUIRES_EVIDENCE")
 
 
 @dataclass(frozen=True)
@@ -106,11 +106,11 @@ class CandidateEvaluation:
             raise TypeError("CAL_STATUS_INVALID")
         if not isinstance(self.horizon_status, HorizonStatus):
             raise TypeError("HORIZON_STATUS_INVALID")
-        if self.reference_status == ReferenceStatus.PASS:
+        if self.reference_status != ReferenceStatus.NOT_RUN:
             if not isinstance(self.reference_run_id, str) or not self.reference_run_id.strip():
-                raise ValueError("REFERENCE_PASS_REQUIRES_RUN_ID")
-        if self.reference_status != ReferenceStatus.PASS and self.reference_run_id is not None:
-            raise ValueError("NONPASS_REFERENCE_CANNOT_CARRY_SUCCESS_RUN_ID")
+                raise ValueError("REFERENCE_RESULT_REQUIRES_RUN_ID")
+        elif self.reference_run_id is not None:
+            raise ValueError("UNRUN_REFERENCE_CANNOT_CARRY_RUN_ID")
         if not isinstance(self.surrogate_screened, bool):
             raise TypeError("SURROGATE_SCREENED_MUST_BE_BOOLEAN")
 
