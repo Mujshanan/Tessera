@@ -50,7 +50,16 @@ def _entity_summary(entity: Any) -> dict[str, Any]:
     }
     for attr in ("Name", "ObjectType", "PredefinedType", "Tag", "ActionSource", "ActionType", "Coefficient"):
         value = getattr(entity, attr, None)
-        if value is not None:
+        if value is None:
+            continue
+        if attr == "Coefficient":
+            # IfcRatioMeasure is an IFC simple type; retain its numeric value
+            # rather than stringifying it, because the converter applies it to
+            # load components and validates it as a finite positive scalar.
+            if callable(getattr(value, "is_a", None)) and hasattr(value, "wrappedValue"):
+                value = value.wrappedValue
+            summary["coefficient"] = _finite_number(value)
+        else:
             summary[attr[0].lower() + attr[1:]] = str(value)
     placement = getattr(entity, "ObjectPlacement", None)
     if placement is not None:
