@@ -50,7 +50,12 @@ closure, or a separately recorded release decision.
 
 ## Scope of this change
 
-This module establishes a detached approval contract and unit tests for its
-binding and failure behavior. It does not change the Structural IR schema,
-existing converter provenance labels, CAL admission, solver execution, or
-PR #24. Those remain separate follow-up work.
+This change also introduces the `EXTERNALLY_MAPPED` provenance state and uses it
+for member classifications supplied through `member_type_by_guid`. The
+classification is no longer mislabeled as an IFC source fact. Section and
+material mapping provenance continues to be supplied by the mapping payload and
+must be reviewed at the mapping boundary.
+
+The detached approval contract does not yet change the Structural IR assurance
+fields, CAL admission, solver execution, or PR #24. Those remain separate
+follow-up work.
