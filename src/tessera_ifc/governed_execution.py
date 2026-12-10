@@ -56,6 +56,7 @@ def _implementation_hashes() -> dict[str, str]:
         "cal_policy": root / "tessera_adapters" / "cal_structural_policy.json",
         "cal_configuration": root / "tessera_adapters" / "cal_structural_integration.json",
         "oidc_authorization": root / "tessera_adapters" / "oidc_authorization.py",
+        "execution_authorization_broker": root / "tessera_adapters" / "execution_authorization_broker.py",
     }
     result = {}
     for role, path in sorted(paths.items()):
