@@ -111,7 +111,7 @@ def execute_ifc_ir_with_cal(
     except (TypeError, ValueError) as exc:
         return _abstained(f"IR_TRANSLATION_BLOCKED:{type(exc).__name__}:{exc}")
 
-    approval_context = {
+    authorization_context = {
         "project_id": ir.project.project_id,
         "revision_id": revision_id,
         "source_ifc_sha256": ir.source.file_sha256,
@@ -121,17 +121,17 @@ def execute_ifc_ir_with_cal(
         "authorization_scope": "execute",
     }
     try:
-        approval = execution_authorization_verifier(**approval_context)
+        authorization = execution_authorization_verifier(**authorization_context)
     except Exception as exc:
         return _abstained(f"EXECUTION_AUTHORIZATION_VERIFICATION_EXCEPTION:{type(exc).__name__}")
-    if not isinstance(approval, Mapping) or approval.get("valid") is not True:
+    if not isinstance(approval, Mapping) or authorization.get("valid") is not True:
         return _abstained("EXECUTION_AUTHORIZATION_NOT_AUTHENTICATED")
     if (
-        not isinstance(approval.get("approval_id"), str)
-        or not approval["approval_id"].strip()
-        or not isinstance(approval.get("approver_id"), str)
-        or not approval["approver_id"].strip()
-        or any(approval.get(key) != value for key, value in approval_context.items())
+        not isinstance(authorization.get("authorization_id"), str)
+        or not authorization["authorization_id"].strip()
+        or not isinstance(authorization.get("principal_id"), str)
+        or not authorization["principal_id"].strip()
+        or any(authorization.get(key) != value for key, value in authorization_context.items())
     ):
         return _abstained("EXECUTION_AUTHORIZATION_BINDING_MISMATCH")
 
@@ -149,10 +149,10 @@ def execute_ifc_ir_with_cal(
         "direction": "GLOBAL_Y_NEGATIVE",
         "source_ifc_sha256": ir.source.file_sha256,
         "structural_ir_hash": translated["structural_ir_hash"],
-        "engineer_approval": {
-            "approval_id": approval["approval_id"],
-            "approver_id": approval["approver_id"],
-            "approval_context_hash": _canonical_hash(approval_context),
+        "execution_authorization": {
+            "authorization_id": authorization["authorization_id"],
+            "principal_id": authorization["principal_id"],
+            "authorization_context_hash": _canonical_hash(authorization_context),
         },
         "analysis_input_hash": _canonical_hash({
             "model": model,
@@ -161,10 +161,10 @@ def execute_ifc_ir_with_cal(
             "load_case_id": translated["load_case_id"],
             "source_ifc_sha256": ir.source.file_sha256,
             "structural_ir_hash": translated["structural_ir_hash"],
-            "engineer_approval": {
-                "approval_id": approval["approval_id"],
-                "approver_id": approval["approver_id"],
-                "approval_context_hash": _canonical_hash(approval_context),
+            "execution_authorization": {
+                "authorization_id": authorization["authorization_id"],
+                "principal_id": authorization["principal_id"],
+                "authorization_context_hash": _canonical_hash(authorization_context),
             },
             "tolerances": selected_tolerances,
         }),
@@ -289,7 +289,7 @@ def execute_ifc_ir_with_cal(
             "structural_ir_hash": translated["structural_ir_hash"],
             "analysis_input_hash": load_case["analysis_input_hash"],
             "execution_authorization_status": "AUTHENTICATED",
-            "execution_authorization": dict(approval),
+            "execution_authorization": dict(authorization),
             "approval_status": "AWAITING_ENGINEER",
             "release_status": "BLOCKED",
         }
@@ -297,7 +297,7 @@ def execute_ifc_ir_with_cal(
     return {
         **verification,
         "admission": admission,
-        "execution_authorization": dict(approval),
+        "execution_authorization": dict(authorization),
         "execution_authorization_status": "AUTHENTICATED",
         "solver_dispatched": True,
         "solver_succeeded": True,
