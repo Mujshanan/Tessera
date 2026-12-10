@@ -266,6 +266,12 @@ class StructuralIR(StrictModel):
             issues.append("IR_NOT_VALIDATED")
         if self.assurance.engineering_approval != "APPROVED":
             issues.append("ENGINEERING_INTERPRETATION_NOT_APPROVED")
+        if not self.supports:
+            issues.append("NO_SUPPORTS_DEFINED")
+        if not self.load_cases:
+            issues.append("NO_LOAD_CASES_DEFINED")
+        if not self.nodal_loads:
+            issues.append("NO_NODAL_LOADS_DEFINED")
         if any(item.status == "UNRESOLVED" for item in self.assumptions):
             issues.append("UNRESOLVED_ASSUMPTION")
         provenance_items = (
