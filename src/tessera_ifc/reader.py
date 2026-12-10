@@ -17,8 +17,6 @@ STRUCTURAL_TYPES = (
     "IfcStructuralPointConnection",
     "IfcStructuralCurveConnection",
     "IfcStructuralSurfaceConnection",
-    "IfcStructuralActivity",
-
     "IfcStructuralPointAction",
     "IfcStructuralLoadSingleForce",
     "IfcStructuralLoadGroup",
@@ -372,7 +370,7 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
             declared_units = tuple(getattr(unit_assignment, "Units", ()) or ())
             declared_by_type: dict[str, list[Any]] = {}
             for unit in declared_units:
-                unit_type = str(getattr(unit, "UnitType", "") or "").strip(".").upper()
+                unit_type = str(getattr(unit, "UnitType", "") or "").split(".")[-1].strip(".").upper()
                 if unit_type:
                     declared_by_type.setdefault(unit_type, []).append(unit)
             force_units = declared_by_type.get("FORCEUNIT", [])
