@@ -10,6 +10,7 @@ from enum import StrEnum
 import hashlib
 import json
 import math
+from types import MappingProxyType
 from typing import Any, Mapping
 
 
@@ -52,9 +53,9 @@ class EscalationPolicy:
     def __post_init__(self) -> None:
         if not self.version.strip():
             raise ValueError("policy version must be non-empty")
-        if isinstance(self.reset_count_limit, bool) or self.reset_count_limit < 1:
+        if isinstance(self.reset_count_limit, bool) or not isinstance(self.reset_count_limit, int) or self.reset_count_limit < 1:
             raise ValueError("reset_count_limit must be a positive integer")
-        if isinstance(self.minimum_fallback_warmup_candidates, bool) or self.minimum_fallback_warmup_candidates < 1:
+        if isinstance(self.minimum_fallback_warmup_candidates, bool) or not isinstance(self.minimum_fallback_warmup_candidates, int) or self.minimum_fallback_warmup_candidates < 1:
             raise ValueError("minimum_fallback_warmup_candidates must be a positive integer")
         for name in (
             "reset_rate_limit", "near_limit_ratio",
@@ -101,6 +102,7 @@ class EscalationContext:
     input_sha256: str
     disposition: Disposition
     evidence_sha256: str | None = None
+    candidate_manifest_sha256: str | None = None
     abstain_reasons: tuple[str, ...] = ()
     ghrs_reset: bool = False
     cumulative_resets: int = 0
@@ -127,8 +129,12 @@ class EscalationContext:
                 raise ValueError(f"{name} must be non-empty")
         if len(self.input_sha256) != 64 or any(c not in "0123456789abcdef" for c in self.input_sha256):
             raise ValueError("input_sha256 must be a lowercase SHA-256 digest")
-        if self.candidate_id is not None and not self.candidate_id.strip():
+        if self.candidate_id is not None and (not isinstance(self.candidate_id, str) or not self.candidate_id.strip()):
             raise ValueError("candidate_id must be non-empty when supplied")
+        for name in ("evidence_sha256", "candidate_manifest_sha256"):
+            digest = getattr(self, name)
+            if digest is not None and (not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
+                raise ValueError(f"{name} must be a lowercase SHA-256 digest when supplied")
         if isinstance(self.sequence, bool) or not isinstance(self.sequence, int) or self.sequence < 0:
             raise ValueError("sequence must be a non-negative integer")
         if not isinstance(self.disposition, Disposition):
@@ -149,13 +155,22 @@ class EscalationContext:
         _finite_optional(self.runtime_seconds, "runtime_seconds")
         _finite_optional(self.exact_solver_call_budget, "exact_solver_call_budget")
         _finite_optional(self.runtime_budget_seconds, "runtime_budget_seconds")
+        if self.exact_solver_call_budget is not None and (isinstance(self.exact_solver_call_budget, bool) or not isinstance(self.exact_solver_call_budget, int) or self.exact_solver_call_budget < 1):
+            raise ValueError("exact_solver_call_budget must be a positive integer")
+        if self.runtime_budget_seconds is not None and self.runtime_budget_seconds <= 0:
+            raise ValueError("runtime_budget_seconds must be positive")
+        if self.drift_ratio is not None and self.drift_ratio < 0:
+            raise ValueError("drift_ratio cannot be negative")
         if self.runtime_seconds < 0:
             raise ValueError("runtime_seconds cannot be negative")
         for key, value in self.utilization_ratios.items():
             if not isinstance(key, str) or not key.strip():
                 raise ValueError("utilization ratio keys must be non-empty strings")
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-                raise ValueError(f"utilization ratio {key} must be finite")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"utilization ratio {key} must be finite and non-negative")
+        object.__setattr__(self, "utilization_ratios", MappingProxyType(dict(self.utilization_ratios)))
+        object.__setattr__(self, "low_sensitivity_checks", frozenset(self.low_sensitivity_checks))
+        object.__setattr__(self, "abstain_reasons", tuple(self.abstain_reasons))
         if self.p_fb is not None and not 0 <= self.p_fb <= 1:
             raise ValueError("p_fb must be in [0, 1]")
         if self.p_fb_star is not None and not 0 <= self.p_fb_star <= 1:
@@ -200,7 +215,7 @@ class EscalationDecision:
             "workflow_action": self.workflow_action.value,
             "metrics": dict(self.metrics),
             "input_sha256": self.input_sha256,
-            "candidate_manifest_sha256": None,
+            "candidate_manifest_sha256": self.candidate_manifest_sha256,
             "policy_manifest_sha256": self.policy_manifest_sha256,
             "evidence_sha256": self.evidence_sha256,
             "required_action": self.required_action,
@@ -351,7 +366,9 @@ class EngineeringEscalationEngine:
                 "Force exact reference evaluation; engineer to review governing margins, load combinations, detailing and tolerance sensitivity before shortlist sign-off.",
                 {"near_limit_checks": near_checks, "drift_ratio": context.drift_ratio,
                  "drift_threshold": self.policy.drift_near_limit_ratio,
-                 "sharp_demand_jump": context.sharp_demand_jump},
+                 "sharp_demand_jump": context.sharp_demand_jump,
+                 "force_exact_reference_evaluation": True,
+                 "block_automatic_selection": True},
             )
 
         return tuple(sorted(events, key=lambda item: self._ORDER[item.rule_id]))
@@ -365,9 +382,11 @@ class EngineeringEscalationEngine:
             hard = [item for item in decisions if item.severity == Severity.HARD_STOP]
             if any(item.workflow_action == WorkflowAction.DISABLE_SURROGATE for item in hard):
                 return WorkflowAction.DISABLE_SURROGATE
-            return WorkflowAction.EXPORT_PARTIAL_RESULTS if any(
-                item.workflow_action == WorkflowAction.EXPORT_PARTIAL_RESULTS for item in hard
-            ) else WorkflowAction.HALT_BATCH
+            if any(item.workflow_action == WorkflowAction.EXPORT_PARTIAL_RESULTS for item in hard):
+                return WorkflowAction.EXPORT_PARTIAL_RESULTS
+            if any(item.workflow_action == WorkflowAction.HALT_BATCH for item in hard):
+                return WorkflowAction.HALT_BATCH
+            return WorkflowAction.HALT_CANDIDATE
         if any(item.workflow_action == WorkflowAction.SWITCH_TO_EXACT_ONLY for item in decisions):
             return WorkflowAction.SWITCH_TO_EXACT_ONLY
         if any(item.workflow_action == WorkflowAction.PAUSE_AND_REANCHOR for item in decisions):
