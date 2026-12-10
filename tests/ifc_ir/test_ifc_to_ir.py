@@ -487,7 +487,7 @@ def test_conversion_blocks_factored_load_case_combination_assignments():
             inventory, project=PROJECT, source_revision="REV-1",
             **_conversion_mappings(),
         )
-    assert "LOAD_COMBINATION_FACTOR_ASSIGNMENT_UNSUPPORTED:COMBINATION-FACTOR-REL-1" in error.value.issues
+    assert "LOAD_COMBINATION_FACTORS_UNSUPPORTED:COMBINATION-FACTOR-REL-1" in error.value.issues
 
 
 def test_conversion_blocks_nested_load_groups_and_self_weight_coefficients():
@@ -554,7 +554,7 @@ def test_conversion_blocks_factor_assignments_to_load_cases():
         "relating_group": "COMBINATION-1",
         "factor": 1.35,
     }]
-    with pytest.raises(IFCToIRBlocked, match="LOAD_COMBINATION_FACTOR_ASSIGNMENT_UNSUPPORTED"):
+    with pytest.raises(IFCToIRBlocked, match="LOAD_COMBINATION_FACTORS_UNSUPPORTED"):
         convert_inventory_to_ir(
             inventory, project=PROJECT, source_revision="REV-1",
             **_conversion_mappings(),
