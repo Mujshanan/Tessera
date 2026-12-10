@@ -9,8 +9,11 @@ numerical verdict. Engineer approval remains a separate downstream action.
 from __future__ import annotations
 
 import hashlib
+import importlib.metadata
 import json
 import math
+import platform
+import sys
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -59,6 +62,37 @@ def _implementation_hashes() -> dict[str, str]:
             raise FileNotFoundError(f"Implementation artifact unavailable: {role}")
         result[role] = hashlib.sha256(path.read_bytes()).hexdigest()
     return result
+
+
+
+def _runtime_environment() -> dict[str, Any]:
+    """Return a deterministic description of the runtime affecting this run.
+
+    Missing optional distributions are recorded explicitly rather than silently
+    omitted. This is provenance, not remote attestation of the host.
+    """
+    distributions = (
+        "openseespy",
+        "numpy",
+        "scipy",
+        "ifcopenshell",
+        "cal-certified-automation-loop",
+    )
+    versions: dict[str, str | None] = {}
+    for name in distributions:
+        try:
+            versions[name] = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            versions[name] = None
+    return {
+        "python_implementation": platform.python_implementation(),
+        "python_version": sys.version,
+        "platform_system": platform.system(),
+        "platform_release": platform.release(),
+        "platform_machine": platform.machine(),
+        "libc": list(platform.libc_ver()),
+        "distributions": versions,
+    }
 
 
 def _abstained(reason: str, *, admission: Mapping[str, Any] | None = None) -> dict[str, Any]:
@@ -134,9 +168,12 @@ def execute_ifc_ir_with_cal(
     except OSError as exc:
         return _abstained(f"IMPLEMENTATION_ATTESTATION_UNAVAILABLE:{type(exc).__name__}")
 
+    runtime_environment = _runtime_environment()
+    runtime_environment_hash = _canonical_hash(runtime_environment)
     pre_authorization_input_hash = _canonical_hash({
         "model": model,
         "implementation_hashes": implementation_hashes,
+        "runtime_environment": runtime_environment,
         "load_N": translated["load_N"],
         "load_case_id": translated["load_case_id"],
         "source_ifc_sha256": ir.source.file_sha256,
@@ -150,6 +187,7 @@ def execute_ifc_ir_with_cal(
         "structural_ir_hash": translated["structural_ir_hash"],
         "pre_authorization_input_hash": pre_authorization_input_hash,
         "implementation_hashes_hash": _canonical_hash(implementation_hashes),
+        "runtime_environment_hash": runtime_environment_hash,
         "run_id": run_id,
         "operation": "structural.reconcile",
         "authorization_scope": "execute",
@@ -177,6 +215,8 @@ def execute_ifc_ir_with_cal(
     load_case = {
         "load_case_id": translated["load_case_id"],
         "implementation_hashes": implementation_hashes,
+        "runtime_environment": runtime_environment,
+        "runtime_environment_hash": runtime_environment_hash,
         "load_N": translated["load_N"],
         "load_node": model["load_node"],
         "direction": "GLOBAL_Y_NEGATIVE",
@@ -367,6 +407,8 @@ def execute_ifc_ir_with_cal(
         "structural_ir_hash": translated["structural_ir_hash"],
         "analysis_input_hash": load_case["analysis_input_hash"],
         "implementation_hashes": implementation_hashes,
+        "runtime_environment": runtime_environment,
+        "runtime_environment_hash": runtime_environment_hash,
         "solver_result": solver_result,
         "reference_result": reference_result,
         "release_admissibility_issues": release_issues,
