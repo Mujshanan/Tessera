@@ -27,7 +27,6 @@ RELATION_TYPES = (
     "IfcRelConnectsWithRealizingElements",
     "IfcRelConnectsStructuralActivity",
     "IfcRelAssignsToGroup",
-    "IfcRelAssignsToGroupByFactor",
 )
 
 
