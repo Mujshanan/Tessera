@@ -55,8 +55,12 @@ def convert_inventory_to_ir(
     source = inventory.get("source", {})
     if not source.get("file_sha256") or not source.get("ifc_schema"):
         blockers.append("SOURCE_IDENTITY_OR_SCHEMA_MISSING")
-    if not source_revision.strip():
+    if not isinstance(source_revision, str) or not source_revision.strip():
         blockers.append("SOURCE_REVISION_MISSING")
+    if project.get("length_unit") != "m":
+        blockers.append("IR_COORDINATE_UNIT_MUST_BE_METRES")
+    if project.get("coordinate_system") != "local_cartesian":
+        blockers.append("IFC_COORDINATES_REQUIRE_LOCAL_CARTESIAN_PROJECT_FRAME")
 
     entities = inventory.get("structural_entities", [])
     members = {
