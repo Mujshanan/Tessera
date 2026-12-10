@@ -329,9 +329,11 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
         source_revision="IFC4-FIXTURE-REV-1",
         section_by_member={guid: {
             "id": "SEC-TRUSS", "section_type": "GENERAL", "area_m2": 0.001,
+            "provenance": {"state": "SOURCE_EXPLICIT", "source_entities": ["SECTION-CATALOG:SEC-TRUSS"]},
         } for guid in member_ids},
         material_by_member={guid: {
             "id": "MAT-STEEL", "material_type": "STEEL", "elastic_modulus_pa": 200e9,
+            "provenance": {"state": "SOURCE_EXPLICIT", "source_entities": ["MATERIAL-CATALOG:MAT-STEEL"]},
         } for guid in member_ids},
         member_type_by_guid={guid: "TRUSS" for guid in member_ids},
     )
