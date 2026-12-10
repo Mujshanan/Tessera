@@ -203,6 +203,42 @@ def _structural_action(action: Any) -> dict[str, Any]:
     }
 
 
+
+_SI_PREFIX_SCALE = {
+    None: 1.0, "ATTO": 1e-18, "FEMTO": 1e-15, "PICO": 1e-12,
+    "NANO": 1e-9, "MICRO": 1e-6, "MILLI": 1e-3, "CENTI": 1e-2,
+    "DECI": 1e-1, "DECA": 1e1, "HECTO": 1e2, "KILO": 1e3,
+    "MEGA": 1e6, "GIGA": 1e9, "TERA": 1e12, "PETA": 1e15, "EXA": 1e18,
+}
+
+
+def _declared_si_unit_scale(unit: Any) -> float | None:
+    """Convert only explicitly declared Newton/metre SI units and their products."""
+    if unit is None:
+        return None
+    kind = unit.is_a()
+    if kind == "IfcSIUnit":
+        unit_type = str(getattr(unit, "UnitType", "") or "").strip(".").upper()
+        name = str(getattr(unit, "Name", "") or "").strip(".").upper()
+        prefix = getattr(unit, "Prefix", None)
+        prefix = str(prefix).strip(".").upper() if prefix is not None else None
+        if unit_type == "FORCEUNIT" and name == "NEWTON":
+            return _SI_PREFIX_SCALE.get(prefix)
+        if unit_type == "LENGTHUNIT" and name == "METRE":
+            return _SI_PREFIX_SCALE.get(prefix)
+        return None
+    if kind == "IfcDerivedUnit":
+        scale = 1.0
+        for element in getattr(unit, "Elements", ()) or ():
+            component_scale = _declared_si_unit_scale(getattr(element, "UnitComponent", None))
+            exponent = getattr(element, "Exponent", None)
+            if component_scale is None or not isinstance(exponent, int):
+                return None
+            scale *= component_scale ** exponent
+        return scale
+    return None
+
+
 def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
     """Create a deterministic source inventory from an opened IfcOpenShell model."""
     schema = getattr(model, "schema", None)
@@ -335,16 +371,10 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
                     declared_by_type.setdefault(unit_type, []).append(unit)
             force_units = declared_by_type.get("FORCEUNIT", [])
             torque_units = declared_by_type.get("TORQUEUNIT", [])
-            try:
-                if len(force_units) == 1:
-                    force_scale_to_n = float(unit_util.calculate_unit_scale(model, "FORCEUNIT"))
-            except (AttributeError, RuntimeError, TypeError, ValueError):
-                force_scale_to_n = None
-            try:
-                if len(torque_units) == 1:
-                    moment_scale_to_nm = float(unit_util.calculate_unit_scale(model, "TORQUEUNIT"))
-            except (AttributeError, RuntimeError, TypeError, ValueError):
-                moment_scale_to_nm = None
+            if len(force_units) == 1:
+                force_scale_to_n = _declared_si_unit_scale(force_units[0])
+            if len(torque_units) == 1:
+                moment_scale_to_nm = _declared_si_unit_scale(torque_units[0])
         if not (length_scale > 0):
             raise ValueError("IFC project length unit scale is not positive")
         for member in model.by_type("IfcStructuralCurveMember"):
