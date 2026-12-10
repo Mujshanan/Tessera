@@ -114,6 +114,9 @@ def test_conversion_builds_proposed_ir_from_explicit_truss_topology():
     assert ir.assurance.engineering_approval == "NOT_APPROVED"
     assert "IR_NOT_VALIDATED" in ir.solver_admissibility_issues()
     assert "ENGINEERING_INTERPRETATION_NOT_APPROVED" in ir.solver_admissibility_issues()
+    assert "NO_SUPPORTS_DEFINED" in ir.solver_admissibility_issues()
+    assert "NO_LOAD_CASES_DEFINED" in ir.solver_admissibility_issues()
+    assert "NO_NODAL_LOADS_DEFINED" in ir.solver_admissibility_issues()
 
 
 def test_conversion_rejects_axis_endpoint_relationship_mismatch():
@@ -123,6 +126,19 @@ def test_conversion_rejects_axis_endpoint_relationship_mismatch():
         convert_inventory_to_ir(
             inventory,
             project=PROJECT,
+            source_revision="REV-1",
+            section_by_member={guid: SECTION for guid in ["MEMBER-1", "MEMBER-2", "MEMBER-3"]},
+            material_by_member={guid: MATERIAL for guid in ["MEMBER-1", "MEMBER-2", "MEMBER-3"]},
+            member_type_by_guid={guid: "TRUSS" for guid in ["MEMBER-1", "MEMBER-2", "MEMBER-3"]},
+        )
+
+def test_conversion_rejects_non_metre_or_non_local_coordinate_frame():
+    project = dict(PROJECT)
+    project["length_unit"] = "mm"
+    with pytest.raises(IFCToIRBlocked, match="IR_COORDINATE_UNIT_MUST_BE_METRES"):
+        convert_inventory_to_ir(
+            truss_inventory(),
+            project=project,
             source_revision="REV-1",
             section_by_member={guid: SECTION for guid in ["MEMBER-1", "MEMBER-2", "MEMBER-3"]},
             material_by_member={guid: MATERIAL for guid in ["MEMBER-1", "MEMBER-2", "MEMBER-3"]},
