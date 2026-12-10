@@ -535,3 +535,27 @@ def test_conversion_blocks_nested_load_groups_and_self_weight_coefficients():
         )
     assert "NESTED_LOAD_GROUP_CONTENT_UNSUPPORTED:LOAD-CASE-1" in error.value.issues
     assert "LOAD_CASE_SELF_WEIGHT_COEFFICIENTS_UNSUPPORTED:LOAD-CASE-1" in error.value.issues
+
+
+def test_conversion_blocks_factor_assignments_to_load_cases():
+    inventory = truss_inventory()
+    inventory["structural_entities"].append({
+        "source_id": "LOAD-CASE-1",
+        "ifc_type": "IfcStructuralLoadCase",
+        "predefinedType": "LOAD_CASE",
+        "name": "Live case",
+        "actionSource": "LIVE_LOAD_Q",
+        "actionType": "VARIABLE_Q",
+        "coefficient": 1.0,
+    })
+    inventory["factor_group_assignments"] = [{
+        "source_id": "FACTOR-REL-1",
+        "related_objects": ["LOAD-CASE-1"],
+        "relating_group": "COMBINATION-1",
+        "factor": 1.35,
+    }]
+    with pytest.raises(IFCToIRBlocked, match="LOAD_COMBINATION_FACTORS_UNSUPPORTED"):
+        convert_inventory_to_ir(
+            inventory, project=PROJECT, source_revision="REV-1",
+            **_conversion_mappings(),
+        )
