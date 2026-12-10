@@ -12,6 +12,7 @@ import json
 import math
 
 from tessera_adapters.opensees_truss import direct_stiffness, run_opensees
+from tessera_core.assurance_context import make_truss_assurance_context
 from tessera_core.assurance import (
     create_evidence_record,
     stable_digest,
@@ -278,6 +279,14 @@ class TrussProductionWorkflow:
             model=model,
             load_case=load_case,
             tolerances=tolerances,
+            assurance_context=make_truss_assurance_context(
+                project_id=self.project_id,
+                revision_id=self._active_revision_id,
+                snapshot=self._active_snapshot,
+                model=model,
+                load_case=load_case,
+                ruleset=CAL_RULESET,
+            ),
         )
         if admission["status"] != "ADMITTED":
             raise RuntimeError(
@@ -413,6 +422,7 @@ class TrussProductionWorkflow:
             raise ValueError("Project snapshot is missing required structural inputs") from exc
         self._active_revision_id = revision_id
         self._active_run_id = run_id
+        self._active_snapshot = deepcopy(snapshot)
         self.engine.tasks["STRUCTURE_INPUT"].static_inputs = deepcopy(structure)
         self.engine.tasks["LOAD_INPUT"].static_inputs = deepcopy(load_case)
         self.engine.tasks["EVIDENCE"].static_inputs = {
