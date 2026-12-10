@@ -79,10 +79,14 @@ def run_candidates(candidates: list[dict], database_path: str) -> dict:
                 aggregate_calls[key] += counts.get(key, 0)
             if report and report.get("evidence_sha256"):
                 evidence_digests.append(report["evidence_sha256"])
+            expected_valid = candidate.get("case_class") != "deliberately_invalid"
+            outcome_correct = (report is not None) == expected_valid
             outcomes.append({
                 "candidate_id": candidate_id,
                 "case_class": candidate.get("case_class", "unspecified"),
+                "expected_valid": expected_valid,
                 "passed_computational_workflow": report is not None,
+                "outcome_correct": outcome_correct,
                 "task_states": result["task_states"],
                 "failure_details": result["failure_details"],
                 "call_counts": counts,
@@ -95,8 +99,9 @@ def run_candidates(candidates: list[dict], database_path: str) -> dict:
         store.close()
     return {
         "candidate_count": len(outcomes),
-        "candidate_pass_count": sum(x["passed_computational_workflow"] for x in outcomes),
-        "candidate_fail_count": sum(not x["passed_computational_workflow"] for x in outcomes),
+        "candidate_pass_count": sum(x["outcome_correct"] for x in outcomes),
+        "candidate_fail_count": sum(not x["outcome_correct"] for x in outcomes),
+        "candidate_computed_count": sum(x["passed_computational_workflow"] for x in outcomes),
         "task_call_counts": aggregate_calls,
         "candidate_outcomes": outcomes,
         "evidence_set_sha256": stable_digest(evidence_digests),
@@ -147,8 +152,11 @@ def main() -> int:
     wall_seconds = time.perf_counter() - started
     ended_at = utc_now()
 
-    # One run record represents one complete candidate batch. Acceptance is
-    # supplied by the engineer after review, not inferred from solver success.
+    # Acceptance is supplied by the engineer after review, not inferred from
+    # solver success. Correct rejection of deliberately invalid inputs is a
+    # successful benchmark outcome, not a failed batch.
+    if args.accepted_deliverables > result["candidate_computed_count"]:
+        parser.error("accepted-deliverables cannot exceed computationally completed candidates")
     record = {
         "benchmark_id": "TB-PROD-001",
         "benchmark_version": "0.1",
@@ -169,6 +177,7 @@ def main() -> int:
         "candidate_count": result["candidate_count"],
         "candidate_pass_count": result["candidate_pass_count"],
         "candidate_fail_count": result["candidate_fail_count"],
+        "candidate_computed_count": result["candidate_computed_count"],
         "wall_seconds": wall_seconds,
         "exact_solver_calls": result["task_call_counts"]["solver"],
         "independent_reference_calls": result["task_call_counts"]["reference"],
