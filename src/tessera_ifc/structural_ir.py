@@ -353,6 +353,16 @@ def convert_inventory_to_ir(
                 continue
             group_id = groups[0]
             group = group_by_id[group_id]
+            # A load group is not itself a load case. This converter only
+            # emits IR LoadCase objects for explicit IFC4 IfcStructuralLoadCase
+            # instances; nested load groups and combinations need their own
+            # hierarchy/factor mapping and must not be flattened here.
+            if (
+                group.get("ifc_type") != "IfcStructuralLoadCase"
+                or str(group.get("predefinedType", "")).strip(".").upper() != "LOAD_CASE"
+            ):
+                blockers.append(f"POINT_ACTION_REQUIRES_EXPLICIT_IFC_LOAD_CASE:{action_id}:{group_id}")
+                continue
             action_source = group.get("actionSource")
             if not action_source:
                 blockers.append(f"LOAD_GROUP_ACTION_SOURCE_MISSING:{group_id}")
