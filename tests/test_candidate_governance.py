@@ -1,5 +1,3 @@
-from dataclasses import replace
-
 import pytest
 
 from tessera_core.candidate_governance import (
@@ -84,14 +82,14 @@ def test_horizon_breach_abstains():
     assert item.disposition() == Disposition.ABSTAIN
 
 
-def test_reference_failure_fails_bounds():
-    item = candidate(reference_status=ReferenceStatus.FAIL, reference_run_id=None)
+def test_reference_failure_fails_bounds_and_retains_run_provenance():
+    item = candidate(reference_status=ReferenceStatus.FAIL, reference_run_id="REF-RUN-FAILED")
     assert item.disposition() == Disposition.FAIL_BOUNDS
 
 
-def test_pass_gate_requires_evidence():
+def test_decisive_gate_requires_evidence():
     item = candidate(geometry=GateResult("geometry", GateStatus.PASS, (), "checked"))
-    with pytest.raises(ValueError, match="PASS_GATE_REQUIRES_EVIDENCE"):
+    with pytest.raises(ValueError, match="DECISIVE_GATE_REQUIRES_EVIDENCE"):
         item.disposition()
 
 
