@@ -23,7 +23,7 @@ Every candidate evaluation is bound to a SHA-256 fingerprint of its canonical in
 2. **Numerical:** declared error witnesses and bounds, including derivative-sensitive quantities where applicable.
 3. **Structural:** applicable deterministic ULS/SLS and project/code criteria.
 
-A passing gate must include evidence references. A missing gate or an explicit abstention cannot be interpreted as a pass.
+A decisive gate result (PASS or FAIL) must include evidence references. CAL PASS/FAIL likewise requires a CAL evidence reference, and an exact reference result requires its run ID. A missing gate or an explicit abstention cannot be interpreted as a pass.
 
 ## Disposition and horizon control
 
