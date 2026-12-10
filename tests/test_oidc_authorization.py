@@ -137,3 +137,35 @@ def test_introspection_endpoint_requires_https():
             client_id="tessera",
             client_secret="not-a-real-secret",
         )
+
+def test_oidc_verifier_rejects_expired_token(signing_keys):
+    verifier, _ = make_verifier(
+        signing_keys,
+        claims_override={"exp": int(time.time()) - 60},
+    )
+    assert verifier(**CONTEXT)["valid"] is False
+
+
+def test_oidc_verifier_rejects_wrong_issuer(signing_keys):
+    verifier, _ = make_verifier(
+        signing_keys,
+        claims_override={"iss": "https://untrusted.example.test"},
+    )
+    assert verifier(**CONTEXT)["valid"] is False
+
+
+def test_oidc_verifier_rejects_wrong_audience(signing_keys):
+    verifier, _ = make_verifier(
+        signing_keys,
+        claims_override={"aud": "another-service"},
+    )
+    assert verifier(**CONTEXT)["valid"] is False
+
+
+def test_oidc_verifier_rejects_introspection_scope_mismatch(signing_keys):
+    verifier, _ = make_verifier(
+        signing_keys,
+        introspection_override={"scope": "openid profile"},
+    )
+    assert verifier(**CONTEXT)["valid"] is False
+\n
