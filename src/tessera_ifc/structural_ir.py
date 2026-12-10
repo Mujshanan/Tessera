@@ -193,6 +193,7 @@ def convert_inventory_to_ir(
         )
         restrained: list[bool] = []
         stiffness: list[float | None] = []
+        spring_scale_used = False
         for name in ordered_names:
             item = dofs.get(name, {})
             kind, value = item.get("kind"), item.get("value")
@@ -202,11 +203,15 @@ def convert_inventory_to_ir(
             elif kind == "NUMERIC" and isinstance(value, (int, float)) and not isinstance(value, bool):
                 scale_key = "translation_to_n_per_m" if name.startswith("Translational") else "rotation_to_nm_per_rad"
                 scale = (support_unit_scales or {}).get(scale_key)
-                if not isinstance(scale, (int, float)) or isinstance(scale, bool) or not isfinite(float(scale)) or scale <= 0:
+                mapping_id = (support_unit_scales or {}).get("mapping_id")
+                if (not isinstance(scale, (int, float)) or isinstance(scale, bool)
+                    or not isfinite(float(scale)) or scale <= 0
+                    or not isinstance(mapping_id, str) or not mapping_id.strip()):
                     blockers.append(f"ELASTIC_SUPPORT_STIFFNESS_REQUIRES_UNIT_MAPPING:{connection_id}:{name}")
                     restrained.append(False)
                     stiffness.append(None)
                 else:
+                    spring_scale_used = True
                     restrained.append(False)
                     stiffness.append(float(value) * float(scale))
             else:
@@ -222,9 +227,14 @@ def convert_inventory_to_ir(
                 restrained_dofs=restrained,
                 stiffness=stiffness,
                 provenance=Provenance(
-                    state="SOURCE_EXPLICIT",
+                    state="EXTERNALLY_MAPPED" if spring_scale_used else "SOURCE_EXPLICIT",
                     source_entities=[connection_id, condition_id],
-                    note="Explicit IfcBoundaryNodeCondition; Boolean TRUE means fixed and FALSE means free.",
+                    rule_id=str((support_unit_scales or {}).get("mapping_id")) if spring_scale_used else None,
+                    note=(
+                        "Explicit IfcBoundaryNodeCondition; spring stiffness scaled using an external unit mapping."
+                        if spring_scale_used else
+                        "Explicit IfcBoundaryNodeCondition; Boolean TRUE means fixed and FALSE means free."
+                    ),
                 ),
             ))
 
