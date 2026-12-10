@@ -61,3 +61,32 @@ Bind the approved design-basis fingerprint and candidate fingerprint into the pr
 - report-level engineer selection and approval state.
 
 No surrogate, FFD optimizer or Pareto algorithm should bypass this contract.
+
+
+## Surrogate qualification contract
+
+Surrogate qualification is a separate benchmark decision from candidate admissibility. A qualified surrogate may be used only as a conservative pre-screener or warm-start. It cannot certify an individual candidate, replace the exact reference solver, or make a candidate eligible for a verified Pareto front.
+
+The benchmark runner must compare predictions against exact reference outputs on a held-out set with explicit coverage of boundary-adjacent and out-of-distribution geometries. The qualification contract requires:
+
+- Boundary maximum absolute error and false-accept / false-reject rates near declared admissibility limits.
+- Separate maximum relative error for derivative-sensitive outputs (for example shear, moment, stability and stiffness-sensitive quantities).
+- Minimum Spearman and Kendall rank correlations.
+- Exact-reference Pareto recall, false-Pareto rate and hypervolume gap.
+- Empirical fallback rate strictly below the measured break-even fallback threshold.
+- Horizon reset and abstention rates.
+- Net exact-solver savings against a direct-reference baseline.
+- A validated conservative screening margin.
+
+Thresholds are project- and regime-specific inputs; this module intentionally does not prescribe universal tolerances. Missing metrics, missing OOD coverage or an unvalidated margin produce ABSTAIN. Measured violations produce FAIL. Only a complete benchmark satisfying every configured threshold produces PASS.
+
+The reported qualification is a benchmark-scoped result. It must be bound in the surrounding evidence record to the model artifact/version, training-data fingerprint, benchmark dataset fingerprint, exact solver identity/version, ruleset, regime and threshold set. Any change to those identities requires requalification.
+
+### Important metric interpretation
+
+- The boundary error field is the maximum absolute error in the benchmark's declared normalized utilization quantity; it must not mix physical units across output types.
+- Derivative-sensitive quantities are reported separately rather than hidden inside a global aggregate.
+- False acceptance means the surrogate predicts admissible while the exact reference is inadmissible. This is the primary safety error for screening.
+- Pareto recall measures preservation of exact-reference trade-off candidates in the surrogate shortlist. Hypervolume gap and false-Pareto rate are reported separately because neither alone captures both coverage and feasibility.
+- p_fb < p_fb* is strict. Equality does not demonstrate a compute advantage.
+- Exact-solver savings count every reference call, including fallback, horizon re-anchor and final shortlist verification. The direct baseline must use the same candidate budget and target trade-off quality.
