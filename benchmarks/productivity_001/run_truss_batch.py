@@ -112,7 +112,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidates", type=Path, required=True)
     parser.add_argument("--database", default=":memory:")
-    parser.add_argument("--arm", choices=("control", "treatment"), default="treatment")
     parser.add_argument("--repetition", type=int, default=1)
     parser.add_argument("--human-minutes", type=float, required=True,
                         help="Manually measured active human time; do not estimate.")
@@ -160,9 +159,9 @@ def main() -> int:
     record = {
         "benchmark_id": "TB-PROD-001",
         "benchmark_version": "0.1",
-        "arm": args.arm,
+        "arm": "treatment",
         "repetition": args.repetition,
-        "run_id": f"TBP001-{args.arm}-{uuid.uuid4().hex}",
+        "run_id": f"TBP001-treatment-{uuid.uuid4().hex}",
         "run_status": "completed" if result["candidate_fail_count"] == 0 else "failed",
         "operator_id": args.operator_id,
         "started_at": started_at,
