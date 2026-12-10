@@ -193,3 +193,82 @@ def test_oidc_verifier_rejects_invalid_signature(signing_keys):
     )
     verifier.token_supplier = lambda context: forged
     assert verifier(**CONTEXT)["valid"] is False
+
+
+
+def test_broker_supplier_and_oidc_verifier_integrate_end_to_end(signing_keys, monkeypatch):
+    from tessera_adapters.execution_authorization_broker import (
+        BrokerBackedTokenSupplier,
+        ExecutionAuthorizationBroker,
+    )
+
+    now = int(time.time())
+
+    def policy_evaluator(*, principal_id, context):
+        assert principal_id == "engineer-42"
+        assert context == CONTEXT
+        return {"allowed": True, "decision_id": "policy-001"}
+
+    def token_issuer(*, principal_id, claims, expires_in_seconds):
+        payload = {
+            **claims,
+            "iss": ISSUER,
+            "iat": now,
+            "exp": now + expires_in_seconds,
+        }
+        return jwt.encode(payload, signing_keys, algorithm="RS256")
+
+    broker = ExecutionAuthorizationBroker(
+        policy_evaluator=policy_evaluator,
+        token_issuer=token_issuer,
+        audience=AUDIENCE,
+        client_id="tessera-authorization-broker",
+    )
+    supplier = BrokerBackedTokenSupplier(
+        broker,
+        principal_provider=lambda: "engineer-42",
+    )
+
+    class SigningKey:
+        key = signing_keys.public_key()
+
+    class FakeJWKClient:
+        def __init__(self, uri):
+            assert uri == JWKS_URI
+
+        def get_signing_key_from_jwt(self, token):
+            return SigningKey()
+
+    monkeypatch.setattr(jwt, "PyJWKClient", FakeJWKClient)
+
+    def introspector(token):
+        claims = jwt.decode(
+            token,
+            options={"verify_signature": False},
+            algorithms=["RS256"],
+            audience=AUDIENCE,
+            issuer=ISSUER,
+        )
+        return {
+            "active": True,
+            "sub": claims["sub"],
+            "jti": claims["jti"],
+            "iss": claims["iss"],
+            "client_id": claims["client_id"],
+            "scope": claims["scope"],
+            **{name: claims[name] for name in CONTEXT},
+        }
+
+    verifier = OIDCExecutionAuthorizationVerifier(
+        issuer=ISSUER,
+        audience=AUDIENCE,
+        jwks_uri=JWKS_URI,
+        token_supplier=supplier,
+        introspector=introspector,
+        allowed_client_ids=frozenset({"tessera-authorization-broker"}),
+    )
+    result = verifier(**CONTEXT)
+
+    assert result["valid"] is True
+    assert result["principal_id"] == "engineer-42"
+    assert all(result[name] == value for name, value in CONTEXT.items())
