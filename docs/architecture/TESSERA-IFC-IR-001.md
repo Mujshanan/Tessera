@@ -139,8 +139,8 @@ CI note: GitHub Actions run #325 (commit `fd0929d8e1ffab60a35543daf5b72eb984eae8
 
 The IFC reader inventories `IfcStructuralConnection.AppliedCondition` for
 point connections, `IfcRelConnectsStructuralActivity` relationships,
-`IfcStructuralPointAction` with `IfcStructuralLoadSingleForce`, and
-`IfcStructuralLoadGroup` assignments.
+`IfcStructuralPointAction` with `IfcStructuralLoadSingleForce`, structural
+load cases/groups, ordinary group assignments and factored group assignments.
 
 Supported normalization is intentionally restricted:
 - `IfcBoundaryNodeCondition` must define all six translational/rotational DOFs.
@@ -148,7 +148,7 @@ Supported normalization is intentionally restricted:
   values represent elastic springs and require explicit unit scales; the scale
   operation is recorded as external provenance. Unknown or unsupported DOFs
   block conversion.
-- Support conditions are interpreted using `IfcStructuralPointConnection.ConditionCoordinateSystem`, not the product's `ObjectPlacement` rotation. If the condition coordinate system is omitted, IFC4 defines support axes parallel to the analysis-model global axes and the Boolean DOFs can be normalized. Any explicit condition coordinate system is blocked in this slice until its full frame is transformed and verified.
+- Support conditions are interpreted using `IfcStructuralPointConnection.ConditionCoordinateSystem`, not the product's `ObjectPlacement` rotation. If the condition coordinate system is omitted, IFC4 defines support axes parallel to the analysis-model global axes and the Boolean DOFs can be normalized. Any explicit condition coordinate system is blocked in this slice until its full frame is transformed and verified. Negative elastic stiffness values are preserved as an IFC fact but block conversion pending stability review.
 - Member-to-connection `IfcRelConnectsStructuralMember.AppliedCondition`,
   additional connection conditions and their coordinate systems are inventoried
   and block conversion because release semantics are not implemented.
@@ -156,7 +156,9 @@ Supported normalization is intentionally restricted:
   `GLOBAL_COORDS`, reference `IfcStructuralLoadSingleForce`, and be assigned to
   exactly one explicit `IfcStructuralLoadCase` with `PredefinedType=LOAD_CASE`.
   Generic load groups, nested load groups, user-defined groupings and load
-  combinations are not flattened into load cases. Analysis-model shared
+  combinations are not flattened into load cases. `IfcRelAssignsToGroupByFactor`
+  relationships involving structural load groups/cases are inventoried and
+  block conversion until load-combination semantics are implemented. Analysis-model shared
   placements are not transformed in this slice and therefore block
   global-coordinate load import.
 - Force and torque scales are read from the IFC project unit assignment where
