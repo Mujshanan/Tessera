@@ -269,7 +269,7 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
             found = []
         for rel in found:
             relationship_type = rel.is_a()
-            if relationship_type == "IfcRelConnectsStructuralMember":
+            if relationship_type in {"IfcRelConnectsStructuralMember", "IfcRelConnectsWithEccentricity"}:
                 relating = getattr(rel, "RelatingStructuralMember", None)
                 related = getattr(rel, "RelatedStructuralConnection", None)
                 applied_condition = getattr(rel, "AppliedCondition", None)
@@ -280,6 +280,7 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
                     "ifc_type": relationship_type,
                     "relating_member": _entity_id(relating) if relating is not None else None,
                     "related_connection": _entity_id(related) if related is not None else None,
+                    "has_eccentricity": relationship_type == "IfcRelConnectsWithEccentricity",
                     "applied_condition": _entity_id(applied_condition) if applied_condition is not None else None,
                     "has_additional_conditions": additional_conditions is not None,
                     "has_condition_coordinate_system": condition_coordinate_system is not None,
