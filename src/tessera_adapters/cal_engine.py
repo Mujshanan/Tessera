@@ -67,11 +67,11 @@ def _valid_sequence(value: Any) -> bool:
 
 
 def _response_envelope(response: Any, request_id: str) -> bool:
+    """Validate transport identity; operation success is checked by each caller."""
     return (
         isinstance(response, Mapping)
         and response.get("protocol") == _PROTOCOL
         and response.get("request_id") == request_id
-        and response.get("ok") is True
     )
 
 
@@ -283,11 +283,15 @@ class CALStructuralGate:
                 cal_task_id=task_id,
             )
 
-        if response.get("decision") != "ADMIT":
+        if response.get("ok") is not True or response.get("decision") != "ADMIT":
             ledger = response.get("ledger", {})
             return {
                 "status": "VERIFICATION_ABSTAINED",
-                "cal_verdict": response.get("decision", "ABSTAIN"),
+                "cal_verdict": (
+                    response.get("decision")
+                    if response.get("decision") in {"REJECT", "ABSTAIN"}
+                    else "ABSTAIN"
+                ),
                 "cal_reason": response.get("error_code", response.get("decision", "CAL admission rejected")),
                 "cal_task_id": task_id,
                 "cal_manifest_hash": attestation["manifest_hash"],
@@ -397,6 +401,13 @@ class CALStructuralGate:
                 if isinstance(response, Mapping) else "CAL verification response is not an object",
                 cal_task_id=admission.get("cal_task_id"),
                 cal_run_id=admission.get("cal_admission_id"),
+            )
+        if response.get("ok") is not True:
+            return _abstain(
+                response.get("error_code", response.get("decision", "CAL verification rejected request")),
+                cal_task_id=admission.get("cal_task_id"),
+                cal_run_id=admission.get("cal_admission_id"),
+                cal_binding_hash=admission.get("cal_binding_hash"),
             )
 
         decision = response.get("decision")
