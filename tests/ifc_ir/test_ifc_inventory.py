@@ -312,7 +312,15 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     assert len(ir.supports) == 3
     assert len(ir.load_cases) == 1
     assert len(ir.nodal_loads) == 1
+    support_ir_by_node = {item.node_id: item for item in ir.supports}
+    assert support_ir_by_node[f"IFC-NODE:{connections[0].GlobalId}"].restrained_dofs == [True, True, True, False, False, False]
+    assert support_ir_by_node[f"IFC-NODE:{connections[2].GlobalId}"].restrained_dofs == [False, False, True, False, False, False]
     assert ir.nodal_loads[0].force_n == pytest.approx([0.0, -10000.0, 0.0])
     assert ir.nodal_loads[0].provenance.state == "SOURCE_EXPLICIT"
     assert ir.load_cases[0].category == "LIVE"
-    assert ir.solver_admissibility_issues()  # still unvalidated/unapproved
+    preflight = ir.solver_admissibility_issues()
+    assert "NO_SUPPORTS_DEFINED" not in preflight
+    assert "NO_LOAD_CASES_DEFINED" not in preflight
+    assert "NO_NODAL_LOADS_DEFINED" not in preflight
+    assert "IR_NOT_VALIDATED" in preflight
+    assert "ENGINEERING_INTERPRETATION_NOT_APPROVED" in preflight
