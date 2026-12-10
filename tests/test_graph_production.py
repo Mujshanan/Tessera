@@ -174,8 +174,17 @@ def test_graph_native_workflow_uses_external_cal_and_preserves_engineer_hold(tmp
             events = ledger.replay()
             integrity = ledger.verify()
         assert integrity.valid
-        assert [event.payload["verdict"] for event in events
-                if event.event_type == "cal.external.verified"] == ["PASS"]
+        admissions = [event for event in events if event.event_type == "cal.external.admitted"]
+        verifications = [event for event in events if event.event_type == "cal.external.verified"]
+        assert len(admissions) == 1
+        assert len(verifications) == 1
+        assert verifications[0].payload["verdict"] == "PASS"
+        admission = result["outputs"]["admission"]["admission"]
+        assert admissions[0].payload["task"]["inputs"]["workflow_fingerprint"] == result["graph_fingerprint"]
+        assert admissions[0].payload["binding"]["revision_id"] == revision
+        assert admissions[0].payload["binding"]["run_id"] == "GRAPH-CAL-001"
+        assert admissions[0].payload["binding_hash"] == admission["cal_binding_hash"]
+        assert verifications[0].payload["binding_hash"] == admission["cal_binding_hash"]
         assert result["outputs"]["evidence"]["evidence"]["record"][
             "context_fingerprints"
         ]["graph_fingerprint"] == result["graph_fingerprint"]
