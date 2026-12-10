@@ -31,12 +31,10 @@ def build_truss_graph(snapshot: dict[str, Any], *, revision_id: str, run_id: str
     graph = WorkflowGraph(f"TRUSS-PRODUCTION:{revision_id}:{run_id}")
 
     definitions = (
-        NodeType("project.snapshot", "1", "tessera.builtin.snapshot",
-                 outputs=(_object_port("snapshot"),)),
         NodeType("project.structure", "1", "tessera.builtin.structure",
-                 inputs=(_object_port("snapshot"),), outputs=(_object_port("structure"),)),
+                 outputs=(_object_port("structure"),)),
         NodeType("project.load_case", "1", "tessera.builtin.load_case",
-                 inputs=(_object_port("snapshot"),), outputs=(_object_port("load_case"),)),
+                 outputs=(_object_port("load_case"),)),
         NodeType("truss.model", "1", "tessera.production.truss_model",
                  inputs=(_object_port("structure"),), outputs=(_object_port("model"),)),
         NodeType("cal.admission", "1", "tessera.cal.structural_admission",
@@ -71,10 +69,10 @@ def build_truss_graph(snapshot: dict[str, Any], *, revision_id: str, run_id: str
         graph.register_type(definition)
 
     nodes = (
-        NodeInstance("snapshot", "project.snapshot", "1",
-                     config={"snapshot": snapshot}),
-        NodeInstance("structure", "project.structure", "1"),
-        NodeInstance("load_case", "project.load_case", "1"),
+        NodeInstance("structure", "project.structure", "1",
+                     config={"structure": snapshot["objects"]["TRUSS-STRUCTURE"]["payload"]}),
+        NodeInstance("load_case", "project.load_case", "1",
+                     config={"load_case": snapshot["objects"]["LOAD-CASE-01"]["payload"]}),
         NodeInstance("model", "truss.model", "1"),
         NodeInstance("admission", "cal.admission", "1",
                      config={"revision_id": revision_id, "run_id": run_id}),
@@ -91,8 +89,6 @@ def build_truss_graph(snapshot: dict[str, Any], *, revision_id: str, run_id: str
         graph.add_node(node)
 
     edges = (
-        ("snapshot", "snapshot", "structure", "snapshot"),
-        ("snapshot", "snapshot", "load_case", "snapshot"),
         ("structure", "structure", "model", "structure"),
         ("model", "model", "admission", "model"),
         ("load_case", "load_case", "admission", "load_case"),
@@ -133,25 +129,15 @@ def make_truss_registry(*, store, project_id: str, branch: str,
             type_id, version, implementation_ref, environment, handler
         ))
 
-    def snapshot_node(inputs, config):
-        return {"snapshot": config["snapshot"]}
-
     def structure_node(inputs, config):
-        snapshot = inputs["snapshot"]
-        if snapshot.get("schema") != production.PROJECT_SCHEMA:
-            raise ValueError("Unsupported structural project schema")
-        try:
-            structure = snapshot["objects"]["TRUSS-STRUCTURE"]["payload"]
-        except (KeyError, TypeError) as exc:
-            raise ValueError("Project snapshot is missing TRUSS-STRUCTURE") from exc
-        return {"structure": production.TrussProductionWorkflow._validated_structure_input(structure)}
+        return {"structure": production.TrussProductionWorkflow._validated_structure_input(
+            config["structure"]
+        )}
 
     def load_node(inputs, config):
-        try:
-            load_case = inputs["snapshot"]["objects"]["LOAD-CASE-01"]["payload"]
-        except (KeyError, TypeError) as exc:
-            raise ValueError("Project snapshot is missing LOAD-CASE-01") from exc
-        return {"load_case": production.TrussProductionWorkflow._validated_load_input(load_case)}
+        return {"load_case": production.TrussProductionWorkflow._validated_load_input(
+            config["load_case"]
+        )}
 
     def model_node(inputs, config):
         return {"model": production.build_truss_model(inputs["structure"])}
@@ -308,7 +294,6 @@ def make_truss_registry(*, store, project_id: str, branch: str,
         }}
 
     implementations = (
-        ("project.snapshot", "tessera.builtin.snapshot", "tessera-core-0.1", snapshot_node),
         ("project.structure", "tessera.builtin.structure", "tessera-core-0.1", structure_node),
         ("project.load_case", "tessera.builtin.load_case", "tessera-core-0.1", load_node),
         ("truss.model", "tessera.production.truss_model", "tessera-core-0.1", model_node),
