@@ -1,0 +1,20 @@
+{
+  "schema": "TESSERA-ENGINEERING-ESCALATION-POLICY-ESC-001",
+  "version": "1.0.0",
+  "reset_count_limit": 3,
+  "reset_rate_limit": 0.15,
+  "reset_rate_window": "current_run",
+  "near_limit_ratio": 0.90,
+  "low_sensitivity_near_limit_ratio": 0.95,
+  "drift_near_limit_ratio": 0.85,
+  "minimum_fallback_warmup_candidates": 25,
+  "fallback_rate_policy": "p_fb >= p_fb_star switches to exact-only and requires review",
+  "budget_policy": "hard cap when exact_solver_calls >= allocated_calls or runtime_seconds >= allocated_runtime_seconds",
+  "disposition_precedence": ["ABSTAIN", "GHRS_RESET", "FAIL_BOUNDS", "PASS"],
+  "limitations": [
+    "Thresholds are policy defaults and require project/design-basis approval before engineering use",
+    "Near-limit thresholds are escalation triggers, not code acceptance criteria",
+    "Fallback rate is a computational routing metric, not a structural failure probability",
+    "This policy does not perform structural analysis, design-code checks, or professional approval"
+  ]
+}
