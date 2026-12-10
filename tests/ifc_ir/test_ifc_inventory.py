@@ -179,6 +179,7 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     assert result["counts"]["curve_members"] == 3
     assert result["counts"]["connections"] == 3
     assert result["counts"]["member_axes"] == 3
+    assert len(result["connection_positions"]) == 3
     assert result["counts"]["analysis_model_assignments"] == 1
     assert result["analysis_model_assignments"][0]["source_id"] == assignment.GlobalId
     assert set(result["analysis_model_assignments"][0]["related_objects"]) == {
@@ -186,6 +187,11 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     }
     assert len(result["structural_relationships"]) == 6
     axes = {item["source_member"]: item for item in result["member_axes"]}
+    positions = {item["source_connection"]: item["coordinates_m"] for item in result["connection_positions"]}
+    assert positions == {
+        item.GlobalId: list(coordinates[index])
+        for index, item in enumerate(connections)
+    }
     assert set(axes) == {item.GlobalId for item in members}
     for member, (i, j) in zip(members, pairs):
         axis = axes[member.GlobalId]
