@@ -169,3 +169,28 @@ def test_oidc_verifier_rejects_introspection_scope_mismatch(signing_keys):
     )
     assert verifier(**CONTEXT)["valid"] is False
 \n
+
+def test_oidc_verifier_rejects_invalid_signature(signing_keys):
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    verifier, _ = make_verifier(signing_keys)
+    other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    now = int(time.time())
+    forged = jwt.encode(
+        {
+            **CONTEXT,
+            "iss": ISSUER,
+            "aud": AUDIENCE,
+            "sub": "engineer-42",
+            "jti": "forged-grant",
+            "client_id": "tessera-backend",
+            "scope": "execute",
+            "iat": now,
+            "exp": now + 300,
+        },
+        other_key,
+        algorithm="RS256",
+    )
+    verifier.token_supplier = lambda context: forged
+    assert verifier(**CONTEXT)["valid"] is False
