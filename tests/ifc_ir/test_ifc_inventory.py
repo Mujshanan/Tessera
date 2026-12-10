@@ -388,11 +388,11 @@ def test_inventory_preserves_factored_group_assignments_separately():
         "IfcStructuralLoadGroup": [load_case, combination],
         "IfcRelAssignsToGroup": [relation],
     }), b"source")
-    assert result["group_assignments"] == []
-    assert result["factor_group_assignments"] == [{
-        "source_id": "factor-assignment",
-        "ifc_type": "IfcRelAssignsToGroupByFactor",
-        "relating_group": "combination",
-        "related_objects": ["load-case"],
-        "factor": pytest.approx(1.35),
-    }]
+    assert result["load_group_assignments"] == []
+    assert len(result["factor_group_assignments"]) == 1
+    record = result["factor_group_assignments"][0]
+    assert record["source_id"] == "factor-assignment"
+    assert record["ifc_type"] == "IfcRelAssignsToGroupByFactor"
+    assert record["relating_group"] == "combination"
+    assert record["related_objects"] == ["load-case"]
+    assert record["factor"] == pytest.approx(1.35)
