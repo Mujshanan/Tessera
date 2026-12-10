@@ -226,7 +226,7 @@ def test_execution_authorization_must_bind_exact_input_and_implementation(tmp_pa
 
     try:
         result = execute_ifc_ir_with_cal(
-            approved_fixture_ir(), cal_gate=gate,
+            validated_fixture_ir(), cal_gate=gate,
             revision_id="IFC-REV-001", run_id="IFC-RUN-AUTH-BINDING",
             execution_authorization_verifier=mismatched_authorization,
         )
