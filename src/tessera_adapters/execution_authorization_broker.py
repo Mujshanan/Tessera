@@ -75,9 +75,10 @@ class ExecutionAuthorizationBroker:
             or not 30 <= token_lifetime_seconds <= 900
         ):
             raise ValueError("Token lifetime must be between 30 and 900 seconds")
-        if not allowed_operations or any(
-            not isinstance(item, str) or not item.strip()
-            for item in allowed_operations
+        if (
+            not isinstance(allowed_operations, (set, frozenset))
+            or not allowed_operations
+            or any(not isinstance(item, str) or not item.strip() for item in allowed_operations)
         ):
             raise ValueError("An explicit operation allowlist is required")
         if audit_sink is not None and not callable(audit_sink):
@@ -89,9 +90,8 @@ class ExecutionAuthorizationBroker:
         self.token_lifetime_seconds = token_lifetime_seconds
         self.audit_sink = audit_sink
 
-    @staticmethod
     def _validate_request(
-        principal_id: Any, context: Any
+        self, principal_id: Any, context: Any
     ) -> tuple[str, dict[str, str]] | None:
         if not isinstance(principal_id, str) or not principal_id.strip():
             return None
@@ -110,7 +110,7 @@ class ExecutionAuthorizationBroker:
                 return None
         if normalized["authorization_scope"] != "execute":
             return None
-        if normalized["operation"] != "structural.reconcile":
+        if normalized["operation"] not in self.allowed_operations:
             return None
         return principal_id.strip(), normalized
 
@@ -126,9 +126,6 @@ class ExecutionAuthorizationBroker:
         if validated is None:
             return {"authorized": False, "reason": "EXECUTION_REQUEST_INVALID"}
         subject, bound_context = validated
-        if bound_context["operation"] not in self.allowed_operations:
-            return {"authorized": False, "reason": "EXECUTION_OPERATION_NOT_ALLOWED"}
-
         try:
             decision = self.policy_evaluator(
                 principal_id=subject,
