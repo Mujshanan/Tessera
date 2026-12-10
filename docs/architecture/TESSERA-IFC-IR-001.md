@@ -53,6 +53,24 @@ Any engineering-relevant change creates a new hash. Downstream evidence must be 
 
 Use IFC structural entities and relationships where present, including `IfcStructuralAnalysisModel`, `IfcStructuralCurveMember`, `IfcStructuralSurfaceMember`, structural connections, `IfcRelConnectsStructuralMember`, `IfcBoundaryCondition`, and structural load entities. Preserve placement and local-condition coordinate systems. Do not assume all IFC models contain a complete structural analysis model.
 
+## IFC-IR-002A: explicit structural inventory reader
+
+The first IfcOpenShell integration slice is available in `src/tessera_ifc/reader.py`.
+It inventories explicit structural analysis models, curve/surface members,
+connections, actions, load groups and selected relationship endpoints while
+preserving source GUIDs (or STEP identifiers where GlobalId is not defined)
+and hashing the original file bytes.
+
+This reader is deliberately **not** a complete IFC-to-IR converter. It does not
+derive axes, node coordinates, section properties, materials, boundary
+conditions or loads. It returns `INCOMPLETE` with explicit issues rather than
+inventing missing engineering information. Install the optional dependency with
+`pip install -e ".[ifc,test]"`.
+
+The current tests use isolated parser-shaped test doubles. A real IFC4 STEP
+fixture and an IfcOpenShell-backed integration test are still required before
+claiming physical-file ingestion is validated.
+
 ## First benchmark: IFC-IR-001A
 
 A normalized three-member planar truss fixture is used to validate the IR contract before implementing the general IFC importer. The fixture is a contract-level structural IR fixture, not a claim that a complete IFC physical-file parser has been validated.
@@ -81,4 +99,4 @@ The IR must not contain OpenSeesPy element tags or other solver-specific identif
 - IFC ingestion, geometric kernel validation, member eccentricities, releases, diaphragms, distributed loads, combinations and surface meshing need additional benchmarked support.
 - The current JSON Schema file describes the interchange envelope; Pydantic models are the detailed runtime validator for this draft.
 - The truss fixture is a normalized IR JSON fixture, not a validated IFC STEP fixture.
-- GitHub Actions run 48617867781 passed the full repository suite on the integration head `4973fb6d1e65c8ebe915bd1fc0e115d877cb62db`: 77 tests passed on Python 3.12 and 77 passed on Python 3.13. The Pydantic field-shadow warning was removed.
+- The previously reported workflow run could not be retrieved by commit SHA during the current audit. Do not treat the earlier 77/77 test claim as independently verified until a matching GitHub Actions run is visible.
