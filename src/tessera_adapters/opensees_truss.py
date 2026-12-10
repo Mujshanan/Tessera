@@ -157,9 +157,13 @@ def compare_solvers(model, load_N, displacement_tolerance=1e-10,
         abs(solver["axial_forces"][e] - reference["axial_forces"][e])
         for e in reference["axial_forces"]
     )
-    passed = (displacement_error <= displacement_tolerance and
-              reaction_error <= reaction_tolerance and
-              force_error <= force_tolerance)
+    # NumPy scalar comparisons can produce np.bool_; normalize the public
+    # result contract to a built-in bool for stable JSON/API behavior.
+    passed = bool(
+        displacement_error <= displacement_tolerance
+        and reaction_error <= reaction_tolerance
+        and force_error <= force_tolerance
+    )
     return {
         "passed": passed,
         "max_displacement_error_m": displacement_error,
