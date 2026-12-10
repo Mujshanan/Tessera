@@ -251,6 +251,7 @@ def test_duplicate_run_id_is_rejected_before_second_solver_dispatch(tmp_path):
             execution_authorization_verifier=verify_execution_authorization,
         )
         assert first["cal_verdict"] == "PASS", first
+        assert first["dispatch_claim_id"]
 
         replay = execute_ifc_ir_with_cal(
             ir, cal_gate=gate, revision_id="IFC-REV-REPLAY", run_id="IFC-RUN-REPLAY",
@@ -258,6 +259,7 @@ def test_duplicate_run_id_is_rejected_before_second_solver_dispatch(tmp_path):
         )
         assert replay["cal_verdict"] == "ABSTAIN"
         assert replay["solver_dispatched"] is False
+        assert replay["cal_reason"] == "RUN_ID_REPLAY_BLOCKED"
         assert replay["release_status"] == "BLOCKED"
     finally:
         gate.close()
@@ -364,3 +366,29 @@ def test_pass_without_valid_ledger_closure_is_not_accepted():
     assert result["cal_verdict"] == "ABSTAIN"
     assert result["solver_dispatched"] is True
     assert result["release_status"] == "BLOCKED"
+
+
+def test_dispatch_guard_is_persistent_across_gate_instances(tmp_path):
+    ledger_path = tmp_path / "ifc-ir-persistent-guard.sqlite"
+    first_gate = make_gate(ledger_path)
+    admission = {"cal_admission_id": "CAL-ADMISSION-001", "cal_binding_hash": "a" * 64}
+    try:
+        first = first_gate.claim_dispatch(
+            project_id="PROJECT-1", revision_id="REV-1", run_id="RUN-1",
+            model_fingerprint="MODEL-1", admission=admission,
+        )
+        assert first["claimed"] is True
+        assert first["claim_id"]
+    finally:
+        first_gate.close()
+
+    second_gate = make_gate(ledger_path)
+    try:
+        replay = second_gate.claim_dispatch(
+            project_id="PROJECT-1", revision_id="REV-1", run_id="RUN-1",
+            model_fingerprint="MODEL-1", admission=admission,
+        )
+        assert replay["claimed"] is False
+        assert replay["reason"] == "RUN_ID_REPLAY_BLOCKED"
+    finally:
+        second_gate.close()
