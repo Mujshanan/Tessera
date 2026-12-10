@@ -24,9 +24,20 @@ def approved_fixture_ir():
     data["assurance"] = {
         "interpretation_status": "REVIEWED",
         "validation_status": "VALIDATED",
-        "engineering_approval": "APPROVED",
+        "engineering_approval": "NOT_APPROVED",
     }
     return StructuralIR.model_validate(data)
+
+
+def verify_approval(**context):
+    # Test-only verifier stub. Production must connect this interface to the
+    # authenticated engineer-approval service and verify its signature/identity.
+    return {
+        "valid": True,
+        "approval_id": "TEST-APPROVAL-001",
+        "approver_id": "test-engineer",
+        **context,
+    }
 
 
 def make_gate(path, *, authorized=True):
@@ -50,7 +61,8 @@ def test_ifc_ir_cal_admits_before_solver_and_closes_evidence(tmp_path):
     gate = make_gate(tmp_path / "ifc-ir-cal.sqlite")
     try:
         result = execute_ifc_ir_with_cal(
-            ir, cal_gate=gate, revision_id="IFC-REV-001", run_id="IFC-RUN-001"
+            ir, cal_gate=gate, revision_id="IFC-REV-001", run_id="IFC-RUN-001",
+            approval_verifier=verify_approval,
         )
         assert result["cal_verdict"] == "PASS", result
         assert result["cal_ledger_valid"] is True
@@ -70,6 +82,7 @@ def test_cal_authorization_denial_prevents_solver_dispatch(tmp_path):
         result = execute_ifc_ir_with_cal(
             approved_fixture_ir(), cal_gate=gate,
             revision_id="IFC-REV-001", run_id="IFC-RUN-DENIED",
+            approval_verifier=verify_approval,
         )
         assert result["cal_verdict"] == "ABSTAIN"
         assert result["solver_dispatched"] is False
@@ -99,7 +112,7 @@ def test_unvalidated_ir_is_not_admitted(tmp_path):
     try:
         result = execute_ifc_ir_with_cal(
             ir, cal_gate=gate, revision_id="IFC-REV-001",
-            run_id="IFC-RUN-UNVALIDATED",
+            run_id="IFC-RUN-UNVALIDATED", approval_verifier=verify_approval,
         )
         assert result["cal_verdict"] == "ABSTAIN"
         assert result["solver_dispatched"] is False
@@ -112,13 +125,15 @@ def test_changed_source_or_ir_changes_analysis_binding(tmp_path):
     gate = make_gate(tmp_path / "ifc-ir-revision.sqlite")
     try:
         first = execute_ifc_ir_with_cal(
-            ir, cal_gate=gate, revision_id="IFC-REV-001", run_id="IFC-RUN-REV-A"
+            ir, cal_gate=gate, revision_id="IFC-REV-001", run_id="IFC-RUN-REV-A",
+            approval_verifier=verify_approval,
         )
         changed_data = ir.model_dump(mode="json", by_alias=True)
         changed_data["source"]["file_sha256"] = "f" * 64
         changed = StructuralIR.model_validate(changed_data)
         second = execute_ifc_ir_with_cal(
-            changed, cal_gate=gate, revision_id="IFC-REV-002", run_id="IFC-RUN-REV-B"
+            changed, cal_gate=gate, revision_id="IFC-REV-002", run_id="IFC-RUN-REV-B",
+            approval_verifier=verify_approval,
         )
         assert first["cal_verdict"] == second["cal_verdict"] == "PASS"
         assert first["analysis_input_hash"] != second["analysis_input_hash"]
