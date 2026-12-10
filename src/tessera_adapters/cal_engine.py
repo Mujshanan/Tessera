@@ -424,6 +424,7 @@ class CALStructuralGate:
             or not _is_sha256(response.get("result_hash"))
             or not isinstance(verdict, Mapping)
             or verdict.get("verifier_id") != _VERIFIER_ID
+            or verdict.get("verdict") != decision
             or not isinstance(verdict.get("reason"), str)
             or not isinstance(verdict.get("evidence"), Mapping)
             or not isinstance(ledger, Mapping)
