@@ -218,7 +218,7 @@ def _declared_si_unit_scale(unit: Any) -> float | None:
         return None
     kind = unit.is_a()
     if kind == "IfcSIUnit":
-        unit_type = str(getattr(unit, "UnitType", "") or "").strip(".").upper()
+        unit_type = str(getattr(unit, "UnitType", "") or "").split(".")[-1].strip(".").upper()
         name = str(getattr(unit, "Name", "") or "").strip(".").upper()
         prefix = getattr(unit, "Prefix", None)
         prefix = str(prefix).strip(".").upper() if prefix is not None else None
