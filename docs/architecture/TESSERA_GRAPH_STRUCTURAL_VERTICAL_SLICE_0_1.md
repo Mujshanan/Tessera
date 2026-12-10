@@ -70,3 +70,11 @@ tests/test_graph_production.py covers:
 - A changed solver result cannot reach evidence/report.
 - Revision invalidation tests demonstrate selective reuse and recomputation.
 - The PR remains draft until the workflow is reviewed; no merge is implied by these tests.
+
+
+## Assurance context binding
+
+The follow-on CAL Assurance Context Contract is defined in [CAL_ASSURANCE_CONTEXT_CONTRACT_0_1.md](../assurance/CAL_ASSURANCE_CONTEXT_CONTRACT_0_1.md). The graph admission now includes the exact validated context and its canonical fingerprint in CAL task inputs; the verification response carries that fingerprint into Tessera's evidence context fingerprints.
+
+For this fixture the context explicitly records an unsigned local revision root and a single parameter point. It makes no continuous-envelope or code-compliance claim. The context fingerprint protects identity and invalidation; it does not authenticate the source or prove the model assumptions.
+
