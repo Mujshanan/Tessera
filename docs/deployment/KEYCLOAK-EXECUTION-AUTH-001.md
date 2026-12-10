@@ -101,6 +101,14 @@ These values are per-run facts, not static user profile attributes. The broker m
 
 Where introspection returns standard identity, scope or binding claims, the current adapter checks them for consistency with the signed JWT/context. Verify actual Keycloak introspection output in an integration test before deployment, including the client identifier field and custom-claim visibility.
 
+## 5A. Tessera broker implementation boundary
+
+The provider-neutral broker contract is implemented in `src/tessera_adapters/execution_authorization_broker.py`, with tests in `tests/test_execution_authorization_broker.py`. It validates the exact ten-claim execution context, evaluates an injected policy, optionally requires a successful audit write before issuance, and delegates token creation to an injected issuer. `BrokerBackedTokenSupplier` adapts it to the existing OIDC verifier.
+
+See [EXECUTION-AUTH-BROKER-001](EXECUTION-AUTH-BROKER-001.md) for the interface and deployment contract.
+
+This is not a live token issuer or policy engine. The production `policy_evaluator`, durable `audit_sink`, authenticated `principal_provider` and signed-token `token_issuer` still need to be implemented and provisioned. The token issuer must be a reviewed Keycloak extension or trusted broker capable of issuing the exact per-run claims after policy evaluation; the ordinary Keycloak token endpoint with static mappers is not sufficient.
+
 ## 6. Keycloak configuration sequence
 
 1. Create the dedicated realm and configure its HTTPS public issuer.
