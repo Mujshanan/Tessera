@@ -116,7 +116,7 @@ def test_conversion_builds_proposed_ir_from_explicit_truss_topology():
     assert all(section.provenance.state == "EXTERNALLY_MAPPED" for section in ir.sections)
     assert all(material.provenance.state == "EXTERNALLY_MAPPED" for material in ir.materials)
     assert "IR_NOT_VALIDATED" in ir.solver_admissibility_issues()
-    assert "ENGINEERING_INTERPRETATION_NOT_APPROVED" in ir.solver_admissibility_issues()
+    assert "ENGINEERING_INTERPRETATION_NOT_APPROVED" not in ir.solver_admissibility_issues()  # approval is not a numerical preflight condition
     assert "NO_SUPPORTS_DEFINED" in ir.solver_admissibility_issues()
     assert "NO_LOAD_CASES_DEFINED" in ir.solver_admissibility_issues()
     assert "NO_NODAL_LOADS_DEFINED" in ir.solver_admissibility_issues()
