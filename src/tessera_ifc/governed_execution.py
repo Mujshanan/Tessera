@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from tessera_adapters.opensees_truss import direct_stiffness, run_opensees
 from tessera_core.structural_ir import StructuralIR
@@ -53,6 +53,7 @@ def execute_ifc_ir_with_cal(
     cal_gate: Any,
     revision_id: str,
     run_id: str,
+    approval_verifier: Callable[..., Mapping[str, Any]] | None = None,
     tolerances: Mapping[str, float] | None = None,
 ) -> dict[str, Any]:
     """Admit, execute, independently verify and close one IFC-derived IR run.
@@ -69,6 +70,8 @@ def execute_ifc_ir_with_cal(
         return _abstained("PROJECT_REVISION_REQUIRED")
     if not isinstance(run_id, str) or not run_id.strip():
         return _abstained("UNIQUE_RUN_ID_REQUIRED")
+    if not callable(approval_verifier):
+        return _abstained("AUTHENTICATED_ENGINEER_APPROVAL_VERIFIER_REQUIRED")
 
     selected_tolerances = dict(DEFAULT_TOLERANCES if tolerances is None else tolerances)
     if set(selected_tolerances) != set(DEFAULT_TOLERANCES):
@@ -82,11 +85,41 @@ def execute_ifc_ir_with_cal(
 
     try:
         preflight = ir.solver_admissibility_issues()
-        if preflight:
-            return _abstained("STRUCTURAL_IR_NOT_ADMISSIBLE:" + ",".join(sorted(preflight)))
+        # IR approval flags/provenance are never trusted as an approval event.
+        # These three issues are handled only by the external verifier below.
+        approval_flags = {
+            "ENGINEERING_INTERPRETATION_NOT_APPROVED",
+            "UNAUTHENTICATED_ENGINEERING_APPROVAL_FLAG",
+            "UNAUTHENTICATED_ENGINEER_APPROVAL_PROVENANCE",
+        }
+        structural_issues = sorted(set(preflight) - approval_flags)
+        if structural_issues:
+            return _abstained("STRUCTURAL_IR_NOT_ADMISSIBLE:" + ",".join(structural_issues))
         translated = to_opensees_2d_truss(ir)
     except (TypeError, ValueError) as exc:
         return _abstained(f"IR_TRANSLATION_BLOCKED:{type(exc).__name__}:{exc}")
+
+    approval_context = {
+        "project_id": ir.project.project_id,
+        "revision_id": revision_id,
+        "source_ifc_sha256": ir.source.file_sha256,
+        "structural_ir_hash": translated["structural_ir_hash"],
+        "run_id": run_id,
+    }
+    try:
+        approval = approval_verifier(**approval_context)
+    except Exception as exc:
+        return _abstained(f"ENGINEER_APPROVAL_VERIFICATION_EXCEPTION:{type(exc).__name__}")
+    if not isinstance(approval, Mapping) or approval.get("valid") is not True:
+        return _abstained("ENGINEER_APPROVAL_NOT_AUTHENTICATED")
+    if (
+        not isinstance(approval.get("approval_id"), str)
+        or not approval["approval_id"].strip()
+        or not isinstance(approval.get("approver_id"), str)
+        or not approval["approver_id"].strip()
+        or any(approval.get(key) != value for key, value in approval_context.items())
+    ):
+        return _abstained("ENGINEER_APPROVAL_BINDING_MISMATCH")
 
     model = translated["model"]
     load_case = {
@@ -198,6 +231,7 @@ def execute_ifc_ir_with_cal(
     return {
         **verification,
         "admission": admission,
+        "engineer_approval": dict(approval),
         "solver_dispatched": True,
         "solver_succeeded": True,
         "solver_error": None,
