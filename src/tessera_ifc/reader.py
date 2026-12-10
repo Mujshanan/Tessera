@@ -434,7 +434,6 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
     support_conditions: list[dict[str, Any]] = []
     support_issues: list[str] = []
     try:
-        import ifcopenshell.util.placement as support_placement_util
         for connection in model.by_type("IfcStructuralPointConnection"):
             condition = _support_condition(connection)
             if condition is not None:
