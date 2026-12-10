@@ -353,12 +353,28 @@ class GraphTrussProductionWorkflow:
             row["task_id"]: json.loads(row["event_json"]).get("details", {}).get("error")
             for row in failures
         }
+        report = report_output.get("report")
+        verification_output = outputs.get("verification", {}).get("verification")
+        if verification_output is not None:
+            cal_disposition = verification_output.get("cal_verdict", "ABSTAIN")
+        else:
+            failure_text = " ".join(str(value) for value in failure_details.values())
+            if "CAL_RECONCILIATION_REJECTED" in failure_text:
+                cal_disposition = "FAIL"
+            elif "CAL_ADMISSION_REJECTED" in failure_text:
+                cal_disposition = "REJECT"
+            else:
+                cal_disposition = "ABSTAIN"
         return {
             "run_id": run_id,
             "revision_id": revision_id,
             "graph_fingerprint": graph.fingerprint,
             "task_states": result["task_states"],
             "outputs": outputs,
-            "report": report_output.get("report"),
+            "report": report,
+            "cal_disposition": cal_disposition,
+            "release_disposition": (
+                "ENGINEER_REVIEW_REQUIRED" if report is not None else "HOLD"
+            ),
             "failure_details": failure_details,
         }
