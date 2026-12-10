@@ -464,7 +464,7 @@ def convert_inventory_to_ir(
             prior_sources = prior.get("source_entities", []) if isinstance(prior, dict) else []
             mapped_data["provenance"] = {
                 "state": "EXTERNALLY_MAPPED",
-                "source_entities": sorted(set([guid, *prior_sources])),
+                "source_entities": sorted(set(prior_sources)),
                 "rule_id": "TESSERA-IFC-MAPPING-001",
                 "note": "Engineering properties supplied through explicit external mapping; not inferred from IFC.",
             }
