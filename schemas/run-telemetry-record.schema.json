@@ -77,13 +77,10 @@
           "minimum": 1
         },
         "exact_runs_saved": {
-          "type": "integer",
-          "minimum": 0
+          "type": "integer"
         },
         "exact_runs_saved_pct": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
+          "type": "number"
         },
         "p_fb": {
           "type": "number",
