@@ -42,7 +42,7 @@ __all__ = [
     "ParameterSnapshot",
     "ParameterSpec",
     "ProjectEngineeringGraph",
-    "ReferenceStatus",
+    "ReferenceStatus",\n    "QualificationStatus",\n    "SurrogateBenchmarkMetrics",\n    "SurrogateQualification",\n    "SurrogateQualificationThresholds",\n    "qualify_surrogate",
     "ServiceabilityCriterion",
     "StructuralDesignBasis",
     "TaskDef",
