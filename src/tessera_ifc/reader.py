@@ -186,9 +186,18 @@ def _support_condition(connection: Any) -> dict[str, Any] | None:
                 {"kind": "NUMERIC", "value": number}
                 if number is not None else {"kind": "UNSUPPORTED", "value": str(raw)}
             )
+    condition_coordinate_system = getattr(connection, "ConditionCoordinateSystem", None)
     return {
         "source_connection": _entity_id(connection),
         "source_condition": _entity_id(condition),
+        "source_condition_coordinate_system": (
+            _entity_id(condition_coordinate_system)
+            if condition_coordinate_system is not None else None
+        ),
+        # When no explicit condition coordinate system is supplied, the IFC
+        # support DOFs use the analysis-model global axes. ObjectPlacement is
+        # used to locate the point and is not substituted for that DOF frame.
+        "connection_axes_global": condition_coordinate_system is None,
         "condition_type": condition_type,
         "dofs": values,
     }
@@ -448,19 +457,9 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
     support_conditions: list[dict[str, Any]] = []
     support_issues: list[str] = []
     try:
-        import ifcopenshell.util.placement as support_placement_util
         for connection in model.by_type("IfcStructuralPointConnection"):
             condition = _support_condition(connection)
             if condition is not None:
-                object_placement = getattr(connection, "ObjectPlacement", None)
-                if object_placement is None:
-                    condition["connection_axes_global"] = True
-                else:
-                    transform = support_placement_util.get_local_placement(object_placement)
-                    condition["connection_axes_global"] = all(
-                        abs(float(transform[i][j]) - (1.0 if i == j else 0.0)) <= 1e-9
-                        for i in range(3) for j in range(3)
-                    )
                 support_conditions.append(condition)
     except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
         support_issues.append(f"SUPPORT_EXTRACTION_UNAVAILABLE:{type(exc).__name__}")
