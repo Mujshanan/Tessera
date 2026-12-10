@@ -26,7 +26,7 @@ def _object_port(name: str) -> PortSpec:
     return PortSpec(name, "object")
 
 
-def build_truss_graph(snapshot: dict[str, Any]):
+def build_truss_graph(snapshot: dict[str, Any], *, project_id: str, revision_id: str):
     """Build a fully connected, typed graph for one immutable project revision."""
     if snapshot.get("schema") != production.PROJECT_SCHEMA:
         raise ValueError("Unsupported structural project schema")
@@ -39,6 +39,14 @@ def build_truss_graph(snapshot: dict[str, Any]):
     except (KeyError, TypeError) as exc:
         raise ValueError("Project snapshot is missing required structural inputs") from exc
 
+    assurance_context = make_truss_assurance_context(
+        project_id=project_id,
+        revision_id=revision_id,
+        snapshot=snapshot,
+        model=production.build_truss_model(structure_payload),
+        load_case=load_payload,
+        ruleset=production.CAL_RULESET,
+    )
     graph = WorkflowGraph("TRUSS-PRODUCTION-TEMPLATE-0.1")
 
     definitions = (
@@ -49,7 +57,8 @@ def build_truss_graph(snapshot: dict[str, Any]):
         NodeType("truss.model", "1", "tessera.production.truss_model",
                  inputs=(_object_port("structure"),), outputs=(_object_port("model"),)),
         NodeType("cal.admission", "1", "tessera.cal.structural_admission",
-                 inputs=(_object_port("model"), _object_port("load_case")),
+                 inputs=(_object_port("model"), _object_port("load_case"),
+                         _object_port("assurance_context")),
                  outputs=(_object_port("admission"),)),
         NodeType("solver.openseespy", "1", "tessera.adapter.openseespy_truss",
                  inputs=(_object_port("model"), _object_port("load_case"),
@@ -85,7 +94,10 @@ def build_truss_graph(snapshot: dict[str, Any]):
         NodeInstance("load_case", "project.load_case", "1",
                      config={"load_case": load_payload}),
         NodeInstance("model", "truss.model", "1"),
-        NodeInstance("admission", "cal.admission", "1"),
+        NodeInstance(
+            "admission", "cal.admission", "1",
+            config={"assurance_context": assurance_context},
+        ),
         NodeInstance("solver", "solver.openseespy", "1"),
         NodeInstance("reference", "reference.direct_stiffness", "1"),
         NodeInstance("quantities", "quantity.steel", "1"),
@@ -169,14 +181,7 @@ def make_truss_registry(*, store, project_id: str, branch: str,
                 model=inputs["model"],
                 load_case=inputs["load_case"],
                 tolerances=tolerances,
-                assurance_context=make_truss_assurance_context(
-                    project_id=project_id,
-                    revision_id=revision_id,
-                    snapshot=store.get_revision(revision_id)["snapshot"],
-                    model=inputs["model"],
-                    load_case=inputs["load_case"],
-                    ruleset=production.CAL_RULESET,
-                ),
+                assurance_context=config["assurance_context"],
             )
         if admission.get("status") != "ADMITTED":
             raise RuntimeError(
@@ -342,7 +347,9 @@ class GraphTrussProductionWorkflow:
         if head["revision_id"] != revision_id:
             raise ValueError("Cannot execute a revision that is not the selected branch head")
         snapshot = revision["snapshot"]
-        graph = build_truss_graph(snapshot)
+        graph = build_truss_graph(
+            snapshot, project_id=self.project_id, revision_id=revision_id
+        )
         graph_fp_ref = {"value": graph.fingerprint}
         registry = make_truss_registry(
             store=self.store, project_id=self.project_id, branch=self.branch,
