@@ -258,6 +258,10 @@ def execute_ifc_ir_with_cal(
             "analysis_input_hash": load_case["analysis_input_hash"],
             "solver_result": solver_result,
             "reference_result": reference_result,
+            "execution_authorization": dict(authorization),
+            "execution_authorization_status": "AUTHENTICATED",
+            "approval_status": "AWAITING_ENGINEER",
+            "release_status": "BLOCKED",
         })
         return failed
     if not isinstance(verification, Mapping):
@@ -268,6 +272,10 @@ def execute_ifc_ir_with_cal(
             "source_ifc_sha256": ir.source.file_sha256,
             "structural_ir_hash": translated["structural_ir_hash"],
             "analysis_input_hash": load_case["analysis_input_hash"],
+            "execution_authorization": dict(authorization),
+            "execution_authorization_status": "AUTHENTICATED",
+            "approval_status": "AWAITING_ENGINEER",
+            "release_status": "BLOCKED",
         })
         return failed
 
