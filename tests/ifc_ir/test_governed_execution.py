@@ -80,6 +80,8 @@ def test_ifc_ir_cal_admits_before_solver_and_closes_evidence(tmp_path):
         assert result["source_ifc_sha256"] == ir.source.file_sha256
         assert result["structural_ir_hash"] == ir.structural_ir_hash()
         assert result["execution_authorization_status"] == "AUTHENTICATED"
+        assert result["execution_authorization"]["pre_authorization_input_hash"]
+        assert result["execution_authorization"]["implementation_hashes_hash"]
         assert result["approval_status"] == "AWAITING_ENGINEER"
         assert result["release_status"] == "READY_FOR_ENGINEER_REVIEW"
     finally:
