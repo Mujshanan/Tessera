@@ -79,6 +79,6 @@ The IR must not contain OpenSeesPy element tags or other solver-specific identif
 
 - Version 0.1.0 is a first contract slice, not complete IFC coverage.
 - IFC ingestion, geometric kernel validation, member eccentricities, releases, diaphragms, distributed loads, combinations and surface meshing need additional benchmarked support.
-- The current JSON Schema file is a top-level interchange contract; Pydantic models are the authoritative detailed runtime validator for this draft.
+- The current JSON Schema file describes the interchange envelope; Pydantic models are the detailed runtime validator for this draft.
 - The truss fixture is a normalized IR JSON fixture, not a validated IFC STEP fixture.
-- No full repository test run is claimed by this commit.
+- GitHub Actions run 48617495654 passed the full repository suite on Python 3.12 and 3.13 at the pre-warning-cleanup IR commit: 77 tests passed on Python 3.12. The subsequent field-alias warning cleanup and integration-branch CI trigger change have not yet been observed in a completed CI run.
