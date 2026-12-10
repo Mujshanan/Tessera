@@ -1,0 +1,139 @@
+import time
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+from tessera_adapters.oidc_authorization import (
+    OIDCExecutionAuthorizationVerifier,
+    OAuth2TokenIntrospector,
+)
+
+
+ISSUER = "https://identity.example.test/realms/engineering"
+AUDIENCE = "tessera-structural-execution"
+JWKS_URI = ISSUER + "/protocol/openid-connect/certs"
+CONTEXT = {
+    "project_id": "PROJECT-001",
+    "revision_id": "REV-007",
+    "source_ifc_sha256": "a" * 64,
+    "structural_ir_hash": "b" * 64,
+    "pre_authorization_input_hash": "c" * 64,
+    "implementation_hashes_hash": "d" * 64,
+    "runtime_environment_hash": "e" * 64,
+    "run_id": "RUN-009",
+    "operation": "structural.reconcile",
+    "authorization_scope": "execute",
+}
+
+
+@pytest.fixture
+def signing_keys(monkeypatch):
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_key = private_key.public_key()
+
+    class SigningKey:
+        key = public_key
+
+    class FakeJWKClient:
+        def __init__(self, uri):
+            assert uri == JWKS_URI
+
+        def get_signing_key_from_jwt(self, token):
+            return SigningKey()
+
+    monkeypatch.setattr(jwt, "PyJWKClient", FakeJWKClient)
+    return private_key
+
+
+def make_verifier(private_key, *, active=True, claims_override=None, introspection_override=None):
+    now = int(time.time())
+    claims = {
+        **CONTEXT,
+        "iss": ISSUER,
+        "aud": AUDIENCE,
+        "sub": "engineer-42",
+        "jti": "grant-123",
+        "client_id": "tessera-backend",
+        "scope": "openid execute",
+        "iat": now,
+        "exp": now + 300,
+    }
+    claims.update(claims_override or {})
+    token = jwt.encode(claims, private_key, algorithm="RS256")
+
+    def introspector(received):
+        assert received == token
+        return {"active": active, "sub": claims["sub"], "jti": claims["jti"], **(introspection_override or {})}
+
+    verifier = OIDCExecutionAuthorizationVerifier(
+        issuer=ISSUER,
+        audience=AUDIENCE,
+        jwks_uri=JWKS_URI,
+        token_supplier=lambda context: token,
+        introspector=introspector,
+        allowed_client_ids=frozenset({"tessera-backend"}),
+    )
+    return verifier, token
+
+
+def test_oidc_verifier_accepts_exact_scoped_active_execution(signing_keys):
+    verifier, _ = make_verifier(signing_keys)
+    result = verifier(**CONTEXT)
+    assert result["valid"] is True
+    assert result["principal_id"] == "engineer-42"
+    assert result["authorization_id"] == "grant-123"
+    assert all(result[key] == value for key, value in CONTEXT.items())
+
+
+def test_oidc_verifier_rejects_revoked_token(signing_keys):
+    verifier, _ = make_verifier(signing_keys, active=False)
+    assert verifier(**CONTEXT)["valid"] is False
+
+
+def test_oidc_verifier_rejects_wrong_execution_binding(signing_keys):
+    verifier, _ = make_verifier(
+        signing_keys,
+        claims_override={"run_id": "OTHER-RUN"},
+    )
+    assert verifier(**CONTEXT)["valid"] is False
+
+
+def test_oidc_verifier_rejects_missing_execute_scope(signing_keys):
+    verifier, _ = make_verifier(
+        signing_keys,
+        claims_override={"scope": "openid profile"},
+    )
+    assert verifier(**CONTEXT)["valid"] is False
+
+
+def test_oidc_verifier_rejects_unapproved_client(signing_keys):
+    verifier, _ = make_verifier(
+        signing_keys,
+        claims_override={"client_id": "unknown-client"},
+    )
+    assert verifier(**CONTEXT)["valid"] is False
+
+
+def test_oidc_verifier_rejects_introspection_identity_mismatch(signing_keys):
+    verifier, _ = make_verifier(
+        signing_keys,
+        introspection_override={"sub": "different-principal"},
+    )
+    assert verifier(**CONTEXT)["valid"] is False
+
+
+def test_oidc_verifier_rejects_incomplete_context(signing_keys):
+    verifier, _ = make_verifier(signing_keys)
+    incomplete = dict(CONTEXT)
+    incomplete.pop("runtime_environment_hash")
+    assert verifier(**incomplete)["valid"] is False
+
+
+def test_introspection_endpoint_requires_https():
+    with pytest.raises(ValueError):
+        OAuth2TokenIntrospector(
+            "http://identity.example.test/introspect",
+            client_id="tessera",
+            client_secret="not-a-real-secret",
+        )
