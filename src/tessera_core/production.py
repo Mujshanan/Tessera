@@ -283,8 +283,16 @@ class TrussProductionWorkflow:
             assurance_context=context["inputs"]["assurance_context"],
         )
         if admission["status"] != "ADMITTED":
+            prefix = (
+                "CAL_ADMISSION_ABSTAINED"
+                if admission.get("cal_reason_code") in {
+                    "CONTEXT_INCOMPLETE", "CONTEXT_MISMATCH", "CONTEXT_INVALID",
+                    "CAL_ADMISSION_INPUT_INVALID",
+                }
+                else "CAL_ADMISSION_REJECTED"
+            )
             raise RuntimeError(
-                "CAL_ADMISSION_REJECTED: "
+                prefix + ": "
                 + admission.get("cal_reason", "CAL did not admit external execution")
             )
         return admission
