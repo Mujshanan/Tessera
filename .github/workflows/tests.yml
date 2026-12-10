@@ -2,7 +2,7 @@ name: Python tests
 
 on:
   push:
-    branches: ["main", "milestone-1/**", "milestone-2/**", "feat/poc-*"]
+    branches: ["main", "milestone-1/**", "milestone-2/**", "feat/poc-*", "feature/**"]
   pull_request:
     branches: ["main", "milestone-1/**", "milestone-2/**", "feat/poc-*"]
 
