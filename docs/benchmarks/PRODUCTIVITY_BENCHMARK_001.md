@@ -165,3 +165,18 @@ After protocol review, implement:
 - A matching manual/MCP run-capture template for Arm A.
 
 Do not add synthetic performance numbers to the results. The first report should contain measured observations only.
+
+
+## 12. Shared sweep telemetry
+
+The compact sweep-level record is defined separately in `docs/architecture/RUN_TELEMETRY_CONTRACT_0_1.md`. Its JSON Schema is `schemas/run-telemetry-record.schema.json`; an illustrative JSON and flat CSV row are under `benchmarks/productivity_001/`.
+
+Use the telemetry record once per sweep or candidate batch. Keep this benchmark's run record for the larger controlled experiment, including operator effort, acceptance outcomes, compute/rework cost and experimental-arm identity. The two records should share `run_id`, benchmark identity, arm, project revision and candidate-batch identifiers.
+
+Telemetry is intentionally allowed to record unfavorable outcomes:
+- Negative exact-run savings mean the workflow used more exact runs than its declared baseline; they are not malformed records.
+- A fallback rate at or above break-even is recorded as a qualification failure, not rejected as telemetry.
+- Escalations and surrogate false passes must remain visible in the data.
+- Cross-field arithmetic consistency is enforced by `tessera_core.run_telemetry.validate_run_telemetry`; schema validation remains a separate required step.
+
+The sample telemetry payload is illustrative and is not a measured benchmark result.
