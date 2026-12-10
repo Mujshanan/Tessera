@@ -305,15 +305,11 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
             "id": "MAT-STEEL", "material_type": "STEEL", "elastic_modulus_pa": 200e9,
         } for guid in member_ids},
         member_type_by_guid={guid: "TRUSS" for guid in member_ids},
-        load_unit_scales={
-            "force_to_n": 1.0, "moment_to_nm": 1.0,
-            "force_unit": "N", "moment_unit": "N.m",
-            "mapping_id": "IFC4-TRUSS-UNIT-MAP-001",
-        },
     )
     assert len(ir.supports) == 3
     assert len(ir.load_cases) == 1
     assert len(ir.nodal_loads) == 1
     assert ir.nodal_loads[0].force_n == pytest.approx([0.0, -10000.0, 0.0])
+    assert ir.nodal_loads[0].provenance.state == "SOURCE_EXPLICIT"
     assert ir.load_cases[0].category == "LIVE"
     assert ir.solver_admissibility_issues()  # still unvalidated/unapproved
