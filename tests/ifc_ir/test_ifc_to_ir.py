@@ -1,0 +1,130 @@
+import pytest
+
+from tessera_ifc.structural_ir import IFCToIRBlocked, convert_inventory_to_ir
+
+
+def truss_inventory():
+    node_guids = ["NODE-A", "NODE-B", "NODE-C"]
+    member_guids = ["MEMBER-1", "MEMBER-2", "MEMBER-3"]
+    coordinates = {
+        "NODE-A": [0.0, 0.0, 0.0],
+        "NODE-B": [3.0, 0.0, 0.0],
+        "NODE-C": [1.5, 2.0, 0.0],
+    }
+    pairs = [
+        ("MEMBER-1", "NODE-A", "NODE-B"),
+        ("MEMBER-2", "NODE-B", "NODE-C"),
+        ("MEMBER-3", "NODE-C", "NODE-A"),
+    ]
+    entities = [
+        {"source_id": guid, "ifc_type": "IfcStructuralAnalysisModel"}
+        for guid in ["ANALYSIS-1"]
+    ]
+    entities += [
+        {"source_id": guid, "ifc_type": "IfcStructuralCurveMember"}
+        for guid in member_guids
+    ]
+    entities += [
+        {"source_id": guid, "ifc_type": "IfcStructuralPointConnection"}
+        for guid in node_guids
+    ]
+    relationships = []
+    axes = []
+    for member, start, end in pairs:
+        axes.append({
+            "source_member": member,
+            "curve_type": "IfcPolyline",
+            "points_m": [coordinates[start], coordinates[end]],
+        })
+        relationships.extend([
+            {"ifc_type": "IfcRelConnectsStructuralMember", "relating_member": member, "related_connection": start},
+            {"ifc_type": "IfcRelConnectsStructuralMember", "relating_member": member, "related_connection": end},
+        ])
+    return {
+        "status": "INVENTORIED_NOT_NORMALIZED",
+        "source": {
+            "ifc_schema": "IFC4",
+            "file_sha256": "a" * 64,
+        },
+        "structural_entities": entities,
+        "structural_relationships": relationships,
+        "member_axes": axes,
+        "connection_positions": [
+            {"source_connection": guid, "coordinates_m": xyz}
+            for guid, xyz in coordinates.items()
+        ],
+    }
+
+
+PROJECT = {
+    "project_id": "TRUSS-001",
+    "name": "IFC-derived truss",
+    "length_unit": "m",
+    "force_unit": "N",
+    "stress_unit": "Pa",
+    "coordinate_system": "local_cartesian",
+    "origin": [0.0, 0.0, 0.0],
+}
+SECTION = {
+    "id": "SEC-01",
+    "section_type": "GENERAL",
+    "area_m2": 0.001,
+    "provenance": {"state": "SOURCE_EXPLICIT", "source_entities": ["SECTION-SOURCE-01"]},
+}
+MATERIAL = {
+    "id": "MAT-01",
+    "material_type": "STEEL",
+    "elastic_modulus_pa": 200e9,
+    "provenance": {"state": "SOURCE_EXPLICIT", "source_entities": ["MATERIAL-SOURCE-01"]},
+}
+
+
+def test_conversion_requires_explicit_section_material_and_member_classification():
+    with pytest.raises(IFCToIRBlocked) as error:
+        convert_inventory_to_ir(
+            truss_inventory(),
+            project=PROJECT,
+            source_revision="REV-1",
+            section_by_member={},
+            material_by_member={},
+            member_type_by_guid={},
+        )
+    assert any(issue.startswith("SECTION_MAPPING_MISSING:") for issue in error.value.issues)
+    assert any(issue.startswith("MATERIAL_MAPPING_MISSING:") for issue in error.value.issues)
+    assert any(issue.startswith("MEMBER_TYPE_MAPPING_MISSING:") for issue in error.value.issues)
+
+
+def test_conversion_builds_proposed_ir_from_explicit_truss_topology():
+    inventory = truss_inventory()
+    member_ids = ["MEMBER-1", "MEMBER-2", "MEMBER-3"]
+    ir = convert_inventory_to_ir(
+        inventory,
+        project=PROJECT,
+        source_revision="REV-1",
+        section_by_member={guid: SECTION for guid in member_ids},
+        material_by_member={guid: MATERIAL for guid in member_ids},
+        member_type_by_guid={guid: "TRUSS" for guid in member_ids},
+    )
+    assert len(ir.nodes) == 3
+    assert len(ir.members) == 3
+    assert len(ir.sections) == 1
+    assert len(ir.materials) == 1
+    assert ir.assurance.interpretation_status == "PROPOSED"
+    assert ir.assurance.validation_status == "NOT_VALIDATED"
+    assert ir.assurance.engineering_approval == "NOT_APPROVED"
+    assert "IR_NOT_VALIDATED" in ir.solver_admissibility_issues()
+    assert "ENGINEERING_INTERPRETATION_NOT_APPROVED" in ir.solver_admissibility_issues()
+
+
+def test_conversion_rejects_axis_endpoint_relationship_mismatch():
+    inventory = truss_inventory()
+    inventory["connection_positions"][0]["coordinates_m"] = [99.0, 99.0, 0.0]
+    with pytest.raises(IFCToIRBlocked, match="MEMBER_AXIS_CONNECTION_COORDINATES_MISMATCH"):
+        convert_inventory_to_ir(
+            inventory,
+            project=PROJECT,
+            source_revision="REV-1",
+            section_by_member={guid: SECTION for guid in ["MEMBER-1", "MEMBER-2", "MEMBER-3"]},
+            material_by_member={guid: MATERIAL for guid in ["MEMBER-1", "MEMBER-2", "MEMBER-3"]},
+            member_type_by_guid={guid: "TRUSS" for guid in ["MEMBER-1", "MEMBER-2", "MEMBER-3"]},
+        )
