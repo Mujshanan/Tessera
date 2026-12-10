@@ -1,0 +1,211 @@
+"""CAL-governed execution of a supported IFC-derived Structural IR truss.
+
+Admission is persisted before solver dispatch. The source IFC hash, canonical
+Structural IR hash, translated analysis model, load case and tolerances are
+bound into the CAL admission input. A solver failure is reported to CAL and
+cannot produce evidence PASS. CAL closure is required independently of the
+numerical verdict. Engineer approval remains a separate downstream action.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from typing import Any, Mapping
+
+from tessera_adapters.opensees_truss import direct_stiffness, run_opensees
+from tessera_core.structural_ir import StructuralIR
+from tessera_ifc.opensees_truss import to_opensees_2d_truss
+
+
+DEFAULT_TOLERANCES = {
+    "displacement_m": 1e-10,
+    "reaction_N": 1e-5,
+    "axial_force_N": 1e-5,
+}
+
+
+def _canonical_hash(value: Any) -> str:
+    payload = json.dumps(
+        value, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=False, allow_nan=False,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _abstained(reason: str, *, admission: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    return {
+        "status": "VERIFICATION_ABSTAINED",
+        "cal_verdict": "ABSTAIN",
+        "cal_reason": reason,
+        "cal_closure_valid": False,
+        "cal_ledger_valid": False,
+        "admission": dict(admission or {}),
+        "solver_dispatched": False,
+        "approval_status": "AWAITING_ENGINEER",
+        "release_status": "BLOCKED",
+    }
+
+
+def execute_ifc_ir_with_cal(
+    ir: StructuralIR,
+    *,
+    cal_gate: Any,
+    revision_id: str,
+    run_id: str,
+    tolerances: Mapping[str, float] | None = None,
+) -> dict[str, Any]:
+    """Admit, execute, independently verify and close one IFC-derived IR run.
+
+    This function is intentionally not a generic solver dispatcher. It accepts
+    only the guarded M3 planar-truss subset and never treats this numerical
+    verification result as engineer approval or code/design certification.
+    """
+    if not isinstance(ir, StructuralIR):
+        raise TypeError("ir must be a validated StructuralIR")
+    if cal_gate is None:
+        return _abstained("CAL_GATE_REQUIRED")
+    if not isinstance(revision_id, str) or not revision_id.strip():
+        return _abstained("PROJECT_REVISION_REQUIRED")
+    if not isinstance(run_id, str) or not run_id.strip():
+        return _abstained("UNIQUE_RUN_ID_REQUIRED")
+
+    selected_tolerances = dict(DEFAULT_TOLERANCES if tolerances is None else tolerances)
+    if set(selected_tolerances) != set(DEFAULT_TOLERANCES):
+        return _abstained("TOLERANCE_SCHEMA_MISMATCH")
+    for key, value in selected_tolerances.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return _abstained(f"INVALID_TOLERANCE:{key}")
+        if not math.isfinite(float(value)) or value <= 0:
+            return _abstained(f"INVALID_TOLERANCE:{key}")
+        selected_tolerances[key] = float(value)
+
+    try:
+        preflight = ir.solver_admissibility_issues()
+        if preflight:
+            return _abstained("STRUCTURAL_IR_NOT_ADMISSIBLE:" + ",".join(sorted(preflight)))
+        translated = to_opensees_2d_truss(ir)
+    except (TypeError, ValueError) as exc:
+        return _abstained(f"IR_TRANSLATION_BLOCKED:{type(exc).__name__}:{exc}")
+
+    model = translated["model"]
+    load_case = {
+        "load_case_id": translated["load_case_id"],
+        "load_N": translated["load_N"],
+        "load_node": model["load_node"],
+        "direction": "GLOBAL_Y_NEGATIVE",
+        "source_ifc_sha256": ir.source.file_sha256,
+        "structural_ir_hash": translated["structural_ir_hash"],
+        "analysis_input_hash": _canonical_hash({
+            "model": model,
+            "load_N": translated["load_N"],
+            "load_case_id": translated["load_case_id"],
+            "source_ifc_sha256": ir.source.file_sha256,
+            "structural_ir_hash": translated["structural_ir_hash"],
+            "tolerances": selected_tolerances,
+        }),
+    }
+    model_fingerprint = _canonical_hash({
+        "model": model,
+        "load_case": load_case,
+        "tolerances": selected_tolerances,
+    })
+
+    try:
+        admission = cal_gate.admit(
+            project_id=ir.project.project_id,
+            revision_id=revision_id,
+            run_id=run_id,
+            model_fingerprint=model_fingerprint,
+            model=model,
+            load_case=load_case,
+            tolerances=selected_tolerances,
+        )
+    except Exception as exc:
+        return _abstained(f"CAL_ADMISSION_EXCEPTION:{type(exc).__name__}")
+    if admission.get("status") != "ADMITTED" or admission.get("cal_verdict") != "ADMIT":
+        return _abstained(
+            admission.get("cal_reason", "CAL_ADMISSION_REJECTED"),
+            admission=admission,
+        )
+
+    # Solver dispatch occurs only after the CAL sidecar has durably admitted
+    # this exact project/revision/run and its bound inputs.
+    solver_result: dict[str, Any] = {}
+    reference_result: dict[str, Any] = {}
+    solver_succeeded = False
+    solver_error = None
+    try:
+        solver_result = run_opensees(model, translated["load_N"])
+        solver_succeeded = True
+    except Exception as exc:
+        solver_error = f"{type(exc).__name__}:{exc}"
+
+    try:
+        reference_result = direct_stiffness(model, translated["load_N"])
+    except Exception as exc:
+        if solver_error is None:
+            solver_error = f"REFERENCE:{type(exc).__name__}:{exc}"
+        solver_succeeded = False
+
+    try:
+        verification = cal_gate.verify(
+            admission=admission,
+            solver_result=solver_result,
+            reference_result=reference_result,
+            tolerances=selected_tolerances,
+            solver_succeeded=solver_succeeded,
+        )
+    except Exception as exc:
+        return _abstained(
+            f"CAL_VERIFICATION_EXCEPTION:{type(exc).__name__}",
+            admission=admission,
+        )
+
+    closure_valid = verification.get("cal_closure_valid") is True
+    ledger_valid = verification.get("cal_ledger_valid") is True
+    passed = (
+        solver_succeeded
+        and verification.get("cal_verdict") == "PASS"
+        and verification.get("status") == "VERIFICATION_PASSED"
+        and closure_valid
+        and ledger_valid
+    )
+    if not passed:
+        return {
+            **verification,
+            "status": (
+                verification.get("status")
+                if verification.get("cal_verdict") == "FAIL"
+                else "VERIFICATION_ABSTAINED"
+            ),
+            "cal_verdict": (
+                "FAIL" if verification.get("cal_verdict") == "FAIL" and closure_valid and ledger_valid
+                else "ABSTAIN"
+            ),
+            "cal_reason": solver_error or verification.get("cal_reason", "CAL_CLOSURE_OR_VERIFICATION_INVALID"),
+            "admission": admission,
+            "solver_dispatched": True,
+            "solver_succeeded": solver_succeeded,
+            "solver_error": solver_error,
+            "source_ifc_sha256": ir.source.file_sha256,
+            "structural_ir_hash": translated["structural_ir_hash"],
+            "analysis_input_hash": load_case["analysis_input_hash"],
+            "approval_status": "AWAITING_ENGINEER",
+            "release_status": "BLOCKED",
+        }
+
+    return {
+        **verification,
+        "admission": admission,
+        "solver_dispatched": True,
+        "solver_succeeded": True,
+        "solver_error": None,
+        "source_ifc_sha256": ir.source.file_sha256,
+        "structural_ir_hash": translated["structural_ir_hash"],
+        "analysis_input_hash": load_case["analysis_input_hash"],
+        "solver_result": solver_result,
+        "reference_result": reference_result,
+        "approval_status": "AWAITING_ENGINEER",
+        "release_status": "READY_FOR_ENGINEER_REVIEW",
+    }
