@@ -340,6 +340,8 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     assert len(ir.supports) == 3
     assert len(ir.load_cases) == 1
     assert len(ir.nodal_loads) == 1
+    assert ir.sections[0].provenance.source_entities == ["SECTION-CATALOG:SEC-TRUSS"]
+    assert ir.materials[0].provenance.source_entities == ["MATERIAL-CATALOG:MAT-STEEL"]
     support_ir_by_node = {item.node_id: item for item in ir.supports}
     assert support_ir_by_node[f"IFC-NODE:{connections[0].GlobalId}"].restrained_dofs == [True, True, True, False, False, False]
     assert support_ir_by_node[f"IFC-NODE:{connections[2].GlobalId}"].restrained_dofs == [False, False, True, False, False, False]
