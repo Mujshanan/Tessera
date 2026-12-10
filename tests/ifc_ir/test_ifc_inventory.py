@@ -35,7 +35,7 @@ def test_inventory_preserves_source_identity_and_hash():
     assert result["structural_entities"][0]["source_id"] == "member-guid"
     assert result["counts"]["curve_members"] == 1
     assert result["status"] == "INCOMPLETE"
-    assert "GEOMETRY_NOT_NORMALIZED" in result["issues"]
+    assert "GEOMETRY_NOT_FULLY_NORMALIZED" in result["issues"]
 
 
 def test_inventory_does_not_invent_missing_structural_model():
