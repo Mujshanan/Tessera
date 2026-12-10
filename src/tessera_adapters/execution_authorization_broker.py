@@ -189,3 +189,42 @@ class ExecutionAuthorizationBroker:
             "token_type": "Bearer",
             "expires_in": self.token_lifetime_seconds,
         }
+
+
+class BrokerBackedTokenSupplier:
+    """Adapt the broker to OIDCExecutionAuthorizationVerifier.token_supplier.
+
+    principal_provider must read the authenticated principal from trusted
+    server-side request/session context. It must never parse a principal from
+    the execution payload or project files.
+    """
+
+    def __init__(
+        self,
+        broker: ExecutionAuthorizationBroker,
+        *,
+        principal_provider: Callable[[], str],
+    ) -> None:
+        if not isinstance(broker, ExecutionAuthorizationBroker):
+            raise TypeError("broker must be an ExecutionAuthorizationBroker")
+        if not callable(principal_provider):
+            raise TypeError("principal_provider must be callable")
+        self.broker = broker
+        self.principal_provider = principal_provider
+
+    def __call__(self, context: Mapping[str, Any]) -> str:
+        try:
+            principal_id = self.principal_provider()
+            result = self.broker.authorize(
+                principal_id=principal_id,
+                context=context,
+            )
+        except Exception as exc:
+            raise RuntimeError("Trusted execution authorization unavailable") from exc
+        if result.get("authorized") is not True:
+            reason = result.get("reason", "EXECUTION_POLICY_DENIED")
+            raise RuntimeError(f"Execution authorization denied: {reason}")
+        token = result.get("access_token")
+        if not isinstance(token, str) or not token.strip():
+            raise RuntimeError("Trusted execution authorization returned no token")
+        return token
