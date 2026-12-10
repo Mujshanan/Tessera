@@ -179,6 +179,9 @@ def test_cal_verification_exception_does_not_hide_solver_dispatch(tmp_path):
         def admit(self, **kwargs):
             return base_gate.admit(**kwargs)
 
+        def claim_dispatch(self, **kwargs):
+            return base_gate.claim_dispatch(**kwargs)
+
         def verify(self, **kwargs):
             raise RuntimeError("simulated verification transport failure")
 
@@ -335,7 +338,9 @@ def test_solver_failure_is_reported_and_never_releases(tmp_path, monkeypatch):
         gate.close()
 
 
-def test_pass_without_valid_ledger_closure_is_not_accepted():
+def test_pass_without_valid_ledger_closure_is_not_accepted(tmp_path):
+    base_gate = make_gate(tmp_path / "ifc-ir-invalid-closure.sqlite")
+
     class InvalidClosureGate:
         def admit(self, **kwargs):
             return {
@@ -350,6 +355,9 @@ def test_pass_without_valid_ledger_closure_is_not_accepted():
                 "cal_binding_hash": "a" * 64,
             }
 
+        def claim_dispatch(self, **kwargs):
+            return base_gate.claim_dispatch(**kwargs)
+
         def verify(self, **kwargs):
             return {
                 "status": "VERIFICATION_PASSED",
@@ -358,14 +366,17 @@ def test_pass_without_valid_ledger_closure_is_not_accepted():
                 "cal_ledger_valid": False,
             }
 
-    result = execute_ifc_ir_with_cal(
-        validated_fixture_ir(), cal_gate=InvalidClosureGate(),
-        revision_id="IFC-REV-001", run_id="IFC-RUN-INVALID-CLOSURE",
-        execution_authorization_verifier=verify_execution_authorization,
-    )
-    assert result["cal_verdict"] == "ABSTAIN"
-    assert result["solver_dispatched"] is True
-    assert result["release_status"] == "BLOCKED"
+    try:
+        result = execute_ifc_ir_with_cal(
+            validated_fixture_ir(), cal_gate=InvalidClosureGate(),
+            revision_id="IFC-REV-001", run_id="IFC-RUN-INVALID-CLOSURE",
+            execution_authorization_verifier=verify_execution_authorization,
+        )
+        assert result["cal_verdict"] == "ABSTAIN"
+        assert result["solver_dispatched"] is True
+        assert result["release_status"] == "BLOCKED"
+    finally:
+        base_gate.close()
 
 
 def test_dispatch_guard_is_persistent_across_gate_instances(tmp_path):
