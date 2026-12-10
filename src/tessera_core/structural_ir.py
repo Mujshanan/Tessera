@@ -267,12 +267,8 @@ class StructuralIR(StrictModel):
         issues: list[str] = []
         if self.assurance.validation_status != "VALIDATED":
             issues.append("IR_NOT_VALIDATED")
-        if self.assurance.engineering_approval == "APPROVED":
-            # An IR field is an assertion, not an authenticated approval event.
-            # Approval must be verified separately and bound to this exact IR hash.
-            issues.append("UNAUTHENTICATED_ENGINEERING_APPROVAL_FLAG")
-        else:
-            issues.append("ENGINEERING_INTERPRETATION_NOT_APPROVED")
+        # Engineer approval is a release gate, not a prerequisite for numerical
+        # verification. An IR approval flag is never treated as authenticated.
         if not self.supports:
             issues.append("NO_SUPPORTS_DEFINED")
         if not self.load_cases:
@@ -293,6 +289,22 @@ class StructuralIR(StrictModel):
         )
         if any(item.state == "AI_PROPOSED" for item in provenance_items):
             issues.append("UNREVIEWED_AI_PROPOSAL")
-        if any(item.state == "ENGINEER_APPROVED" for item in provenance_items):
-            issues.append("UNAUTHENTICATED_ENGINEER_APPROVAL_PROVENANCE")
         return issues
+
+    def release_admissibility_issues(self) -> list[str]:
+        """Return release blockers; approval assertions require external authentication."""
+        provenance_items = (
+            [item.provenance for item in self.nodes]
+            + [item.provenance for item in self.members]
+            + [item.provenance for item in self.surfaces]
+            + [item.provenance for item in self.connections]
+            + [item.provenance for item in self.supports]
+            + [item.provenance for item in self.materials]
+            + [item.provenance for item in self.sections]
+            + [item.provenance for item in self.nodal_loads]
+        )
+        if self.assurance.engineering_approval == "APPROVED" or any(
+            item.state == "ENGINEER_APPROVED" for item in provenance_items
+        ):
+            return ["UNAUTHENTICATED_ENGINEER_APPROVAL_ASSERTION"]
+        return ["ENGINEER_APPROVAL_REQUIRED"]
