@@ -156,8 +156,8 @@
         false
       ],
       "provenance": {
-        "state": "ENGINEER_APPROVED",
-        "approval_id": "APPROVAL-001"
+        "state": "SOURCE_EXPLICIT",
+        "source_entities": ["IFC-SUP1"]
       }
     },
     {
@@ -172,8 +172,8 @@
         false
       ],
       "provenance": {
-        "state": "ENGINEER_APPROVED",
-        "approval_id": "APPROVAL-001"
+        "state": "SOURCE_EXPLICIT",
+        "source_entities": ["IFC-SUP2"]
       }
     }
   ],
@@ -212,6 +212,6 @@
   "assurance": {
     "interpretation_status": "REVIEWED",
     "validation_status": "VALIDATED",
-    "engineering_approval": "APPROVED"
+    "engineering_approval": "NOT_APPROVED"
   }
 }
