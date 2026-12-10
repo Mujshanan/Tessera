@@ -61,8 +61,8 @@ Implemented in this branch:
 - Provenance root shape and trust/authentication consistency.
 - Included/excluded scope and unknown-risk register.
 - Canonical context fingerprint.
-- CAL admission abstention when context is missing or mismatched.
-- Context included in CAL admission input binding and Tessera evidence fingerprints.
+- CAL admission abstention when context is missing or mismatched, with machine-readable `CONTEXT_INCOMPLETE`, `CONTEXT_MISMATCH`, `CONTEXT_INVALID` and `CAL_ADMISSION_INPUT_INVALID` reason codes.
+- Context is explicit in the graph admission-node config (therefore included in graph identity/cache inputs), the CAL admission input binding and Tessera evidence fingerprints.
 - Tests for missing fields, unrecognized fields, false envelope claims, unsigned external trust, changed context and missing-context abstention.
 
 Not implemented or not claimed:
