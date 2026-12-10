@@ -143,7 +143,10 @@ point connections, `IfcRelConnectsStructuralActivity` relationships,
 load cases/groups, ordinary group assignments and factored group assignments.
 
 Supported normalization is intentionally restricted:
-- `IfcBoundaryNodeCondition` must define all six translational/rotational DOFs.
+- A point connection's optional `AppliedCondition` is converted only when it is
+  explicitly present. If it is absent, IFC defines no additional support at
+  that connection; Tessera does not invent a restraint. A present
+  `IfcBoundaryNodeCondition` must define all six translational/rotational DOFs.
   IFC4 Boolean `TRUE` is a fixed DOF and `FALSE` is free. Numeric stiffness
   values represent elastic springs and require explicit unit scales; the scale
   operation is recorded as external provenance. Unknown or unsupported DOFs
