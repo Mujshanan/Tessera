@@ -44,6 +44,14 @@ def _implementation_hashes() -> dict[str, str]:
         "ir_solver_adapter": root / "tessera_ifc" / "opensees_truss.py",
         "cal_orchestrator": Path(__file__).resolve(),
         "solver_adapter": root / "tessera_adapters" / "opensees_truss.py",
+        # CAL's client, child-process bootstrap, verifier and policy are part
+        # of the trusted execution path and must be covered by the same
+        # authorization binding as the IFC and solver adapters.
+        "cal_sidecar_client": root / "tessera_adapters" / "cal_engine.py",
+        "cal_sidecar_host": root / "tessera_adapters" / "cal_sidecar_host.py",
+        "cal_verifier": root / "tessera_adapters" / "cal_truss_verifier.py",
+        "cal_policy": root / "tessera_adapters" / "cal_structural_policy.json",
+        "cal_configuration": root / "tessera_adapters" / "cal_structural_integration.json",
     }
     result = {}
     for role, path in sorted(paths.items()):
