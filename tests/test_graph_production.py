@@ -52,7 +52,7 @@ def test_graph_native_truss_vertical_slice_creates_graph_bound_current_evidence(
     assert second["graph_fingerprint"] == result["graph_fingerprint"]
     assert second["report"]["execution_id"] != result["report"]["execution_id"]
     run_two_cache_hits = {
-        row[1] for row in store.db.execute(
+        row[0] for row in store.db.execute(
             "SELECT task_id FROM task_events WHERE run_id=? AND state='CACHE_HIT'",
             ("GRAPH-TRUSS-002",),
         ).fetchall()
