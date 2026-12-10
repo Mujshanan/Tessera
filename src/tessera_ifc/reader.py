@@ -277,6 +277,9 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
     if not relationships:
         issues.append("NO_EXPLICIT_STRUCTURAL_MEMBER_CONNECTION_RELATIONSHIPS")
     analysis_ids = {item["source_id"] for item in analysis_models}
+    analysis_model_assignments = [
+        item for item in group_assignments if item["relating_group"] in analysis_ids
+    ]
     grouped_objects = {
         obj_id
         for assignment in group_assignments
@@ -385,7 +388,7 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
         },
         "structural_entities": entities,
         "structural_relationships": relationships,
-        "analysis_model_assignments": group_assignments,
+        "analysis_model_assignments": analysis_model_assignments,
         "member_axes": member_axes,
         "connection_positions": connection_positions,
         "support_conditions": support_conditions,
@@ -400,7 +403,7 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
             "surface_members": len(surface_members),
             "connections": len(connections),
             "relationships": len(relationships),
-            "analysis_model_assignments": len(group_assignments),
+            "analysis_model_assignments": len(analysis_model_assignments),
             "member_axes": len(member_axes),
             "support_conditions": len(support_conditions),
             "structural_point_actions": len(structural_actions),
