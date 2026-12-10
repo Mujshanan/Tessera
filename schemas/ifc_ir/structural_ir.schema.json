@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Mujshanan/Tessera/blob/main/schemas/ifc_ir/structural_ir.schema.json",
+  "title": "Tessera IFC Structural Intermediate Representation",
+  "description": "Application-level contract; not an official buildingSMART IFC schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ir_schema",
+    "ir_version",
+    "project",
+    "source",
+    "nodes",
+    "assurance"
+  ],
+  "properties": {
+    "ir_schema": {
+      "const": "TESSERA-IFC-IR-001"
+    },
+    "ir_version": {
+      "const": "0.1.0"
+    },
+    "project": {
+      "type": "object"
+    },
+    "source": {
+      "type": "object"
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "members": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "surfaces": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "connections": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "systems": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "materials": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "supports": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "load_cases": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "nodal_loads": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "load_combinations": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "assurance": {
+      "type": "object"
+    }
+  }
+}
