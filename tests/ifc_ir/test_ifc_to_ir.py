@@ -144,3 +144,21 @@ def test_conversion_rejects_non_metre_or_non_local_coordinate_frame():
             material_by_member={guid: MATERIAL for guid in ["MEMBER-1", "MEMBER-2", "MEMBER-3"]},
             member_type_by_guid={guid: "TRUSS" for guid in ["MEMBER-1", "MEMBER-2", "MEMBER-3"]},
         )
+
+
+
+def test_member_classification_mapping_is_not_mislabeled_as_ifc_source_fact():
+    member_ids = ["MEMBER-1", "MEMBER-2", "MEMBER-3"]
+    ir = convert_inventory_to_ir(
+        truss_inventory(),
+        project=PROJECT,
+        source_revision="REV-1",
+        section_by_member={guid: SECTION for guid in member_ids},
+        material_by_member={guid: MATERIAL for guid in member_ids},
+        member_type_by_guid={guid: "TRUSS" for guid in member_ids},
+    )
+    assert all(member.provenance.state == "EXTERNALLY_MAPPED" for member in ir.members)
+    assert all(
+        member.provenance.rule_id == "EXPLICIT_MEMBER_TYPE_MAPPING"
+        for member in ir.members
+    )
