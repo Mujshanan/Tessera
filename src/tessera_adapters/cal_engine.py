@@ -332,6 +332,7 @@ class CALStructuralGate:
             "cal_task_id": admission.get("cal_task_id"),
             "cal_run_id": admission.get("cal_admission_id"),
             "cal_binding_hash": admission.get("cal_binding_hash"),
+            "cal_assurance_context_fingerprint": admission.get("cal_assurance_context_fingerprint"),
             "cal_ledger_head": ledger.get("event_hash"),
             "cal_ledger_valid": ledger.get("closure_valid", ledger.get("integrity_valid", False)),
             "cal_closure_valid": ledger.get("closure_valid", False),
