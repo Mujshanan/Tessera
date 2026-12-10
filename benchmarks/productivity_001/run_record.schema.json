@@ -171,6 +171,38 @@
         "string",
         "null"
       ]
+    },
+    "candidate_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "candidate_pass_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "candidate_fail_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "candidate_computed_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "wall_seconds": {
+      "type": "number",
+      "minimum": 0
+    },
+    "verification_calls": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "evidence_calls": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "report_calls": {
+      "type": "integer",
+      "minimum": 0
     }
   },
   "allOf": [
