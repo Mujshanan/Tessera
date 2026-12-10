@@ -199,8 +199,7 @@ def test_cal_admission_abstains_when_assurance_context_is_missing(tmp_path):
         assert admission["cal_verdict"] == "ABSTAIN"
         assert admission["cal_reason_code"] == "CONTEXT_INCOMPLETE"
         assert "assurance_context is required" in admission["cal_reason"]
-        events, integrity = read_cal_events(ledger_path)
-        assert integrity.valid
-        assert not [event for event in events if event.event_type == "cal.external.admitted"]
+        # The sidecar was never invoked, so no ledger database is created.
+        assert not ledger_path.exists()
     finally:
         gate.close()
