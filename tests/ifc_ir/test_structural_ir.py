@@ -75,7 +75,7 @@ def test_missing_engineering_approval_blocks_release_not_numerical_verification(
     data["assurance"]["engineering_approval"] = "NOT_APPROVED"
     ir = StructuralIR.model_validate(data)
     assert not any("APPROVAL" in issue for issue in ir.solver_admissibility_issues())
-    assert "ENGINEER_APPROVAL_REQUIRED" in ir.release_admissibility_issues()
+    assert "UNAUTHENTICATED_ENGINEER_APPROVAL_ASSERTION" in ir.release_admissibility_issues()
 
 
 def test_unknown_fields_are_rejected():
