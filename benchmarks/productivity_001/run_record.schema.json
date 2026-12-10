@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tessera.invalid/schemas/productivity-001-run-record.schema.json",
+  "title": "TB-PROD-001 Run Record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "benchmark_id",
+    "benchmark_version",
+    "arm",
+    "repetition",
+    "run_id",
+    "run_status",
+    "human_minutes",
+    "accepted_deliverables",
+    "compute_cost",
+    "rework_cost",
+    "currency",
+    "critical_false_acceptance",
+    "started_at",
+    "ended_at"
+  ],
+  "properties": {
+    "benchmark_id": {
+      "const": "TB-PROD-001"
+    },
+    "benchmark_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "arm": {
+      "enum": [
+        "control",
+        "treatment"
+      ]
+    },
+    "repetition": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_status": {
+      "enum": [
+        "completed",
+        "aborted",
+        "failed"
+      ]
+    },
+    "operator_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "ended_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "human_minutes": {
+      "type": "number",
+      "minimum": 0
+    },
+    "accepted_deliverables": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "compute_cost": {
+      "type": "number",
+      "minimum": 0
+    },
+    "rework_cost": {
+      "type": "number",
+      "minimum": 0
+    },
+    "currency": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 3
+    },
+    "currency_per_hour_conversion_rate": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "exclusiveMinimum": 0
+    },
+    "critical_false_acceptance": {
+      "type": "boolean"
+    },
+    "exact_solver_calls": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "independent_reference_calls": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "manual_corrections": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "recomputed_tasks": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reused_tasks": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "abstentions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "horizon_resets": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "fallbacks": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "verification_defects": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "input_fingerprint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "workflow_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "agent_model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "solver_identity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ruleset_fingerprint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evidence_digest": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "notes": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "run_status": {
+            "const": "completed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "accepted_deliverables": {
+            "minimum": 0
+          }
+        }
+      }
+    }
+  ]
+}
