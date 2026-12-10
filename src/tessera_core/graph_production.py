@@ -17,7 +17,7 @@ from tessera_core.assurance import (
     verify_evidence_record,
     verify_structural_results,
 )
-from tessera_core.graph_contract import NodeInstance, NodeType, PortSpec, WorkflowGraph
+from tessera_core.graph_contract import GraphEdge, NodeInstance, NodeType, PortSpec, WorkflowGraph
 from tessera_core.graph_runtime import GraphRuntime, NodeImplementation, NodeRegistry
 from tessera_core.workflow import ExecutionLedger, SQLiteWorkflowCache, WorkflowEngine
 
@@ -118,9 +118,7 @@ def build_truss_graph(snapshot: dict[str, Any], *, revision_id: str, run_id: str
         ("quantities", "quantities", "report", "quantities"),
     )
     for source, source_port, target, target_port in edges:
-        graph.connect(__import__(
-            "tessera_core.graph_contract", fromlist=["GraphEdge"]
-        ).GraphEdge(source, source_port, target, target_port))
+        graph.connect(GraphEdge(source, source_port, target, target_port))
     graph.validate()
     return graph
 
@@ -244,6 +242,7 @@ def make_truss_registry(*, store, project_id: str, branch: str,
             "reference": inputs["reference_result"],
             "quantities": inputs["quantities"],
             "verification": inputs["verification"],
+            "graph_fingerprint": graph_fp,
         })
         record = create_evidence_record(
             project_id=project_id,
@@ -256,6 +255,9 @@ def make_truss_registry(*, store, project_id: str, branch: str,
                 "load_case": stable_digest(inputs["load_case"]),
                 "quantities": stable_digest(inputs["quantities"]),
                 "rules": rules_fp,
+                "solver_result": stable_digest(inputs["solver_result"]),
+                "reference_result": stable_digest(inputs["reference_result"]),
+                "result_bundle": result_fp,
                 "graph_fingerprint": graph_fp,
             },
         )
