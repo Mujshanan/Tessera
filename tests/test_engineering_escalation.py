@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from tessera_core.escalation import (
@@ -30,6 +33,11 @@ def test_policy_manifest_is_stable_and_threshold_bound():
     changed = EscalationPolicy(near_limit_ratio=0.91)
     assert p1.manifest_sha256 == p2.manifest_sha256
     assert p1.manifest_sha256 != changed.manifest_sha256
+    manifest_path = Path(__file__).parents[1] / "tessera_adapters" / "engineering_escalation_policy_esc_001.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+    import hashlib
+    assert hashlib.sha256(canonical).hexdigest() == p1.manifest_sha256
 
 
 def test_abstain_overrides_reset_fail_and_near_limit():
@@ -44,7 +52,7 @@ def test_abstain_overrides_reset_fail_and_near_limit():
     ))
     assert [d.rule_id for d in decisions] == ["ESC-ABSTAIN"]
     assert decisions[0].severity == Severity.HARD_STOP
-    assert engine.aggregate_action(decisions) == WorkflowAction.HALT_BATCH
+    assert engine.aggregate_action(decisions) == WorkflowAction.HALT_CANDIDATE
 
 
 def test_single_reset_is_soft_hold_and_reanchors():
@@ -131,6 +139,15 @@ def test_reset_precedes_fail_bounds_and_near_limit_in_event_order():
         utilization_ratios={"ULS": 0.95},
     ))
     assert [d.rule_id for d in decisions] == ["ESC-RESET", "ESC-NEAR-LIMIT"]
+
+
+def test_candidate_manifest_digest_is_forwarded_to_cal_event():
+    digest = "c" * 64
+    decision = EngineeringEscalationEngine().evaluate(ctx(
+        candidate_manifest_sha256=digest,
+        utilization_ratios={"ULS": 0.95},
+    ))[0]
+    assert decision.to_event_dict()["candidate_manifest_sha256"] == digest
 
 
 def test_event_payload_is_compatible_with_cal_generic_event_shape():
