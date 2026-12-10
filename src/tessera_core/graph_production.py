@@ -301,17 +301,20 @@ def make_truss_registry(*, store, project_id: str, branch: str,
             "quantity_exclusions": inputs["quantities"]["exclusions"],
         }}
 
+    run_cache_scope = f"{project_id}:{revision_id}:{run_id}"
+    solver_cache_scope = run_cache_scope if cal_gate is not None else "shared"
+
     implementations = (
         ("project.structure", "tessera.builtin.structure", "tessera-core-0.1", structure_node),
         ("project.load_case", "tessera.builtin.load_case", "tessera-core-0.1", load_node),
         ("truss.model", "tessera.production.truss_model", "tessera-core-0.1", model_node),
-        ("cal.admission", "tessera.cal.structural_admission", "cal-client-0.1", admission_node, run_id),
-        ("solver.openseespy", "tessera.adapter.openseespy_truss", "openseespy-3.8.0.0", solver_node),
-        ("reference.direct_stiffness", "tessera.reference.direct_stiffness", "numpy-direct-stiffness", reference_node),
+        ("cal.admission", "tessera.cal.structural_admission", "cal-client-0.1", admission_node, run_cache_scope),
+        ("solver.openseespy", "tessera.adapter.openseespy_truss", "openseespy-3.8.0.0", solver_node, solver_cache_scope),
+        ("reference.direct_stiffness", "tessera.reference.direct_stiffness", "numpy-direct-stiffness", reference_node, solver_cache_scope),
         ("quantity.steel", "tessera.quantity.gross_steel", "tessera-quantity-0.1", quantity_node),
-        ("cal.reconciliation", "tessera.cal.structural_reconciliation", "cal-client-0.1", reconciliation_node, run_id),
-        ("cal.evidence", "tessera.cal.revision_bound_evidence", "cal-evidence-0.1", evidence_node, run_id),
-        ("report.engineer_review", "tessera.report.engineer_review", "tessera-report-0.1", report_node, run_id),
+        ("cal.reconciliation", "tessera.cal.structural_reconciliation", "cal-client-0.1", reconciliation_node, run_cache_scope),
+        ("cal.evidence", "tessera.cal.revision_bound_evidence", "cal-evidence-0.1", evidence_node, run_cache_scope),
+        ("report.engineer_review", "tessera.report.engineer_review", "tessera-report-0.1", report_node, run_cache_scope),
     )
     for item in implementations:
         type_id, implementation_ref, environment, handler = item[:4]
