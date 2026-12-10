@@ -151,6 +151,10 @@ def _support_condition(connection: Any) -> dict[str, Any] | None:
     values: dict[str, Any] = {}
     for attribute in _BOUNDARY_DOF_ATTRIBUTES:
         raw = getattr(condition, attribute, None)
+        if raw is not None and callable(getattr(raw, "is_a", None)):
+            wrapped_type = raw.is_a()
+            if wrapped_type in {"IfcBoolean", "IfcLinearStiffnessMeasure", "IfcRotationalStiffnessMeasure"}:
+                raw = getattr(raw, "wrappedValue", raw)
         if isinstance(raw, bool):
             values[attribute] = {"kind": "BOOLEAN", "value": raw}
         elif raw is None:
