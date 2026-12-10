@@ -488,3 +488,50 @@ def test_conversion_blocks_factored_load_case_combination_assignments():
             **_conversion_mappings(),
         )
     assert "LOAD_COMBINATION_FACTOR_ASSIGNMENT_UNSUPPORTED:COMBINATION-FACTOR-REL-1" in error.value.issues
+
+
+def test_conversion_blocks_nested_load_groups_and_self_weight_coefficients():
+    inventory = truss_inventory()
+    inventory["structural_entities"].append({
+        "source_id": "LOAD-CASE-1",
+        "ifc_type": "IfcStructuralLoadCase",
+        "predefinedType": "LOAD_CASE",
+        "name": "Dead load case",
+        "actionSource": "DEAD_LOAD_G",
+        "actionType": "PERMANENT_G",
+        "coefficient": 1.0,
+        "selfWeightCoefficients": [0.0, 0.0, -1.0],
+    })
+    inventory["structural_actions"] = [{
+        "source_action": "ACTION-1",
+        "action_type": "IfcStructuralPointAction",
+        "global_or_local": "GLOBAL_COORDS",
+        "destabilizing_load": False,
+        "applied_load_id": "STEP:920",
+        "applied_load_type": "IfcStructuralLoadSingleForce",
+        "components": {
+            "ForceX": 0.0, "ForceY": -100.0, "ForceZ": 0.0,
+            "MomentX": 0.0, "MomentY": 0.0, "MomentZ": 0.0,
+        },
+    }]
+    inventory["activity_relationships"] = [{
+        "source_id": "ACTIVITY-REL-1",
+        "relating_element": "NODE-C",
+        "related_activity": "ACTION-1",
+    }]
+    inventory["load_group_assignments"] = [{
+        "source_id": "LOAD-CASE-REL-1",
+        "load_group": "LOAD-CASE-1",
+        "actions": ["ACTION-1"],
+        "other_related_objects": ["NESTED-GROUP-1"],
+    }]
+    inventory["source"]["force_scale_to_n"] = 1.0
+    inventory["source"]["moment_scale_to_nm"] = 1.0
+    inventory["source"]["unit_assignment_id"] = "STEP:921"
+    with pytest.raises(IFCToIRBlocked) as error:
+        convert_inventory_to_ir(
+            inventory, project=PROJECT, source_revision="REV-1",
+            **_conversion_mappings(),
+        )
+    assert "NESTED_LOAD_GROUP_CONTENT_UNSUPPORTED:LOAD-CASE-1" in error.value.issues
+    assert "LOAD_CASE_SELF_WEIGHT_COEFFICIENTS_UNSUPPORTED:LOAD-CASE-1" in error.value.issues
