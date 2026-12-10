@@ -251,13 +251,23 @@ Execution sequence:
    tolerances and execution-authorization reference. If admission is denied,
    unavailable, malformed or bound to a different run, do not dispatch either
    solver.
-6. Only after admission, run OpenSeesPy and the independent direct-stiffness
+6. Atomically claim the `(project_id, revision_id, run_id)` tuple in a separate
+   persistent SQLite dispatch guard before solver dispatch. This prevents an
+   idempotent CAL admission response from causing a second solver execution.
+   A repeated run ID is rejected; after a crash following the claim, recovery
+   requires a new run ID or explicit operator reconciliation.
+7. Only after admission and the one-shot claim, run OpenSeesPy and the independent direct-stiffness
    reference; submit both results to CAL verification.
-7. Require PASS, valid ledger integrity and valid closure before reporting
+8. Require PASS, valid ledger integrity and valid closure before reporting
    `READY_FOR_ENGINEER_REVIEW`. A solver failure, FAIL, ABSTAIN, invalid
    closure or unavailable sidecar blocks release. If CAL verification fails
    after solver dispatch, the result records that dispatch occurred and does
    not misreport the run as undispatched.
+
+The dispatch guard is separate from the CAL evidence ledger. It is a local
+replay-prevention control, not tamper-evident storage, WORM storage or a
+distributed lock; multi-host execution requires a shared transactional guard or
+CAL-native one-shot admission semantics.
 
 The execution-authorization callback is not the final design-release approval.
 After numerical PASS, `approval_status` remains `AWAITING_ENGINEER` and
