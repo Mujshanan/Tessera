@@ -148,16 +148,17 @@ Supported normalization is intentionally restricted:
   values represent elastic springs and require explicit unit scales; the scale
   operation is recorded as external provenance. Unknown or unsupported DOFs
   block conversion.
-- Support conditions are expressed in the point connection's local axes. This
-  slice normalizes only identity-aligned connection axes; rotated local support
-  frames block rather than being treated as global restraints.
+- Support conditions are interpreted using `IfcStructuralPointConnection.ConditionCoordinateSystem`, not the product's `ObjectPlacement` rotation. If the condition coordinate system is omitted, IFC4 defines support axes parallel to the analysis-model global axes and the Boolean DOFs can be normalized. Any explicit condition coordinate system is blocked in this slice until its full frame is transformed and verified.
 - Member-to-connection `IfcRelConnectsStructuralMember.AppliedCondition`,
   additional connection conditions and their coordinate systems are inventoried
   and block conversion because release semantics are not implemented.
 - Point actions must target one explicit point connection, use
   `GLOBAL_COORDS`, reference `IfcStructuralLoadSingleForce`, and be assigned to
-  exactly one explicit load group. Analysis-model shared placements are not
-  transformed in this slice and therefore block global-coordinate load import.
+  exactly one explicit `IfcStructuralLoadCase` with `PredefinedType=LOAD_CASE`.
+  Generic load groups, nested load groups, user-defined groupings and load
+  combinations are not flattened into load cases. Analysis-model shared
+  placements are not transformed in this slice and therefore block
+  global-coordinate load import.
 - Force and torque scales are read from the IFC project unit assignment where
   available. Otherwise, explicit external scales are required and bound into
   provenance. Conflicting external scales are rejected.
@@ -166,8 +167,8 @@ Supported normalization is intentionally restricted:
   Destabilizing point actions are blocked pending a stability review.
 
 The current IFC4 fixture includes three point connections with explicit Boolean
-boundary conditions, one global nodal point action, one load group and its
-activity/assignment relationships. It converts to a proposed IR containing
+boundary conditions, one global nodal point action, one explicit IFC4 structural
+load case and its activity/assignment relationships. It converts to a proposed IR containing
 supports, a load case and a nodal load. It is still not solver-admissible because
 validation and authenticated engineer approval are separate gates. Distributed
 loads, member/surface actions, local-coordinate load transforms, arbitrary
