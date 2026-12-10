@@ -82,6 +82,10 @@ def test_ifc_ir_cal_admits_before_solver_and_closes_evidence(tmp_path):
         assert result["execution_authorization_status"] == "AUTHENTICATED"
         assert result["execution_authorization"]["pre_authorization_input_hash"]
         assert result["execution_authorization"]["implementation_hashes_hash"]
+        assert {
+            "cal_sidecar_client", "cal_sidecar_host", "cal_verifier",
+            "cal_policy", "cal_configuration",
+        }.issubset(result["implementation_hashes"])
         assert result["approval_status"] == "AWAITING_ENGINEER"
         assert result["release_status"] == "READY_FOR_ENGINEER_REVIEW"
     finally:
@@ -235,3 +239,128 @@ def test_execution_authorization_must_bind_exact_input_and_implementation(tmp_pa
         assert result["cal_reason"] == "EXECUTION_AUTHORIZATION_BINDING_MISMATCH"
     finally:
         gate.close()
+
+
+
+def test_duplicate_run_id_is_rejected_before_second_solver_dispatch(tmp_path):
+    ir = validated_fixture_ir()
+    gate = make_gate(tmp_path / "ifc-ir-replay.sqlite")
+    try:
+        first = execute_ifc_ir_with_cal(
+            ir, cal_gate=gate, revision_id="IFC-REV-REPLAY", run_id="IFC-RUN-REPLAY",
+            execution_authorization_verifier=verify_execution_authorization,
+        )
+        assert first["cal_verdict"] == "PASS", first
+
+        replay = execute_ifc_ir_with_cal(
+            ir, cal_gate=gate, revision_id="IFC-REV-REPLAY", run_id="IFC-RUN-REPLAY",
+            execution_authorization_verifier=verify_execution_authorization,
+        )
+        assert replay["cal_verdict"] == "ABSTAIN"
+        assert replay["solver_dispatched"] is False
+        assert replay["release_status"] == "BLOCKED"
+    finally:
+        gate.close()
+
+
+def test_unavailable_cal_sidecar_prevents_solver_dispatch(tmp_path, monkeypatch):
+    gate = make_gate(tmp_path / "ifc-ir-sidecar-unavailable.sqlite")
+
+    def unavailable(*args, **kwargs):
+        raise OSError("simulated sidecar launch failure")
+
+    monkeypatch.setattr("tessera_adapters.cal_engine.subprocess.run", unavailable)
+    try:
+        result = execute_ifc_ir_with_cal(
+            validated_fixture_ir(), cal_gate=gate,
+            revision_id="IFC-REV-001", run_id="IFC-RUN-SIDECAR-OFFLINE",
+            execution_authorization_verifier=verify_execution_authorization,
+        )
+        assert result["cal_verdict"] == "ABSTAIN"
+        assert result["solver_dispatched"] is False
+        assert result["release_status"] == "BLOCKED"
+    finally:
+        gate.close()
+
+
+def test_malformed_cal_admission_response_prevents_solver_dispatch():
+    class MalformedAdmissionGate:
+        def admit(self, **kwargs):
+            return {
+                "status": "ADMITTED",
+                "cal_verdict": "ADMIT",
+                "run_id": kwargs["run_id"],
+                "cal_task_id": (
+                    f'{kwargs["project_id"]}:{kwargs["revision_id"]}:'
+                    f'{kwargs["run_id"]}:structural-reconciliation'
+                ),
+                # Missing admission ID and binding hash are intentional.
+            }
+
+        def verify(self, **kwargs):
+            raise AssertionError("verification must not run after malformed admission")
+
+    result = execute_ifc_ir_with_cal(
+        validated_fixture_ir(), cal_gate=MalformedAdmissionGate(),
+        revision_id="IFC-REV-001", run_id="IFC-RUN-MALFORMED-ADMISSION",
+        execution_authorization_verifier=verify_execution_authorization,
+    )
+    assert result["cal_verdict"] == "ABSTAIN"
+    assert result["cal_reason"] == "CAL_ADMISSION_BINDING_MISMATCH"
+    assert result["solver_dispatched"] is False
+    assert result["release_status"] == "BLOCKED"
+
+
+def test_solver_failure_is_reported_and_never_releases(tmp_path, monkeypatch):
+    gate = make_gate(tmp_path / "ifc-ir-solver-failure.sqlite")
+
+    def solver_failure(*args, **kwargs):
+        raise RuntimeError("simulated OpenSeesPy failure")
+
+    monkeypatch.setattr("tessera_ifc.governed_execution.run_opensees", solver_failure)
+    try:
+        result = execute_ifc_ir_with_cal(
+            validated_fixture_ir(), cal_gate=gate,
+            revision_id="IFC-REV-001", run_id="IFC-RUN-SOLVER-FAILURE",
+            execution_authorization_verifier=verify_execution_authorization,
+        )
+        assert result["cal_verdict"] != "PASS"
+        assert result["solver_dispatched"] is True
+        assert result["solver_succeeded"] is False
+        assert "simulated OpenSeesPy failure" in result["solver_error"]
+        assert result["release_status"] == "BLOCKED"
+    finally:
+        gate.close()
+
+
+def test_pass_without_valid_ledger_closure_is_not_accepted():
+    class InvalidClosureGate:
+        def admit(self, **kwargs):
+            return {
+                "status": "ADMITTED",
+                "cal_verdict": "ADMIT",
+                "run_id": kwargs["run_id"],
+                "cal_task_id": (
+                    f'{kwargs["project_id"]}:{kwargs["revision_id"]}:'
+                    f'{kwargs["run_id"]}:structural-reconciliation'
+                ),
+                "cal_admission_id": "TEST-ADMISSION",
+                "cal_binding_hash": "a" * 64,
+            }
+
+        def verify(self, **kwargs):
+            return {
+                "status": "VERIFICATION_PASSED",
+                "cal_verdict": "PASS",
+                "cal_closure_valid": False,
+                "cal_ledger_valid": False,
+            }
+
+    result = execute_ifc_ir_with_cal(
+        validated_fixture_ir(), cal_gate=InvalidClosureGate(),
+        revision_id="IFC-REV-001", run_id="IFC-RUN-INVALID-CLOSURE",
+        execution_authorization_verifier=verify_execution_authorization,
+    )
+    assert result["cal_verdict"] == "ABSTAIN"
+    assert result["solver_dispatched"] is True
+    assert result["release_status"] == "BLOCKED"
