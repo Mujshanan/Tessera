@@ -17,10 +17,14 @@ def approved_fixture_ir():
     # The normalized benchmark fixture is deliberately adjusted to an explicit
     # planar truss support model. Approval state is set for the test only; CAL
     # still requires a separate host authorization grant.
-    for support in data["supports"]:
-        support["restrained_dofs"] = [True, True, True, False, False, False]
+    data["supports"][0]["restrained_dofs"] = [True, True, True, False, False, False]
     data["supports"][1]["restrained_dofs"] = [False, True, True, False, False, False]
-    data["supports"][2]["restrained_dofs"] = [False, False, True, False, False, False]
+    data["supports"].append({
+        "id": "SUP3",
+        "node_id": "N3",
+        "restrained_dofs": [False, False, True, False, False, False],
+        "provenance": {"state": "SOURCE_EXPLICIT", "source_entities": ["SUP3"]},
+    })
     data["assurance"] = {
         "interpretation_status": "REVIEWED",
         "validation_status": "VALIDATED",
@@ -138,5 +142,19 @@ def test_changed_source_or_ir_changes_analysis_binding(tmp_path):
         assert first["cal_verdict"] == second["cal_verdict"] == "PASS"
         assert first["analysis_input_hash"] != second["analysis_input_hash"]
         assert first["structural_ir_hash"] != second["structural_ir_hash"]
+    finally:
+        gate.close()
+
+
+def test_missing_approval_verifier_fails_closed_before_solver_dispatch(tmp_path):
+    gate = make_gate(tmp_path / "ifc-ir-no-approval-verifier.sqlite")
+    try:
+        result = execute_ifc_ir_with_cal(
+            approved_fixture_ir(), cal_gate=gate,
+            revision_id="IFC-REV-001", run_id="IFC-RUN-NO-APPROVAL-VERIFIER",
+        )
+        assert result["cal_verdict"] == "ABSTAIN"
+        assert result["solver_dispatched"] is False
+        assert result["cal_reason"] == "AUTHENTICATED_ENGINEER_APPROVAL_VERIFIER_REQUIRED"
     finally:
         gate.close()
