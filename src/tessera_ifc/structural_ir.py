@@ -313,6 +313,9 @@ def convert_inventory_to_ir(
             if action.get("global_or_local") != "GLOBAL_COORDS":
                 blockers.append(f"POINT_ACTION_REQUIRES_GLOBAL_COORDINATES:{action_id}")
                 continue
+            if action.get("destabilizing_load") is not False:
+                blockers.append(f"POINT_ACTION_DESTABILIZING_STATUS_NOT_EXPLICITLY_FALSE:{action_id}")
+                continue
             if action.get("applied_load_type") != "IfcStructuralLoadSingleForce":
                 blockers.append(f"UNSUPPORTED_APPLIED_LOAD_TYPE:{action_id}")
                 continue
@@ -336,6 +339,11 @@ def convert_inventory_to_ir(
             if not action_source:
                 blockers.append(f"LOAD_GROUP_ACTION_SOURCE_MISSING:{group_id}")
                 continue
+            coefficient = group.get("coefficient")
+            if (not isinstance(coefficient, (int, float)) or isinstance(coefficient, bool)
+                or not isfinite(float(coefficient)) or coefficient <= 0):
+                blockers.append(f"LOAD_GROUP_COEFFICIENT_MISSING_OR_INVALID:{group_id}")
+                continue
             load_case_id = f"IFC-LOADCASE:{group_id}"
             if load_case_id not in ir_load_cases:
                 ir_load_cases[load_case_id] = LoadCase(
@@ -357,17 +365,19 @@ def convert_inventory_to_ir(
                     ],
                     rule_id=mapping_id if scale_is_external else None,
                     note=(
-                        "Load components normalized using explicit external unit mapping."
+                        ("Load components normalized using explicit external unit mapping; "
+                         f"load-group coefficient {coefficient} applied.")
                         if scale_is_external else
-                        "Load component scales extracted from the IFC project unit assignment."
+                        ("Load component scales extracted from the IFC project unit assignment; "
+                         f"load-group coefficient {coefficient} applied.")
                     ),
                 )
                 ir_nodal_loads.append(NodalLoad(
                     id=f"IFC-NODAL-LOAD:{action_id}",
                     load_case_id=load_case_id,
                     node_id=f"IFC-NODE:{target_id}",
-                    force_n=[float(value) * float(force_scale) for value in raw_values[:3]],
-                    moment_nm=[float(value) * float(moment_scale) for value in raw_values[3:]],
+                    force_n=[float(value) * float(force_scale) * float(coefficient) for value in raw_values[:3]],
+                    moment_nm=[float(value) * float(moment_scale) * float(coefficient) for value in raw_values[3:]],
                     provenance=load_provenance,
                 ))
 
