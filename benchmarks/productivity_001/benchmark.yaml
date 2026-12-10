@@ -1,0 +1,68 @@
+benchmark_id: TB-PROD-001
+version: "0.1"
+status: protocol
+description: >
+  Controlled comparison of conventional AI plus MCP and Tessera plus CAL
+  on the same structural candidate-generation, analysis, revision, and
+  evidence-production tasks.
+
+arms:
+  - id: control
+    label: Conventional AI + MCP
+  - id: treatment
+    label: Tessera + CAL
+
+stages:
+  - id: calibration
+    candidate_count: 1
+    fixture: existing_three_member_2d_truss
+    purpose: instrumentation_and_protocol_check
+    productivity_claim_eligible: false
+  - id: candidate_batch
+    candidate_count: 100
+    fixture: small_structural_framing_or_truss
+    purpose: repeated_candidate_study
+    include_cases:
+      - ordinary
+      - near_boundary
+      - deliberately_invalid
+  - id: revision_challenge
+    changes:
+      - section_property
+      - geometry
+      - load
+    purpose: dependency_invalidation_and_reuse
+
+controls:
+  same_reference_solver: true
+  same_solver_version: true
+  same_independent_reference_check: true
+  same_candidate_inputs: true
+  same_acceptance_criteria: true
+  same_compute_class_where_practicable: true
+  counterbalanced_operator_crossover: recommended
+  minimum_repetitions_per_arm: 3
+
+surrogates:
+  enabled_in_primary_comparison: false
+  separate_qualified_surrogate_ablation: true
+  strict_break_even_required: true
+  predictions_can_certify_candidates: false
+
+primary_metric:
+  name: human_hours_per_accepted_deliverable
+  unit: hours_per_accepted_deliverable
+
+cost_accounting:
+  currency: USD
+  currency_per_hour_conversion_rate: null
+  require_raw_cost_components: true
+
+acceptance:
+  require_input_completeness: true
+  require_geometry_and_model_validity: true
+  require_exact_reference_analysis: true
+  require_independent_numerical_reconciliation: true
+  require_traceability: true
+  require_engineer_review: true
+  critical_false_acceptance_blocks_productivity_claim: true
