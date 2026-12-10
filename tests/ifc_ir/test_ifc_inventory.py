@@ -74,3 +74,20 @@ def test_relationship_endpoints_are_preserved():
         "relating_member": "member-guid",
         "related_connection": "connection-guid",
     }]
+
+def test_read_ifc_uses_optional_ifcopenshell_parser(tmp_path, monkeypatch):
+    import sys
+    from types import ModuleType
+
+    from tessera_ifc.reader import read_ifc
+
+    source = tmp_path / "model.ifc"
+    source.write_bytes(b"ISO-10303-21;")
+    fake_module = ModuleType("ifcopenshell")
+    fake_module.open = lambda filename: FakeModel({})
+    monkeypatch.setitem(sys.modules, "ifcopenshell", fake_module)
+
+    result = read_ifc(source)
+    assert result["source"]["file_sha256"]
+    assert result["source"]["byte_length"] == len(b"ISO-10303-21;")
+    assert result["status"] == "INCOMPLETE"
