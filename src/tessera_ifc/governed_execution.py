@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from tessera_adapters.opensees_truss import direct_stiffness, run_opensees
@@ -31,6 +32,25 @@ def _canonical_hash(value: Any) -> str:
         ensure_ascii=False, allow_nan=False,
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _implementation_hashes() -> dict[str, str]:
+    """Hash the code that interprets IFC, builds IR and maps it to the solver."""
+    root = Path(__file__).resolve().parents[1]
+    paths = {
+        "ifc_reader": root / "tessera_ifc" / "reader.py",
+        "ir_converter": root / "tessera_ifc" / "structural_ir.py",
+        "ir_contract": root / "tessera_core" / "structural_ir.py",
+        "ir_solver_adapter": root / "tessera_ifc" / "opensees_truss.py",
+        "cal_orchestrator": Path(__file__).resolve(),
+        "solver_adapter": root / "tessera_adapters" / "opensees_truss.py",
+    }
+    result = {}
+    for role, path in sorted(paths.items()):
+        if not path.is_file() or path.is_symlink():
+            raise FileNotFoundError(f"Implementation artifact unavailable: {role}")
+        result[role] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return result
 
 
 def _abstained(reason: str, *, admission: Mapping[str, Any] | None = None) -> dict[str, Any]:
@@ -124,8 +144,14 @@ def execute_ifc_ir_with_cal(
         return _abstained("ENGINEER_APPROVAL_BINDING_MISMATCH")
 
     model = translated["model"]
+    try:
+        implementation_hashes = _implementation_hashes()
+    except OSError as exc:
+        return _abstained(f"IMPLEMENTATION_ATTESTATION_UNAVAILABLE:{type(exc).__name__}")
+
     load_case = {
         "load_case_id": translated["load_case_id"],
+        "implementation_hashes": implementation_hashes,
         "load_N": translated["load_N"],
         "load_node": model["load_node"],
         "direction": "GLOBAL_Y_NEGATIVE",
@@ -138,6 +164,7 @@ def execute_ifc_ir_with_cal(
         },
         "analysis_input_hash": _canonical_hash({
             "model": model,
+            "implementation_hashes": implementation_hashes,
             "load_N": translated["load_N"],
             "load_case_id": translated["load_case_id"],
             "source_ifc_sha256": ir.source.file_sha256,
@@ -286,6 +313,7 @@ def execute_ifc_ir_with_cal(
         "source_ifc_sha256": ir.source.file_sha256,
         "structural_ir_hash": translated["structural_ir_hash"],
         "analysis_input_hash": load_case["analysis_input_hash"],
+        "implementation_hashes": implementation_hashes,
         "solver_result": solver_result,
         "reference_result": reference_result,
         "approval_status": "AWAITING_ENGINEER",
