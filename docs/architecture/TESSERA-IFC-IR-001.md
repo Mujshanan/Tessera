@@ -53,27 +53,51 @@ Any engineering-relevant change creates a new hash. Downstream evidence must be 
 
 Use IFC structural entities and relationships where present, including `IfcStructuralAnalysisModel`, `IfcStructuralCurveMember`, `IfcStructuralSurfaceMember`, structural connections, `IfcRelConnectsStructuralMember`, `IfcBoundaryCondition`, and structural load entities. Preserve placement and local-condition coordinate systems. Do not assume all IFC models contain a complete structural analysis model.
 
-## IFC-IR-002A: explicit structural inventory reader
+## IFC-IR-002A: explicit structural inventory and geometry extraction
 
-The first IfcOpenShell integration slice is available in `src/tessera_ifc/reader.py`.
-It inventories explicit structural analysis models, curve/surface members,
-connections, actions, load groups and selected relationship endpoints while
-preserving source GUIDs (or STEP identifiers where GlobalId is not defined)
-and hashing the original file bytes.
+The optional IfcOpenShell integration in `src/tessera_ifc/reader.py` inventories
+explicit structural analysis models, curve/surface members, structural
+connections, member-connection relationships, and `IfcRelAssignsToGroup`
+membership. It preserves source GUIDs (or STEP identifiers where applicable)
+and hashes the original IFC bytes.
 
-This reader is deliberately **not** a complete IFC-to-IR converter. It does not
-derive axes, node coordinates, section properties, materials, boundary
-conditions or loads. It returns `INCOMPLETE` with explicit issues rather than
-inventing missing engineering information. Install the optional dependency with
-`pip install -e ".[ifc,test]"`.
+The first geometry scope is intentionally narrow:
+- A curve member must have exactly one representation with identifier `Axis`.
+- That representation must contain exactly one `IfcPolyline`.
+- The polyline must contain at least two Cartesian points.
+- The reader resolves the member object placement using IfcOpenShell's placement
+  utility and converts project length units to metres.
+- Explicit point-connection placements are extracted as coordinates in metres.
+- Unsupported or missing axis representations are reported as normalization
+  issues; no architectural element intersections are promoted to nodes.
 
-The test suite now writes and reopens a real IFC4 STEP fixture through IfcOpenShell.
-It verifies extraction of an explicit structural analysis model, one curve member,
-one point connection, and their structural-member relationship. This validates
-basic entity/relationship inventory only; it does not validate geometry extraction
-or solver-ready normalization.
+This is an extraction primitive, not a general geometry kernel. The initial
+IFC4 truss fixture exercises three members, three point connections, explicit
+member-to-connection links, analysis-model group assignment, and axis geometry.
+Curved members, mapped representations, arbitrary curve types, eccentricities,
+releases, profiles, material assignments, boundary conditions and loads remain
+out of scope.
+
+## IFC-IR-002B: fail-closed inventory-to-IR conversion
+
+`src/tessera_ifc/structural_ir.py` converts only when:
+1. The source structural inventory is complete.
+2. Every explicit curve member has a supported two-point Axis polyline.
+3. Every point connection has an extracted placement.
+4. Each member has exactly two distinct explicit structural connection links.
+5. The two connection coordinates match the member Axis endpoints within a
+   caller-specified tolerance.
+6. Section, material and member-type mappings are supplied explicitly.
+
+Missing or mismatched data raises `IFCToIRBlocked` with stable issue codes.
+The adapter does not infer section, material, member classification, support,
+load, connection rigidity or engineer approval. Its output is always
+`PROPOSED / NOT_VALIDATED / NOT_APPROVED`. Supports and loads remain empty and
+therefore block solver admissibility until supplied through a separately
+reviewed engineering input path.
 
 ## First benchmark: IFC-IR-001A
+
 
 A normalized three-member planar truss fixture is used to validate the IR contract before implementing the general IFC importer. The fixture is a contract-level structural IR fixture, not a claim that a complete IFC physical-file parser has been validated.
 
@@ -100,8 +124,8 @@ The IR must not contain OpenSeesPy element tags or other solver-specific identif
 - Version 0.1.0 is a first contract slice, not complete IFC coverage.
 - IFC ingestion, geometric kernel validation, member eccentricities, releases, diaphragms, distributed loads, combinations and surface meshing need additional benchmarked support.
 - The current JSON Schema file describes the interchange envelope; Pydantic models are the detailed runtime validator for this draft.
-- The truss fixture is a normalized IR JSON fixture, not a validated IFC STEP fixture.
+- The normalized IR JSON fixture and the generated IFC4 STEP fixture are distinct test artifacts; the latter exercises only the explicitly supported extraction scope.
 - The previously reported workflow run could not be retrieved by commit SHA during the current audit. Do not treat the earlier 77/77 test claim as independently verified until a matching GitHub Actions run is visible.
 
 
-CI note: The integration branch installs the optional IfcOpenShell extra in the Python test matrix and includes a real IFC4 structural-entity extraction test. Geometry, units, section/material properties, supports, loads, and solver-ready topology remain separate acceptance work.
+CI note: The integration branch installs the optional IfcOpenShell extra in the Python test matrix. The latest IFC4 fixture now covers model grouping, three explicit curve members, three point connections, member relationships, and Axis polylines. The inventory-to-IR adapter has unit tests for explicit mappings and endpoint consistency. The exact latest-head CI result is still pending; do not claim the integration is verified until both Python jobs pass.
