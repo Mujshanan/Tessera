@@ -11,6 +11,7 @@ import json
 from typing import Any
 
 from tessera_core import production
+from tessera_core.assurance_context import make_truss_assurance_context
 from tessera_core.assurance import (
     create_evidence_record,
     stable_digest,
@@ -168,6 +169,14 @@ def make_truss_registry(*, store, project_id: str, branch: str,
                 model=inputs["model"],
                 load_case=inputs["load_case"],
                 tolerances=tolerances,
+                assurance_context=make_truss_assurance_context(
+                    project_id=project_id,
+                    revision_id=revision_id,
+                    snapshot=store.get_revision(revision_id)["snapshot"],
+                    model=inputs["model"],
+                    load_case=inputs["load_case"],
+                    ruleset=production.CAL_RULESET,
+                ),
             )
         if admission.get("status") != "ADMITTED":
             raise RuntimeError(
