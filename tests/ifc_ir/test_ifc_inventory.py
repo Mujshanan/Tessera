@@ -158,7 +158,7 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
             RotationalStiffnessY=typed_dofs[4],
             RotationalStiffnessZ=typed_dofs[5],
         )
-        connections[index].Condition = condition
+        connections[index].AppliedCondition = condition
         boundary_conditions.append(condition)
 
     pairs = [(0, 1), (1, 2), (2, 0)]
