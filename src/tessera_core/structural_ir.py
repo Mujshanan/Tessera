@@ -262,6 +262,22 @@ class StructuralIR(StrictModel):
     def structural_ir_hash(self) -> str:
         return hashlib.sha256(self.canonical_json().encode("utf-8")).hexdigest()
 
+    def _all_provenance_items(self) -> list[Provenance]:
+        """Collect provenance from every IR collection that carries it."""
+        return (
+            [item.provenance for item in self.nodes]
+            + [item.provenance for item in self.members]
+            + [item.provenance for item in self.surfaces]
+            + [item.provenance for item in self.connections]
+            + [item.provenance for item in self.systems]
+            + [item.provenance for item in self.materials]
+            + [item.provenance for item in self.sections]
+            + [item.provenance for item in self.supports]
+            + [item.provenance for item in self.load_cases]
+            + [item.provenance for item in self.nodal_loads]
+            + [item.provenance for item in self.assumptions]
+        )
+
     def solver_admissibility_issues(self) -> list[str]:
         """Return preflight blockers; this is not a CAL verdict or design check."""
         issues: list[str] = []
@@ -277,32 +293,16 @@ class StructuralIR(StrictModel):
             issues.append("NO_NODAL_LOADS_DEFINED")
         if any(item.status == "UNRESOLVED" for item in self.assumptions):
             issues.append("UNRESOLVED_ASSUMPTION")
-        provenance_items = (
-            [item.provenance for item in self.nodes]
-            + [item.provenance for item in self.members]
-            + [item.provenance for item in self.surfaces]
-            + [item.provenance for item in self.connections]
-            + [item.provenance for item in self.supports]
-            + [item.provenance for item in self.materials]
-            + [item.provenance for item in self.sections]
-            + [item.provenance for item in self.nodal_loads]
-        )
+        provenance_items = self._all_provenance_items()
         if any(item.state == "AI_PROPOSED" for item in provenance_items):
             issues.append("UNREVIEWED_AI_PROPOSAL")
+        if any(item.state == "ENGINEER_APPROVED" for item in provenance_items):
+            issues.append("UNAUTHENTICATED_ENGINEER_APPROVAL_PROVENANCE")
         return issues
 
     def release_admissibility_issues(self) -> list[str]:
         """Return release blockers; approval assertions require external authentication."""
-        provenance_items = (
-            [item.provenance for item in self.nodes]
-            + [item.provenance for item in self.members]
-            + [item.provenance for item in self.surfaces]
-            + [item.provenance for item in self.connections]
-            + [item.provenance for item in self.supports]
-            + [item.provenance for item in self.materials]
-            + [item.provenance for item in self.sections]
-            + [item.provenance for item in self.nodal_loads]
-        )
+        provenance_items = self._all_provenance_items()
         if self.assurance.engineering_approval == "APPROVED" or any(
             item.state == "ENGINEER_APPROVED" for item in provenance_items
         ):
