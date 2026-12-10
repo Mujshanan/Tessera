@@ -210,3 +210,28 @@ def test_ir_approval_assertion_does_not_authorize_release(tmp_path):
         assert result["release_status"] == "BLOCKED"
     finally:
         gate.close()
+
+
+def test_execution_authorization_must_bind_exact_input_and_implementation(tmp_path):
+    gate = make_gate(tmp_path / "ifc-ir-auth-binding.sqlite")
+
+    def mismatched_authorization(**context):
+        return {
+            "valid": True,
+            "authorization_id": "TEST-AUTHORIZATION-BAD",
+            "principal_id": "test-engineer",
+            **context,
+            "pre_authorization_input_hash": "0" * 64,
+        }
+
+    try:
+        result = execute_ifc_ir_with_cal(
+            approved_fixture_ir(), cal_gate=gate,
+            revision_id="IFC-REV-001", run_id="IFC-RUN-AUTH-BINDING",
+            execution_authorization_verifier=mismatched_authorization,
+        )
+        assert result["cal_verdict"] == "ABSTAIN"
+        assert result["solver_dispatched"] is False
+        assert result["cal_reason"] == "EXECUTION_AUTHORIZATION_BINDING_MISMATCH"
+    finally:
+        gate.close()
