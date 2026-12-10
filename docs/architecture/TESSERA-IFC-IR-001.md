@@ -149,8 +149,9 @@ Supported normalization is intentionally restricted:
   `IfcBoundaryNodeCondition` must define all six translational/rotational DOFs.
   IFC4 Boolean `TRUE` is a fixed DOF and `FALSE` is free. Numeric stiffness
   values represent elastic springs and require explicit unit scales; the scale
-  operation is recorded as external provenance. Unknown or unsupported DOFs
-  block conversion.
+  operation is recorded as external provenance. The mapping record ID and
+  mapping-rule ID are retained; explicit source references supplied by the
+  mapping are preserved. Unknown or unsupported DOFs block conversion.
 - IFC defines `IfcStructuralConnection.AppliedCondition` in the local coordinate
   directions of the connection object. This slice normalizes only when the
   connection object's placement axes align with the global axes. Rotated local
@@ -172,9 +173,14 @@ Supported normalization is intentionally restricted:
 - Force and torque scales are read from the IFC project unit assignment where
   available. Otherwise, explicit external scales are required and bound into
   provenance. Conflicting external scales are rejected.
-- The load-group `ActionSource`, `ActionType` and positive `Coefficient` are
-  retained; the coefficient is applied to the six force/moment components.
-  Destabilizing point actions are blocked pending a stability review.
+- The load-case `ActionSource`, `ActionType` and finite positive `Coefficient`
+  are retained; the coefficient is applied to the six force/moment components.
+  A nonzero `SelfWeightCoefficients` vector is blocked because self-weight
+  generation is not implemented. Destabilizing point actions are blocked.
+- External force/torque unit mappings require finite positive scales, explicit
+  unit labels and a mapping ID. If the IFC unit assignment already provides a
+  scale, a conflicting external scale is rejected. The exact scale, label,
+  mapping ID and load-case coefficient are recorded in load provenance.
 
 The current IFC4 fixture includes three point connections with explicit Boolean
 boundary conditions, one global nodal point action, one explicit IFC4 structural
