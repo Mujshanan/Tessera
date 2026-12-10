@@ -48,6 +48,20 @@ def test_graph_native_truss_vertical_slice_creates_graph_bound_current_evidence(
     assert evidence["integrity_valid"] is True
     assert store.execution_status(result["report"]["execution_id"])["status"] == "CURRENT"
 
+    second = workflow.run(revision, "GRAPH-TRUSS-002")
+    assert second["graph_fingerprint"] == result["graph_fingerprint"]
+    assert second["report"]["execution_id"] != result["report"]["execution_id"]
+    run_two_cache_hits = {
+        row[1] for row in store.db.execute(
+            "SELECT task_id FROM task_events WHERE run_id=? AND state='CACHE_HIT'",
+            ("GRAPH-TRUSS-002",),
+        ).fetchall()
+    }
+    assert {"structure", "load_case", "model", "quantities"}.issubset(run_two_cache_hits)
+    assert {"admission", "solver", "reference", "verification", "evidence", "report"}.isdisjoint(
+        run_two_cache_hits
+    )
+
 
 def test_graph_native_revision_changes_invalidate_only_dependent_calculations():
     store = ProjectVersionStore()
