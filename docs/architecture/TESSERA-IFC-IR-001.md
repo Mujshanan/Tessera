@@ -78,8 +78,7 @@ This is an extraction primitive, not a general geometry kernel. The initial
 IFC4 truss fixture exercises three members, three point connections, explicit
 member-to-connection links, analysis-model group assignment, and axis geometry.
 Curved members, mapped representations, arbitrary curve types, eccentricities,
-releases, profiles, material assignments, boundary conditions and loads remain
-out of scope.
+profiles and material assignments remain out of scope.
 
 ## IFC-IR-002B: fail-closed inventory-to-IR conversion
 
@@ -99,9 +98,7 @@ load, connection rigidity or engineer approval. External section, material and
 member-type mappings are labeled `EXTERNALLY_MAPPED`; IFC-extracted node and
 geometry provenance remains `SOURCE_EXPLICIT`. Invalid tolerance or malformed
 coordinates produce stable blockers. Its output is always
-`PROPOSED / NOT_VALIDATED / NOT_APPROVED`. Supports and loads remain empty and
-therefore block solver admissibility until supplied through a separately
-reviewed engineering input path.
+`PROPOSED / NOT_VALIDATED / NOT_APPROVED`.
 
 ## First benchmark: IFC-IR-001A
 
@@ -136,3 +133,42 @@ The IR must not contain OpenSeesPy element tags or other solver-specific identif
 
 
 CI note: GitHub Actions run #325 (commit `fd0929d8e1ffab60a35543daf5b72eb984eae830`) passed on Python 3.12 and 3.13 after the provenance, approval-assertion, tolerance and malformed-coordinate regression tests were added. This verifies the repository test suite at that code commit, not general IFC coverage, authenticated approval, solver reconciliation or engineering adequacy.
+
+
+## IFC-IR-002C: explicit point supports and nodal point actions
+
+The IFC reader inventories `IfcStructuralConnection.AppliedCondition` for
+point connections, `IfcRelConnectsStructuralActivity` relationships,
+`IfcStructuralPointAction` with `IfcStructuralLoadSingleForce`, and
+`IfcStructuralLoadGroup` assignments.
+
+Supported normalization is intentionally restricted:
+- `IfcBoundaryNodeCondition` must define all six translational/rotational DOFs.
+  IFC4 Boolean `TRUE` is a fixed DOF and `FALSE` is free. Numeric stiffness
+  values represent elastic springs and require explicit unit scales; the scale
+  operation is recorded as external provenance. Unknown or unsupported DOFs
+  block conversion.
+- Support conditions are expressed in the point connection's local axes. This
+  slice normalizes only identity-aligned connection axes; rotated local support
+  frames block rather than being treated as global restraints.
+- Member-to-connection `IfcRelConnectsStructuralMember.AppliedCondition`,
+  additional connection conditions and their coordinate systems are inventoried
+  and block conversion because release semantics are not implemented.
+- Point actions must target one explicit point connection, use
+  `GLOBAL_COORDS`, reference `IfcStructuralLoadSingleForce`, and be assigned to
+  exactly one explicit load group. Analysis-model shared placements are not
+  transformed in this slice and therefore block global-coordinate load import.
+- Force and torque scales are read from the IFC project unit assignment where
+  available. Otherwise, explicit external scales are required and bound into
+  provenance. Conflicting external scales are rejected.
+- The load-group `ActionSource`, `ActionType` and positive `Coefficient` are
+  retained; the coefficient is applied to the six force/moment components.
+  Destabilizing point actions are blocked pending a stability review.
+
+The current IFC4 fixture includes three point connections with explicit Boolean
+boundary conditions, one global nodal point action, one load group and its
+activity/assignment relationships. It converts to a proposed IR containing
+supports, a load case and a nodal load. It is still not solver-admissible because
+validation and authenticated engineer approval are separate gates. Distributed
+loads, member/surface actions, local-coordinate load transforms, arbitrary
+support orientations, member releases and load combinations remain out of scope.
