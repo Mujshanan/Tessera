@@ -351,6 +351,7 @@ class TrussProductionWorkflow:
                 "load_case": stable_digest(load_case),
                 "quantities": stable_digest(quantities),
                 "rules": rules_fp,
+                "assurance_context": verification.get("cal_assurance_context_fingerprint"),
             },
         )
         execution_id = self.store.record_execution(
