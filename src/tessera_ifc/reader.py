@@ -27,6 +27,7 @@ RELATION_TYPES = (
     "IfcRelConnectsWithRealizingElements",
     "IfcRelConnectsStructuralActivity",
     "IfcRelAssignsToGroup",
+    "IfcRelAssignsToGroupByFactor",
 )
 
 
@@ -281,6 +282,7 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
 
     relationships: list[dict[str, Any]] = []
     group_assignments: list[dict[str, Any]] = []
+    factor_group_assignments: list[dict[str, Any]] = []
     activity_relationships: list[dict[str, Any]] = []
     for ifc_type in RELATION_TYPES:
         try:
@@ -323,7 +325,7 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
                     "relating_element": _entity_id(relating) if relating is not None else None,
                     "related_activity": _entity_id(activity) if activity is not None else None,
                 })
-            elif relationship_type == "IfcRelAssignsToGroup":
+            elif relationship_type in {"IfcRelAssignsToGroup", "IfcRelAssignsToGroupByFactor"}:
                 group = getattr(rel, "RelatingGroup", None)
                 related_objects = getattr(rel, "RelatedObjects", ()) or ()
                 assignment = {
@@ -332,9 +334,17 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
                     "relating_group": _entity_id(group) if group is not None else None,
                     "related_objects": sorted(_entity_id(obj) for obj in related_objects),
                 }
-                group_assignments.append(assignment)
+                if relationship_type == "IfcRelAssignsToGroupByFactor":
+                    factor = getattr(rel, "Factor", None)
+                    if callable(getattr(factor, "is_a", None)) and hasattr(factor, "wrappedValue"):
+                        factor = factor.wrappedValue
+                    assignment["factor"] = _finite_number(factor)
+                    factor_group_assignments.append(assignment)
+                else:
+                    group_assignments.append(assignment)
     relationships.sort(key=lambda item: (item["ifc_type"], item["source_id"]))
     group_assignments.sort(key=lambda item: item["source_id"])
+    factor_group_assignments.sort(key=lambda item: item["source_id"])
     activity_relationships.sort(key=lambda item: item["source_id"])
 
     analysis_models = [item for item in entities if item["ifc_type"] == "IfcStructuralAnalysisModel"]
@@ -502,6 +512,7 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
         "structural_actions": structural_actions,
         "activity_relationships": activity_relationships,
         "load_group_assignments": load_group_assignments,
+        "factor_group_assignments": factor_group_assignments,
         "support_issues": sorted(support_issues),
         "load_issues": sorted(load_issues),
         "counts": {
@@ -515,6 +526,7 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
             "support_conditions": len(support_conditions),
             "structural_point_actions": len(structural_actions),
             "load_groups": len(load_groups),
+            "factor_group_assignments": len(factor_group_assignments),
             "activity_relationships": len(activity_relationships),
         },
         "status": "INCOMPLETE" if inventory_incomplete else "INVENTORIED_NOT_NORMALIZED",
