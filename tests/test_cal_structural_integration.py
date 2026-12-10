@@ -175,3 +175,31 @@ def test_host_authorization_denial_blocks_solver_dispatch(tmp_path):
     finally:
         gate.close()
         store.close()
+
+
+
+def test_cal_admission_abstains_when_assurance_context_is_missing(tmp_path):
+    ledger_path = tmp_path / "missing-context-ledger.sqlite"
+    gate = make_gate(ledger_path)
+    try:
+        admission = gate.admit(
+            project_id="P-MISSING-CONTEXT",
+            revision_id="R-1",
+            run_id="RUN-MISSING-CONTEXT",
+            model_fingerprint="a" * 64,
+            model={"nodes": {}, "members": []},
+            load_case={"load_N": 100.0},
+            tolerances={
+                "displacement_m": 1e-10,
+                "reaction_N": 1e-5,
+                "axial_force_N": 1e-5,
+            },
+        )
+        assert admission["status"] == "VERIFICATION_ABSTAINED"
+        assert admission["cal_verdict"] == "ABSTAIN"
+        assert "assurance_context is required" in admission["cal_reason"]
+        events, integrity = read_cal_events(ledger_path)
+        assert integrity.valid
+        assert not [event for event in events if event.event_type == "cal.external.admitted"]
+    finally:
+        gate.close()
