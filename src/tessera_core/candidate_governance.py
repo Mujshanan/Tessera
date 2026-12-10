@@ -83,6 +83,7 @@ class CandidateEvaluation:
     cal_status: CALStatus
     horizon_status: HorizonStatus
     reference_run_id: str | None = None
+    cal_evidence_ref: str | None = None
     surrogate_screened: bool = False
 
     def validate(self) -> None:
@@ -111,6 +112,11 @@ class CandidateEvaluation:
                 raise ValueError("REFERENCE_RESULT_REQUIRES_RUN_ID")
         elif self.reference_run_id is not None:
             raise ValueError("UNRUN_REFERENCE_CANNOT_CARRY_RUN_ID")
+        if self.cal_status in {CALStatus.PASS, CALStatus.FAIL}:
+            if not isinstance(self.cal_evidence_ref, str) or not self.cal_evidence_ref.strip():
+                raise ValueError("DECISIVE_CAL_RESULT_REQUIRES_EVIDENCE")
+        elif self.cal_evidence_ref is not None:
+            raise ValueError("NONDECISIVE_CAL_RESULT_CANNOT_CARRY_EVIDENCE_REF")
         if not isinstance(self.surrogate_screened, bool):
             raise TypeError("SURROGATE_SCREENED_MUST_BE_BOOLEAN")
 
