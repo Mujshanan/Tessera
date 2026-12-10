@@ -146,7 +146,7 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     support_dofs = [
         (True, True, True, False, False, False),
         (False, True, True, False, False, False),
-        (False, True, True, False, False, False),
+        (False, False, True, False, False, False),
     ]
     boundary_conditions = []
     for index, dofs in enumerate(support_dofs):
