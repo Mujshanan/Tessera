@@ -61,6 +61,7 @@ class ExecutionAuthorizationBroker:
         policy_evaluator: Callable[..., Mapping[str, Any]],
         token_issuer: Callable[..., str],
         audience: str,
+        client_id: str,
         allowed_operations: frozenset[str] = frozenset({"structural.reconcile"}),
         token_lifetime_seconds: int = 300,
         audit_sink: Callable[[Mapping[str, Any]], Any] | None = None,
@@ -69,6 +70,8 @@ class ExecutionAuthorizationBroker:
             raise TypeError("Trusted policy_evaluator and token_issuer are required")
         if not isinstance(audience, str) or not audience.strip():
             raise ValueError("A non-empty execution API audience is required")
+        if not isinstance(client_id, str) or not client_id.strip():
+            raise ValueError("A trusted broker client_id is required")
         if (
             isinstance(token_lifetime_seconds, bool)
             or not isinstance(token_lifetime_seconds, int)
@@ -86,6 +89,7 @@ class ExecutionAuthorizationBroker:
         self.policy_evaluator = policy_evaluator
         self.token_issuer = token_issuer
         self.audience = audience
+        self.client_id = client_id
         self.allowed_operations = frozenset(allowed_operations)
         self.token_lifetime_seconds = token_lifetime_seconds
         self.audit_sink = audit_sink
@@ -148,6 +152,7 @@ class ExecutionAuthorizationBroker:
             "sub": subject,
             "jti": authorization_id,
             "aud": self.audience,
+            "client_id": self.client_id,
             "scope": "execute",
             "policy_decision_id": decision["decision_id"],
         }
