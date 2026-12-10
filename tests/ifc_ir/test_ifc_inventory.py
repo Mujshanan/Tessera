@@ -92,32 +92,81 @@ def test_read_ifc_uses_optional_ifcopenshell_parser(tmp_path, monkeypatch):
     assert result["source"]["byte_length"] == len(b"ISO-10303-21;")
     assert result["status"] == "INCOMPLETE"
 
-def test_real_ifcopenshell_parser_extracts_explicit_structural_entities(tmp_path):
+def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     ifcopenshell = pytest.importorskip("ifcopenshell")
     source = tmp_path / "structural-truss.ifc"
     model = ifcopenshell.file(schema="IFC4")
+
+    origin = model.createIfcCartesianPoint((0.0, 0.0, 0.0))
+    world = model.createIfcAxis2Placement3D(origin, None, None)
+    context = model.createIfcGeometricRepresentationContext(
+        "Model", "Model", 3, 1e-5, world, None
+    )
+    metre = model.createIfcSIUnit(UnitType="LENGTHUNIT", Name="METRE")
+    units = model.createIfcUnitAssignment([metre])
+    model.create_entity(
+        "IfcProject",
+        GlobalId=ifcopenshell.guid.new(),
+        Name="Truss test project",
+        RepresentationContexts=[context],
+        UnitsInContext=units,
+    )
 
     analysis = model.create_entity(
         "IfcStructuralAnalysisModel",
         GlobalId=ifcopenshell.guid.new(),
         Name="Three-member truss analysis",
+        PredefinedType="LOADING_3D",
     )
-    member = model.create_entity(
-        "IfcStructuralCurveMember",
+    coordinates = [(0.0, 0.0, 0.0), (3.0, 0.0, 0.0), (1.5, 2.0, 0.0)]
+    connections = []
+    for index, xyz in enumerate(coordinates):
+        point = model.createIfcCartesianPoint(xyz)
+        placement = model.createIfcAxis2Placement3D(point, None, None)
+        local = model.createIfcLocalPlacement(None, placement)
+        connections.append(model.create_entity(
+            "IfcStructuralPointConnection",
+            GlobalId=ifcopenshell.guid.new(),
+            Name=f"Node {index + 1}",
+            ObjectPlacement=local,
+        ))
+
+    pairs = [(0, 1), (1, 2), (2, 0)]
+    members = []
+    for index, (i, j) in enumerate(pairs):
+        points = [
+            model.createIfcCartesianPoint(coordinates[i]),
+            model.createIfcCartesianPoint(coordinates[j]),
+        ]
+        curve = model.createIfcPolyline(points)
+        shape = model.createIfcShapeRepresentation(
+            context, "Axis", "Curve3D", [curve]
+        )
+        product_shape = model.createIfcProductDefinitionShape(
+            None, None, [shape]
+        )
+        member = model.create_entity(
+            "IfcStructuralCurveMember",
+            GlobalId=ifcopenshell.guid.new(),
+            Name=f"Truss member {index + 1}",
+            PredefinedType="PIN_JOINED_MEMBER",
+            Axis=model.createIfcDirection((0.0, 0.0, 1.0)),
+            Representation=product_shape,
+        )
+        members.append(member)
+        for node_index in (i, j):
+            model.create_entity(
+                "IfcRelConnectsStructuralMember",
+                GlobalId=ifcopenshell.guid.new(),
+                RelatingStructuralMember=member,
+                RelatedStructuralConnection=connections[node_index],
+            )
+
+    assignment = model.create_entity(
+        "IfcRelAssignsToGroup",
         GlobalId=ifcopenshell.guid.new(),
-        Name="Truss member 1",
-        PredefinedType="PIN_JOINED_MEMBER",
-    )
-    connection = model.create_entity(
-        "IfcStructuralPointConnection",
-        GlobalId=ifcopenshell.guid.new(),
-        Name="Truss node 1",
-    )
-    relationship = model.create_entity(
-        "IfcRelConnectsStructuralMember",
-        GlobalId=ifcopenshell.guid.new(),
-        RelatingStructuralMember=member,
-        RelatedStructuralConnection=connection,
+        RelatedObjects=members + connections,
+        RelatingGroup=analysis,
     )
     model.write(str(source))
 
@@ -125,20 +174,25 @@ def test_real_ifcopenshell_parser_extracts_explicit_structural_entities(tmp_path
 
     result = read_ifc(source)
     assert result["source"]["ifc_schema"].upper() == "IFC4"
-    assert result["source"]["byte_length"] > 0
-    assert result["source"]["file_sha256"]
-    assert result["counts"] == {
-        "analysis_models": 1,
-        "curve_members": 1,
-        "surface_members": 0,
-        "relationships": 1,
+    assert result["source"]["length_scale_to_m"] == pytest.approx(1.0)
+    assert result["counts"]["analysis_models"] == 1
+    assert result["counts"]["curve_members"] == 3
+    assert result["counts"]["connections"] == 3
+    assert result["counts"]["member_axes"] == 3
+    assert result["counts"]["analysis_model_assignments"] == 1
+    assert result["analysis_model_assignments"][0]["source_id"] == assignment.GlobalId
+    assert set(result["analysis_model_assignments"][0]["related_objects"]) == {
+        item.GlobalId for item in members + connections
     }
-    assert result["structural_entities"][0]["source_id"] == analysis.GlobalId
-    assert result["structural_relationships"] == [{
-        "source_id": relationship.GlobalId,
-        "ifc_type": "IfcRelConnectsStructuralMember",
-        "relating_member": member.GlobalId,
-        "related_connection": connection.GlobalId,
-    }]
+    assert len(result["structural_relationships"]) == 6
+    axes = {item["source_member"]: item for item in result["member_axes"]}
+    assert set(axes) == {item.GlobalId for item in members}
+    for member, (i, j) in zip(members, pairs):
+        axis = axes[member.GlobalId]
+        assert axis["point_count"] == 2
+        assert axis["start_m"] == pytest.approx(list(coordinates[i]))
+        assert axis["end_m"] == pytest.approx(list(coordinates[j]))
     assert result["status"] == "INVENTORIED_NOT_NORMALIZED"
-    assert "GEOMETRY_NOT_NORMALIZED" in result["issues"]
+    assert "STRUCTURAL_ITEMS_NOT_ASSIGNED_TO_ANALYSIS_MODEL" not in result["issues"]
+    assert "SECTION_AND_MATERIAL_ASSIGNMENTS_NOT_NORMALIZED" in result["issues"]
+    assert "SUPPORTS_AND_LOADS_NOT_NORMALIZED" in result["issues"]
