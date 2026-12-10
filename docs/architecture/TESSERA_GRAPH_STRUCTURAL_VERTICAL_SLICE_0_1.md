@@ -2,6 +2,10 @@
 
 **Status:** implemented as a draft integration prototype on the node-graph contract branch. It is not a production structural-design approval system.
 
+## Assurance-boundary threat model
+
+The cross-cutting threat model and adversarial review checklist are defined in [`CAL_ASSURANCE_BOUNDARY_THREAT_MODEL_0_1.md`](../assurance/CAL_ASSURANCE_BOUNDARY_THREAT_MODEL_0_1.md). The current fixture demonstrates only the subset listed below; it does not close circular-grounding, nonconvex-boundary, representation-drift, full context-regime, or unmodeled-risk threats.
+
 ## Purpose
 
 This milestone connects Tessera's canonical typed graph and GraphRuntime to the existing three-member 2D truss production fixture. It demonstrates that the graph is executable through registered operations, while preserving the existing solver, independent reference calculation, CAL boundary, revision store and engineer-review hold.
