@@ -240,7 +240,12 @@ def execute_ifc_ir_with_cal(
         return _abstained(
             f"CAL_DISPATCH_CLAIM_FAILED:{type(exc).__name__}", admission=admission
         )
-    if not isinstance(dispatch_claim, Mapping) or dispatch_claim.get("claimed") is not True:
+    if (
+        not isinstance(dispatch_claim, Mapping)
+        or dispatch_claim.get("claimed") is not True
+        or not isinstance(dispatch_claim.get("claim_id"), str)
+        or not dispatch_claim.get("claim_id")
+    ):
         reason = (
             dispatch_claim.get("reason", "CAL_DISPATCH_CLAIM_REJECTED")
             if isinstance(dispatch_claim, Mapping) else "CAL_DISPATCH_CLAIM_RESPONSE_INVALID"
