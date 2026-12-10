@@ -1,6 +1,6 @@
 # Tessera Node Graph Contract 0.1
 
-**Status:** implemented graph-specification prototype; execution bridge and visual editor are not yet implemented.
+**Status:** graph specification, in-process compiler and three-member structural vertical slice are implemented as draft prototypes; visual editor and production isolation are not implemented.
 
 ## 1. Decision
 
@@ -85,8 +85,7 @@ A successful graph execution means only that the declared operations completed. 
 ## 7. Limitations of 0.1
 
 Not implemented:
-- Graph-to-WorkflowEngine compiler/dispatcher.
-- Node implementation registry and plugin signing/trust policy.
+- Persistent, signed node implementation registry and plugin trust policy.
 - JSON Schema export/import and schema migration.
 - Rich semantic engineering types, dimensional algebra and coordinate frames.
 - Fan-in/merge nodes, streaming ports, conditional branches, loops and subworkflow invocation.
@@ -101,16 +100,15 @@ The current validator also uses one producer per input port. Multi-source aggreg
 
 `tests/test_graph_contract.py` covers deterministic topological order and fingerprinting, canonical serialization, exact unit/type matching, explicit conversion requirement, missing or invalid literal inputs, duplicate producers, cycles, unknown ports and exact node type versions.
 
-These tests validate the graph contract only. They do not demonstrate an end-to-end graph execution, solver correctness or engineering assurance.
+The graph contract tests validate serialization and static checks. The separate graph-production tests exercise registered execution, OpenSeesPy, independent direct stiffness, CAL, revision invalidation and evidence gating. They remain integration-fixture tests, not proof of general structural correctness or code compliance.
 
-## 9. Next implementation gates
+## 9. Implementation gates
 
-1. Add a controlled node registry mapping `(type_id, version)` to installed implementation packages.
-2. Implement a compiler from validated WorkflowGraph to the existing WorkflowEngine.
-3. Test a complete input → OpenSeesPy truss → independent reference → CAL → report graph.
-4. Bind graph and node implementation fingerprints to execution records and CAL evidence.
-5. Add semantic engineering schemas and explicit conversion nodes.
-6. Only then implement the visual editor against the stable serialized contract.
+1. The in-process allowlist and graph-to-WorkflowEngine compiler are implemented.
+2. The graph-native OpenSeesPy → independent reference → CAL → evidence → report vertical slice is implemented in `src/tessera_core/graph_production.py`.
+3. Tessera evidence and execution result fingerprints include the graph fingerprint and solver/reference result fingerprints.
+4. The CAL sidecar protocol still needs a distinct graph-fingerprint field and validation before this can be called a CAL-signed graph attestation.
+5. Remaining gates are semantic engineering schemas, explicit conversion nodes, signed package registry, sandboxed execution, durable graph templates, and visual editor.
 
 
 ## 10. Graph-to-engine compiler prototype
@@ -139,3 +137,12 @@ The compiler does not yet implement:
 - a production UI or durable graph store.
 
 A successful graph run indicates that registered handlers completed and satisfied the declared primitive output shape. It does not imply CAL PASS, physical validity, code compliance or engineer approval.
+
+
+## 12. Graph-native structural vertical slice
+
+See `docs/architecture/TESSERA_GRAPH_STRUCTURAL_VERTICAL_SLICE_0_1.md`.
+
+The graph now drives the three-member truss workflow through separately registered structure/load inputs, model generation, CAL admission, OpenSeesPy, independent direct stiffness, quantity takeoff, CAL reconciliation, revision-bound evidence and engineer-review reporting. Load-only and section-property revision tests check selective cache reuse and invalidation. Corrupted solver results and CAL authorization denial are required to block evidence and reporting.
+
+The current sidecar protocol does not yet attest the graph fingerprint as a first-class CAL field. Tessera binds it in its own evidence/result fingerprints. The runtime remains an in-process trusted-code prototype, and no visual editor or production sandbox is implied.
