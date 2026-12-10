@@ -17,6 +17,11 @@ import tempfile
 from typing import Any, Mapping
 import uuid
 
+from tessera_core.assurance_context import (
+    assurance_context_fingerprint,
+    validate_assurance_context,
+)
+
 
 _OPERATION = "structural.reconcile"
 _PROTOCOL = "cal.external-assurance/1"
@@ -192,11 +197,23 @@ class CALStructuralGate:
         workflow_fingerprint: str | None = None,
         load_case: Mapping[str, Any],
         tolerances: Mapping[str, float],
+        assurance_context: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         task_id = f"{project_id}:{revision_id}:{run_id}:structural-reconciliation"
         try:
+            if assurance_context is None:
+                raise ValueError("assurance_context is required for CAL admission")
+            context = validate_assurance_context(assurance_context)
+            if (
+                context["identity"]["project_id"] != project_id
+                or context["identity"]["revision_id"] != revision_id
+            ):
+                raise ValueError("assurance context identity does not match the execution")
+            context_fingerprint = assurance_context_fingerprint(context)
             inputs_payload = {
                 "model": model, "load_case": load_case, "tolerances": tolerances,
+                "assurance_context": context,
+                "assurance_context_fingerprint": context_fingerprint,
             }
             if workflow_fingerprint is not None:
                 if not isinstance(workflow_fingerprint, str) or not workflow_fingerprint.strip():
@@ -261,6 +278,7 @@ class CALStructuralGate:
             "cal_binding_hash": response["binding_hash"],
             "cal_ledger_valid": True, "cal_ledger_head": response["ledger"]["event_hash"],
             "cal_manifest_hash": attestation["manifest_hash"],
+            "cal_assurance_context_fingerprint": context_fingerprint,
             "run_id": run_id,
         }
 
