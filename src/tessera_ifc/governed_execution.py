@@ -55,6 +55,7 @@ def _implementation_hashes() -> dict[str, str]:
         "cal_verifier": root / "tessera_adapters" / "cal_truss_verifier.py",
         "cal_policy": root / "tessera_adapters" / "cal_structural_policy.json",
         "cal_configuration": root / "tessera_adapters" / "cal_structural_integration.json",
+        "oidc_authorization": root / "tessera_adapters" / "oidc_authorization.py",
     }
     result = {}
     for role, path in sorted(paths.items()):
@@ -77,6 +78,8 @@ def _runtime_environment() -> dict[str, Any]:
         "scipy",
         "ifcopenshell",
         "cal-certified-automation-loop",
+        "PyJWT",
+        "cryptography",
     )
     versions: dict[str, str | None] = {}
     for name in distributions:
