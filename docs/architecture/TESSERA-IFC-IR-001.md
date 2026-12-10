@@ -67,9 +67,11 @@ conditions or loads. It returns `INCOMPLETE` with explicit issues rather than
 inventing missing engineering information. Install the optional dependency with
 `pip install -e ".[ifc,test]"`.
 
-The current tests use isolated parser-shaped test doubles. A real IFC4 STEP
-fixture and an IfcOpenShell-backed integration test are still required before
-claiming physical-file ingestion is validated.
+The test suite now writes and reopens a real IFC4 STEP fixture through IfcOpenShell.
+It verifies extraction of an explicit structural analysis model, one curve member,
+one point connection, and their structural-member relationship. This validates
+basic entity/relationship inventory only; it does not validate geometry extraction
+or solver-ready normalization.
 
 ## First benchmark: IFC-IR-001A
 
@@ -102,4 +104,4 @@ The IR must not contain OpenSeesPy element tags or other solver-specific identif
 - The previously reported workflow run could not be retrieved by commit SHA during the current audit. Do not treat the earlier 77/77 test claim as independently verified until a matching GitHub Actions run is visible.
 
 
-CI note: The integration branch now installs the optional IfcOpenShell extra in the Python test matrix and includes a real-parser IFC4 smoke test. The smoke test confirms parser/schema ingestion only; structural-member extraction and geometry normalization remain separate acceptance work.
+CI note: The integration branch installs the optional IfcOpenShell extra in the Python test matrix and includes a real IFC4 structural-entity extraction test. Geometry, units, section/material properties, supports, loads, and solver-ready topology remain separate acceptance work.
