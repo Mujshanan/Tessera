@@ -375,3 +375,46 @@ def test_conversion_blocks_eccentric_member_connection_relationships():
             inventory, project=PROJECT, source_revision="REV-1",
             **_conversion_mappings(),
         )
+
+
+def test_conversion_rejects_generic_load_group_as_load_case():
+    inventory = truss_inventory()
+    inventory["structural_entities"].append({
+        "source_id": "LOAD-GROUP-1",
+        "ifc_type": "IfcStructuralLoadGroup",
+        "predefinedType": "LOAD_GROUP",
+        "name": "Live load group",
+        "actionSource": "LIVE_LOAD_Q",
+        "actionType": "VARIABLE_Q",
+        "coefficient": 1.0,
+    })
+    inventory["structural_actions"] = [{
+        "source_action": "ACTION-1",
+        "action_type": "IfcStructuralPointAction",
+        "global_or_local": "GLOBAL_COORDS",
+        "destabilizing_load": False,
+        "applied_load_id": "STEP:902",
+        "applied_load_type": "IfcStructuralLoadSingleForce",
+        "components": {
+            "ForceX": 0.0, "ForceY": -100.0, "ForceZ": 0.0,
+            "MomentX": 0.0, "MomentY": 0.0, "MomentZ": 0.0,
+        },
+    }]
+    inventory["activity_relationships"] = [{
+        "source_id": "ACTIVITY-REL-1",
+        "relating_element": "NODE-C",
+        "related_activity": "ACTION-1",
+    }]
+    inventory["load_group_assignments"] = [{
+        "source_id": "LOAD-GROUP-REL-1",
+        "load_group": "LOAD-GROUP-1",
+        "actions": ["ACTION-1"],
+    }]
+    inventory["source"]["force_scale_to_n"] = 1.0
+    inventory["source"]["moment_scale_to_nm"] = 1.0
+    with pytest.raises(IFCToIRBlocked) as error:
+        convert_inventory_to_ir(
+            inventory, project=PROJECT, source_revision="REV-1",
+            **_conversion_mappings(),
+        )
+    assert "POINT_ACTION_REQUIRES_EXPLICIT_IFC_LOAD_CASE:ACTION-1:LOAD-GROUP-1" in error.value.issues
