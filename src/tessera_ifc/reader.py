@@ -302,6 +302,23 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
         import ifcopenshell.util.placement as placement_util
         import ifcopenshell.util.unit as unit_util
         length_scale = float(unit_util.calculate_unit_scale(model))
+        force_scale_to_n = None
+        moment_scale_to_nm = None
+        unit_assignment_id = None
+        projects = model.by_type("IfcProject")
+        if len(projects) == 1 and getattr(projects[0], "UnitsInContext", None) is not None:
+            unit_assignment = projects[0].UnitsInContext
+            unit_assignment_id = _entity_id(unit_assignment)
+            declared_units = tuple(getattr(unit_assignment, "Units", ()) or ())
+            declared_types = {str(getattr(unit, "UnitType", "")) for unit in declared_units}
+            try:
+                if "FORCEUNIT" in declared_types:
+                    force_scale_to_n = float(unit_util.calculate_unit_scale(model, "FORCEUNIT"))
+                if "TORQUEUNIT" in declared_types:
+                    moment_scale_to_nm = float(unit_util.calculate_unit_scale(model, "TORQUEUNIT"))
+            except (AttributeError, RuntimeError, TypeError, ValueError):
+                force_scale_to_n = None
+                moment_scale_to_nm = None
         if not (length_scale > 0):
             raise ValueError("IFC project length unit scale is not positive")
         for member in model.by_type("IfcStructuralCurveMember"):
@@ -385,6 +402,9 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
             "file_sha256": hashlib.sha256(source_bytes).hexdigest(),
             "byte_length": len(source_bytes),
             "length_scale_to_m": length_scale,
+            "unit_assignment_id": unit_assignment_id,
+            "force_scale_to_n": force_scale_to_n,
+            "moment_scale_to_nm": moment_scale_to_nm,
         },
         "structural_entities": entities,
         "structural_relationships": relationships,
