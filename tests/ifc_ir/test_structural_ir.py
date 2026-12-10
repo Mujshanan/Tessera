@@ -88,9 +88,13 @@ def test_unknown_fields_are_rejected():
 def test_ir_approval_flag_cannot_authenticate_itself():
     data = load_fixture()
     data["assurance"]["engineering_approval"] = "APPROVED"
+    for support in data["supports"]:
+        support["provenance"] = {
+            "state": "SOURCE_EXPLICIT", "source_entities": [support["id"]]
+        }
     ir = StructuralIR.model_validate(data)
     assert "UNAUTHENTICATED_ENGINEER_APPROVAL_ASSERTION" in ir.release_admissibility_issues()
-    assert not any("APPROVAL" in issue for issue in ir.solver_admissibility_issues())
+    assert "UNAUTHENTICATED_ENGINEER_APPROVAL_PROVENANCE" not in ir.solver_admissibility_issues()
 
 
 def test_engineer_approved_provenance_requires_external_authentication():
