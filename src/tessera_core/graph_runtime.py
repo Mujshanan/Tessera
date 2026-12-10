@@ -145,9 +145,8 @@ class GraphRuntime:
                 task_id=node_id,
                 operation=definition.type_id,
                 version=definition.version,
-                environment=implementation.environment,
+                environment=(f"{implementation.environment}|implementation:{implementation.implementation_ref}"),
                 static_inputs={
-                    "graph_fingerprint": self.graph.fingerprint,
                     "node_config": node.config,
                     "literal_inputs": node.input_values,
                 },
