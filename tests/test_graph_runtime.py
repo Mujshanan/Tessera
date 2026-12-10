@@ -121,3 +121,25 @@ def test_runtime_uses_workflow_engine_revision_ledger():
     assert rows
     assert {row[0] for row in rows} == {"RUN-REVISION"}
     assert {row[1] for row in rows} == {"load_input", "factor", "report"}
+
+
+
+def test_runtime_rejects_non_finite_numeric_outputs():
+    graph = make_graph()
+    registry = NodeRegistry()
+    registry.register(NodeImplementation(
+        "source", "1", "builtin.source", "python-3.12",
+        lambda inputs, config: {"load": float("nan")},
+    ))
+    registry.register(NodeImplementation(
+        "scale", "1", "builtin.scale", "python-3.12",
+        lambda inputs, config: {"design_load": inputs["load"]},
+    ))
+    registry.register(NodeImplementation(
+        "report", "1", "builtin.report", "python-3.12",
+        lambda inputs, config: {"summary": {"design_load_kN": inputs["load"]}},
+    ))
+    result = GraphRuntime(graph, registry).run("RUN-NAN")
+    assert result["task_states"]["load_input"] == "FAILED"
+    assert result["task_states"]["factor"] == "BLOCKED"
+    assert result["task_states"]["report"] == "BLOCKED"
