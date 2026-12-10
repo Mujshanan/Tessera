@@ -1,6 +1,6 @@
 # TESSERA-CAL-INTEGRATION-001
 
-Status: **Draft integration plan — source reconciliation and execution tests pending**
+Status: **Draft implementation — narrow IFC4/CAL bridge present; graph-source reconciliation and production gates remain pending**
 
 Target: consolidate the graph-native Tessera workflow with the existing CAL external-assurance sidecar without replacing the M3 baseline or changing the pinned MovingSpace dependency.
 
@@ -11,7 +11,8 @@ Target: consolidate the graph-native Tessera workflow with the existing CAL exte
 - Existing Tessera M3 workflow remains the canonical structural baseline.
 - Existing CAL sidecar protocol remains NDJSON over stdio.
 - Existing MovingSpace dependency pin remains `466d234358b5191636ee3a7625cbd2ec0891e88b`.
-- No source changes from the source PRs have been merged by this draft.
+- The narrow IFC4-to-Structural-IR-to-M3 numerical path and CAL-governed execution bridge are implemented on this branch.
+- The graph-source PR reconciliation described below is still pending; no source changes from PRs #19, #22 and #23 have been merged as independent PRs.
 
 ## Reconciliation sources
 
@@ -32,6 +33,14 @@ Do not merge #19, #22 and #23 independently in their current divergent state.
 4. **Assurance context:** explicit design basis, code edition, units, load cases, structural scope, assumptions, applicability limits and required checks.
 5. **Solver result:** solver/version, input/output hashes, execution and convergence status, diagnostics and units.
 6. **Evidence package:** primary and independent results, reconciliation, CAL disposition, ledger closure, invalidation status and separate engineer approval.
+
+## Runtime provenance binding
+
+The governed IFC execution path records a runtime environment manifest containing the Python implementation and full version string, operating-system identity, machine architecture, libc identity, and installed versions (or explicit absence) of OpenSeesPy, NumPy, SciPy, IfcOpenShell and the CAL distribution.
+
+The canonical hash of this manifest is included in the pre-authorization input hash, external authorization context, CAL load-case binding and analysis-input hash. A runtime change therefore changes the authorized input identity and prevents evidence reuse across those environments.
+
+This is a local runtime description, not remote attestation. It does not prove host integrity, container immutability, dependency provenance or reproducible binary builds. CI must still verify the exact commit on its declared Python matrix, and deployment must use a controlled, recorded environment.
 
 ## Assurance modes
 
@@ -78,6 +87,7 @@ Required cases:
 - Solver failure is ABSTAIN, not an engineering FAIL.
 - Numerical disagreement is escalated.
 - Changed project revision, graph, assurance context, solver artifact or relevant environment invalidates affected evidence.
+- Runtime manifest changes alter the authorization and analysis-input binding; tests must demonstrate this invalidation behavior.
 - Missing evidence or invalid ledger closure cannot produce PASS.
 - Replayed or stale run responses are rejected.
 - Human approval is recorded separately.
