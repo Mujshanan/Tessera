@@ -14,6 +14,8 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import sqlite3
+from datetime import datetime, timezone
 from typing import Any, Mapping
 import uuid
 
@@ -69,6 +71,9 @@ class CALStructuralGate:
             raise TypeError("host AuthorizationService with a grants snapshot is required")
         self.ledger_path = Path(ledger_path).resolve()
         self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        self.dispatch_guard_path = self.ledger_path.with_name(self.ledger_path.name + ".dispatch.sqlite3")
+        if self.dispatch_guard_path.is_symlink():
+            raise ValueError("CAL dispatch guard must not be a symlink")
         self.principal_id = principal_id
         self.grants = dict(grants)
         self.timeout = float(sidecar_timeout_seconds)
@@ -84,6 +89,96 @@ class CALStructuralGate:
         for role, path in self.artifact_files.items():
             if not path.is_file() or path.is_symlink():
                 raise FileNotFoundError(f"CAL {role} artifact is missing or not a regular file: {path}")
+
+    def claim_dispatch(
+        self,
+        *,
+        project_id: str,
+        revision_id: str,
+        run_id: str,
+        model_fingerprint: str,
+        admission: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Atomically claim a run ID once before solver dispatch.
+
+        CAL admission is intentionally idempotent for identical bindings.
+        This separate persistent local guard prevents an idempotent admission
+        from being mistaken for permission to dispatch the solver a second time.
+        It is a replay guard, not WORM storage or remote attestation.
+        """
+        identities = (project_id, revision_id, run_id, model_fingerprint)
+        if not all(isinstance(value, str) and value.strip() for value in identities):
+            return {"claimed": False, "reason": "DISPATCH_CLAIM_IDENTITY_INVALID"}
+        admission_id = admission.get("cal_admission_id")
+        binding_hash = admission.get("cal_binding_hash")
+        if not all(isinstance(value, str) and value.strip() for value in (admission_id, binding_hash)):
+            return {"claimed": False, "reason": "DISPATCH_CLAIM_ADMISSION_BINDING_INVALID"}
+
+        connection = None
+        try:
+            if self.dispatch_guard_path.is_symlink():
+                raise OSError("dispatch guard path became a symlink")
+            connection = sqlite3.connect(
+                str(self.dispatch_guard_path),
+                timeout=self.timeout,
+                isolation_level=None,
+            )
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.execute("PRAGMA synchronous=FULL")
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS solver_dispatch_claims (
+                    project_id TEXT NOT NULL,
+                    revision_id TEXT NOT NULL,
+                    run_id TEXT NOT NULL,
+                    model_fingerprint TEXT NOT NULL,
+                    cal_admission_id TEXT NOT NULL,
+                    cal_binding_hash TEXT NOT NULL,
+                    claim_id TEXT NOT NULL,
+                    claimed_at_utc TEXT NOT NULL,
+                    PRIMARY KEY (project_id, revision_id, run_id)
+                )"""
+            )
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                """SELECT model_fingerprint, cal_admission_id, cal_binding_hash
+                   FROM solver_dispatch_claims
+                   WHERE project_id=? AND revision_id=? AND run_id=?""",
+                (project_id, revision_id, run_id),
+            ).fetchone()
+            if existing is not None:
+                connection.execute("COMMIT")
+                same_binding = existing == (model_fingerprint, admission_id, binding_hash)
+                return {
+                    "claimed": False,
+                    "reason": (
+                        "RUN_ID_REPLAY_BLOCKED" if same_binding
+                        else "RUN_ID_REUSED_WITH_DIFFERENT_BINDING"
+                    ),
+                }
+            claim_id = str(uuid.uuid4())
+            connection.execute(
+                """INSERT INTO solver_dispatch_claims (
+                    project_id, revision_id, run_id, model_fingerprint,
+                    cal_admission_id, cal_binding_hash, claim_id, claimed_at_utc
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    project_id, revision_id, run_id, model_fingerprint,
+                    admission_id, binding_hash, claim_id,
+                    datetime.now(timezone.utc).isoformat(),
+                ),
+            )
+            connection.execute("COMMIT")
+            return {"claimed": True, "claim_id": claim_id}
+        except (OSError, sqlite3.Error):
+            if connection is not None:
+                try:
+                    connection.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+            raise
+        finally:
+            if connection is not None:
+                connection.close()
 
     def _grant_payload(self) -> list[dict[str, Any]]:
         return [
