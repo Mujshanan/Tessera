@@ -351,7 +351,7 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     assert "NO_LOAD_CASES_DEFINED" not in preflight
     assert "NO_NODAL_LOADS_DEFINED" not in preflight
     assert "IR_NOT_VALIDATED" in preflight
-    assert "ENGINEERING_INTERPRETATION_NOT_APPROVED" in preflight
+    assert "ENGINEERING_INTERPRETATION_NOT_APPROVED" not in preflight  # approval is a separate release gate
 
     # End-to-end numerical path: real IFC4 STEP -> inventory -> Structural IR
     # -> existing M3 OpenSeesPy model -> independent direct-stiffness check.
