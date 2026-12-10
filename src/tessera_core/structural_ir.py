@@ -7,8 +7,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
-import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -51,7 +49,7 @@ class Project(StrictModel):
     force_unit: Literal["N", "kN", "lbf", "kip"]
     stress_unit: Literal["Pa", "kPa", "MPa", "GPa", "psi", "ksi"]
     coordinate_system: Literal["local_cartesian", "projected", "georeferenced"]
-    origin: tuple[float, float, float]
+    origin: list[float] = Field(min_length=3, max_length=3)
 
 
 class Source(StrictModel):
@@ -64,7 +62,7 @@ class Source(StrictModel):
 class Node(StrictModel):
     id: str = Field(min_length=1)
     ifc_guid: str | None = None
-    coordinates: tuple[float, float, float]
+    coordinates: list[float] = Field(min_length=3, max_length=3)
     provenance: Provenance
 
 
@@ -96,7 +94,7 @@ class Member(StrictModel):
     end_node: str = Field(min_length=1)
     section_id: str
     material_id: str
-    local_axis_y: tuple[float, float, float] | None = None
+    local_axis_y: list[float] | None = Field(default=None, min_length=3, max_length=3)
     provenance: Provenance
 
     @model_validator(mode="after")
@@ -121,7 +119,7 @@ class Connection(StrictModel):
     node_id: str
     member_ids: list[str] = Field(min_length=2)
     connection_type: Literal["UNKNOWN", "PINNED", "RIGID", "SEMI_RIGID"]
-    local_axis: tuple[float, float, float] | None = None
+    local_axis: list[float] | None = Field(default=None, min_length=3, max_length=3)
     provenance: Provenance
 
 
@@ -136,8 +134,8 @@ class StructuralSystem(StrictModel):
 class Support(StrictModel):
     id: str = Field(min_length=1)
     node_id: str
-    restrained_dofs: tuple[bool, bool, bool, bool, bool, bool]
-    stiffness: tuple[float | None, float | None, float | None, float | None, float | None, float | None] | None = None
+    restrained_dofs: list[bool] = Field(min_length=6, max_length=6)
+    stiffness: list[float | None] | None = Field(default=None, min_length=6, max_length=6)
     provenance: Provenance
 
 
@@ -152,8 +150,8 @@ class NodalLoad(StrictModel):
     id: str = Field(min_length=1)
     load_case_id: str
     node_id: str
-    force_n: tuple[float, float, float]
-    moment_nm: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    force_n: list[float] = Field(min_length=3, max_length=3)
+    moment_nm: list[float] = Field(default_factory=lambda: [0.0, 0.0, 0.0], min_length=3, max_length=3)
     provenance: Provenance
 
 
