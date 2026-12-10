@@ -58,7 +58,7 @@ def test_graph_native_truss_vertical_slice_creates_graph_bound_current_evidence(
         ).fetchall()
     }
     assert {"structure", "load_case", "model", "quantities"}.issubset(run_two_cache_hits)
-    assert {"admission", "solver", "reference", "verification", "evidence", "report"}.isdisjoint(
+    assert {"admission", "verification", "evidence", "report"}.isdisjoint(
         run_two_cache_hits
     )
 
@@ -170,21 +170,43 @@ def test_graph_native_workflow_uses_external_cal_and_preserves_engineer_hold(tmp
         assert result["report"]["cal_verdict"] == "PASS"
         assert result["report"]["approval_status"] == "AWAITING_ENGINEER"
         assert result["report"]["release_status"] == "READY_FOR_ENGINEER_REVIEW"
+        second = GraphTrussProductionWorkflow(
+            store, "GRAPH-CAL", cal_gate=gate
+        ).run(revision, "GRAPH-CAL-002")
+        assert set(second["task_states"].values()) == {"SUCCEEDED"}
+        assert second["graph_fingerprint"] == result["graph_fingerprint"]
+        second_cache_hits = {
+            row[0] for row in store.db.execute(
+                "SELECT task_id FROM task_events WHERE run_id=? AND state='CACHE_HIT'",
+                ("GRAPH-CAL-002",),
+            ).fetchall()
+        }
+        assert {"admission", "solver", "reference", "verification", "evidence", "report"}.isdisjoint(
+            second_cache_hits
+        )
         with EvidenceLedger(ledger_path) as ledger:
             events = ledger.replay()
             integrity = ledger.verify()
         assert integrity.valid
         admissions = [event for event in events if event.event_type == "cal.external.admitted"]
         verifications = [event for event in events if event.event_type == "cal.external.verified"]
-        assert len(admissions) == 1
-        assert len(verifications) == 1
-        assert verifications[0].payload["verdict"] == "PASS"
+        assert len(admissions) == 2
+        assert len(verifications) == 2
+        assert {event.payload["verdict"] for event in verifications} == {"PASS"}
         admission = result["outputs"]["admission"]["admission"]
-        assert admissions[0].payload["task"]["inputs"]["workflow_fingerprint"] == result["graph_fingerprint"]
-        assert admissions[0].payload["binding"]["revision_id"] == revision
-        assert admissions[0].payload["binding"]["run_id"] == "GRAPH-CAL-001"
-        assert admissions[0].payload["binding_hash"] == admission["cal_binding_hash"]
-        assert verifications[0].payload["binding_hash"] == admission["cal_binding_hash"]
+        first_admission_event = next(
+            event for event in admissions
+            if event.payload["binding"]["run_id"] == "GRAPH-CAL-001"
+        )
+        first_verification_event = next(
+            event for event in verifications
+            if event.payload["binding_hash"] == admission["cal_binding_hash"]
+        )
+        assert first_admission_event.payload["task"]["inputs"]["workflow_fingerprint"] == result["graph_fingerprint"]
+        assert first_admission_event.payload["binding"]["revision_id"] == revision
+        assert first_admission_event.payload["binding"]["run_id"] == "GRAPH-CAL-001"
+        assert first_admission_event.payload["binding_hash"] == admission["cal_binding_hash"]
+        assert first_verification_event.payload["binding_hash"] == admission["cal_binding_hash"]
         assert result["outputs"]["evidence"]["evidence"]["record"][
             "context_fingerprints"
         ]["graph_fingerprint"] == result["graph_fingerprint"]
