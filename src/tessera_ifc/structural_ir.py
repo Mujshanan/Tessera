@@ -8,7 +8,7 @@ separately verified mapping; they are never inferred here.
 """
 from __future__ import annotations
 
-from math import dist, isfinite
+from math import dist, isclose, isfinite
 from typing import Any
 
 from tessera_core.structural_ir import (
@@ -235,19 +235,33 @@ def convert_inventory_to_ir(
     actions = inventory.get("structural_actions", [])
     if actions:
         scales = load_unit_scales or {}
-        force_scale = scales.get("force_to_n")
-        moment_scale = scales.get("moment_to_nm")
+        scale_is_external = load_unit_scales is not None
+        force_scale = scales.get("force_to_n", source.get("force_scale_to_n"))
+        moment_scale = scales.get("moment_to_nm", source.get("moment_scale_to_nm"))
+        force_unit_label = scales.get("force_unit", "IFC declared force unit")
+        moment_unit_label = scales.get("moment_unit", "IFC declared torque unit")
+        mapping_id = scales.get("mapping_id") or (
+            f"IFC-UNIT-ASSIGNMENT:{source.get('unit_assignment_id')}"
+            if source.get("unit_assignment_id") else None
+        )
         units_valid = (
             isinstance(force_scale, (int, float)) and not isinstance(force_scale, bool)
             and isfinite(float(force_scale)) and force_scale > 0
             and isinstance(moment_scale, (int, float)) and not isinstance(moment_scale, bool)
             and isfinite(float(moment_scale)) and moment_scale > 0
-            and isinstance(scales.get("force_unit"), str) and bool(scales["force_unit"].strip())
-            and isinstance(scales.get("moment_unit"), str) and bool(scales["moment_unit"].strip())
-            and isinstance(scales.get("mapping_id"), str) and bool(scales["mapping_id"].strip())
+            and isinstance(force_unit_label, str) and bool(force_unit_label.strip())
+            and isinstance(moment_unit_label, str) and bool(moment_unit_label.strip())
+            and isinstance(mapping_id, str) and bool(mapping_id.strip())
         )
         if not units_valid:
             blockers.append("LOAD_FORCE_AND_MOMENT_UNIT_MAPPING_REQUIRED")
+        if load_unit_scales is not None:
+            source_force_scale = source.get("force_scale_to_n")
+            source_moment_scale = source.get("moment_scale_to_nm")
+            if source_force_scale is not None and not isclose(float(force_scale), float(source_force_scale), rel_tol=1e-12, abs_tol=0.0):
+                blockers.append("EXTERNAL_FORCE_UNIT_MAPPING_CONFLICTS_WITH_IFC_ASSIGNMENT")
+            if source_moment_scale is not None and not isclose(float(moment_scale), float(source_moment_scale), rel_tol=1e-12, abs_tol=0.0):
+                blockers.append("EXTERNAL_MOMENT_UNIT_MAPPING_CONFLICTS_WITH_IFC_ASSIGNMENT")
         analysis_models = [
             item for item in entities if item.get("ifc_type") == "IfcStructuralAnalysisModel"
         ]
@@ -325,23 +339,26 @@ def convert_inventory_to_ir(
                     ),
                 )
             if units_valid:
+                load_provenance = Provenance(
+                    state="EXTERNALLY_MAPPED" if scale_is_external else "SOURCE_EXPLICIT",
+                    source_entities=[
+                        action_id, action.get("applied_load_id"), group_id, links[0].get("source_id"),
+                        *([source["unit_assignment_id"]] if source.get("unit_assignment_id") else []),
+                    ],
+                    rule_id=mapping_id if scale_is_external else None,
+                    note=(
+                        "Load components normalized using explicit external unit mapping."
+                        if scale_is_external else
+                        "Load component scales extracted from the IFC project unit assignment."
+                    ),
+                )
                 ir_nodal_loads.append(NodalLoad(
                     id=f"IFC-NODAL-LOAD:{action_id}",
                     load_case_id=load_case_id,
                     node_id=f"IFC-NODE:{target_id}",
                     force_n=[float(value) * float(force_scale) for value in raw_values[:3]],
                     moment_nm=[float(value) * float(moment_scale) for value in raw_values[3:]],
-                    provenance=Provenance(
-                        state="EXTERNALLY_MAPPED",
-                        source_entities=[
-                            action_id, action.get("applied_load_id"), group_id, links[0].get("source_id")
-                        ],
-                        rule_id=str(scales["mapping_id"]),
-                        note=(
-                            "IFC point-action components scaled using the explicit external mapping "
-                            f"{scales['force_unit']} to N and {scales['moment_unit']} to N.m."
-                        ),
-                    ),
+                    provenance=load_provenance,
                 ))
 
     if blockers:
