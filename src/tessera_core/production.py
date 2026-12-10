@@ -464,16 +464,20 @@ class TrussProductionWorkflow:
         }
         # A governed CAL invocation is run-specific: do not reuse a prior
         # authorization/ledger closure merely because numerical inputs match.
-        self.engine.tasks["CAL_ADMISSION"].static_inputs = {
-            "revision_id": revision_id,
-            "run_id": run_id,
-            "assurance_mode": self.assurance_mode,
-        }
-        self.engine.tasks["CAL"].static_inputs = {
-            "revision_id": revision_id,
-            "run_id": run_id,
-            "assurance_mode": self.assurance_mode,
-        }
+        if self.assurance_mode == "CAL_REQUIRED":
+            run_binding = {
+                "revision_id": revision_id,
+                "run_id": run_id,
+                "assurance_mode": self.assurance_mode,
+            }
+            self.engine.tasks["CAL_ADMISSION"].static_inputs = run_binding
+            self.engine.tasks["CAL"].static_inputs = run_binding
+        else:
+            # Local-demo computations are reusable across runs, but cannot be
+            # reused by a CAL-required execution because the mode is hash-bound.
+            local_binding = {"assurance_mode": self.assurance_mode}
+            self.engine.tasks["CAL_ADMISSION"].static_inputs = local_binding
+            self.engine.tasks["CAL"].static_inputs = local_binding
         states = self.engine.run(run_id, revision_id=revision_id)
         report = self.engine.tasks["REPORT"].output if states.get("REPORT") == "SUCCEEDED" else None
         failures = self.engine.ledger.db.execute(
