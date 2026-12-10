@@ -197,6 +197,7 @@ def test_cal_admission_abstains_when_assurance_context_is_missing(tmp_path):
         )
         assert admission["status"] == "VERIFICATION_ABSTAINED"
         assert admission["cal_verdict"] == "ABSTAIN"
+        assert admission["cal_reason_code"] == "CONTEXT_INCOMPLETE"
         assert "assurance_context is required" in admission["cal_reason"]
         events, integrity = read_cal_events(ledger_path)
         assert integrity.valid
