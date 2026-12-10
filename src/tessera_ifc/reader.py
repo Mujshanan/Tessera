@@ -144,7 +144,7 @@ def _finite_number(value: Any) -> float | None:
 
 
 def _support_condition(connection: Any) -> dict[str, Any] | None:
-    condition = getattr(connection, "Condition", None)
+    condition = getattr(connection, "AppliedCondition", None)
     if condition is None:
         return None
     condition_type = condition.is_a()
@@ -169,7 +169,6 @@ def _support_condition(connection: Any) -> dict[str, Any] | None:
         "source_connection": _entity_id(connection),
         "source_condition": _entity_id(condition),
         "condition_type": condition_type,
-        "condition_coordinate_system_present": getattr(connection, "ConditionCoordinateSystem", None) is not None,
         "dofs": values,
     }
 
@@ -223,11 +222,17 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
             if relationship_type == "IfcRelConnectsStructuralMember":
                 relating = getattr(rel, "RelatingStructuralMember", None)
                 related = getattr(rel, "RelatedStructuralConnection", None)
+                applied_condition = getattr(rel, "AppliedCondition", None)
+                additional_conditions = getattr(rel, "AdditionalConditions", None)
+                condition_coordinate_system = getattr(rel, "ConditionCoordinateSystem", None)
                 relationships.append({
                     "source_id": _entity_id(rel),
                     "ifc_type": relationship_type,
                     "relating_member": _entity_id(relating) if relating is not None else None,
                     "related_connection": _entity_id(related) if related is not None else None,
+                    "applied_condition": _entity_id(applied_condition) if applied_condition is not None else None,
+                    "has_additional_conditions": additional_conditions is not None,
+                    "has_condition_coordinate_system": condition_coordinate_system is not None,
                 })
             elif relationship_type == "IfcRelConnectsWithRealizingElements":
                 relating = getattr(rel, "RelatingElement", None)
@@ -356,9 +361,19 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
     support_conditions: list[dict[str, Any]] = []
     support_issues: list[str] = []
     try:
+        import ifcopenshell.util.placement as support_placement_util
         for connection in model.by_type("IfcStructuralPointConnection"):
             condition = _support_condition(connection)
             if condition is not None:
+                object_placement = getattr(connection, "ObjectPlacement", None)
+                if object_placement is None:
+                    condition["connection_axes_global"] = True
+                else:
+                    transform = support_placement_util.get_local_placement(object_placement)
+                    condition["connection_axes_global"] = all(
+                        abs(float(transform[i][j]) - (1.0 if i == j else 0.0)) <= 1e-9
+                        for i in range(3) for j in range(3)
+                    )
                 support_conditions.append(condition)
     except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
         support_issues.append(f"SUPPORT_EXTRACTION_UNAVAILABLE:{type(exc).__name__}")
