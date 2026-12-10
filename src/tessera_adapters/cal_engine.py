@@ -189,14 +189,20 @@ class CALStructuralGate:
         run_id: str,
         model_fingerprint: str,
         model: Mapping[str, Any],
+        workflow_fingerprint: str | None = None,
         load_case: Mapping[str, Any],
         tolerances: Mapping[str, float],
     ) -> dict[str, Any]:
         task_id = f"{project_id}:{revision_id}:{run_id}:structural-reconciliation"
         try:
-            inputs = _json_value({
+            inputs_payload = {
                 "model": model, "load_case": load_case, "tolerances": tolerances,
-            })
+            }
+            if workflow_fingerprint is not None:
+                if not isinstance(workflow_fingerprint, str) or not workflow_fingerprint.strip():
+                    raise ValueError("workflow_fingerprint must be a non-empty string when supplied")
+                inputs_payload["workflow_fingerprint"] = workflow_fingerprint
+            inputs = _json_value(inputs_payload)
             input_hash = _content_hash(inputs)
             if not all(isinstance(value, str) and value.strip() for value in (
                 project_id, revision_id, run_id, model_fingerprint
