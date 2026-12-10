@@ -355,6 +355,18 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     assert "IR_NOT_VALIDATED" in preflight
     assert "ENGINEERING_INTERPRETATION_NOT_APPROVED" in preflight
 
+    # End-to-end numerical path: real IFC4 STEP -> inventory -> Structural IR
+    # -> existing M3 OpenSeesPy model -> independent direct-stiffness check.
+    # This is a local benchmark only; it does not invoke CAL or authorize release.
+    from tessera_ifc.opensees_truss import to_opensees_2d_truss
+    from tessera_adapters.opensees_truss import compare_solvers
+
+    translated = to_opensees_2d_truss(ir)
+    assert translated["execution_authorized"] is False
+    assert translated["load_N"] == pytest.approx(10000.0)
+    numerical_check = compare_solvers(translated["model"], translated["load_N"])
+    assert numerical_check["passed"] is True
+
 
 def test_support_axes_follow_structural_connection_local_placement():
     placement = FakeEntity("placement-guid", "IfcLocalPlacement")
