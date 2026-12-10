@@ -92,10 +92,33 @@ def test_read_ifc_uses_optional_ifcopenshell_parser(tmp_path, monkeypatch):
     assert result["source"]["byte_length"] == len(b"ISO-10303-21;")
     assert result["status"] == "INCOMPLETE"
 
-def test_real_ifcopenshell_parser_reads_valid_ifc4_file(tmp_path):
+def test_real_ifcopenshell_parser_extracts_explicit_structural_entities(tmp_path):
     ifcopenshell = pytest.importorskip("ifcopenshell")
-    source = tmp_path / "empty-valid.ifc"
+    source = tmp_path / "structural-truss.ifc"
     model = ifcopenshell.file(schema="IFC4")
+
+    analysis = model.create_entity(
+        "IfcStructuralAnalysisModel",
+        GlobalId=ifcopenshell.guid.new(),
+        Name="Three-member truss analysis",
+    )
+    member = model.create_entity(
+        "IfcStructuralCurveMember",
+        GlobalId=ifcopenshell.guid.new(),
+        Name="Truss member 1",
+        PredefinedType="PIN_JOINED_MEMBER",
+    )
+    connection = model.create_entity(
+        "IfcStructuralPointConnection",
+        GlobalId=ifcopenshell.guid.new(),
+        Name="Truss node 1",
+    )
+    relationship = model.create_entity(
+        "IfcRelConnectsStructuralMember",
+        GlobalId=ifcopenshell.guid.new(),
+        RelatingStructuralMember=member,
+        RelatedStructuralConnection=connection,
+    )
     model.write(str(source))
 
     from tessera_ifc.reader import read_ifc
@@ -104,5 +127,18 @@ def test_real_ifcopenshell_parser_reads_valid_ifc4_file(tmp_path):
     assert result["source"]["ifc_schema"].upper() == "IFC4"
     assert result["source"]["byte_length"] > 0
     assert result["source"]["file_sha256"]
-    assert result["status"] == "INCOMPLETE"
-    assert "NO_EXPLICIT_STRUCTURAL_ANALYSIS_MODEL" in result["issues"]
+    assert result["counts"] == {
+        "analysis_models": 1,
+        "curve_members": 1,
+        "surface_members": 0,
+        "relationships": 1,
+    }
+    assert result["structural_entities"][0]["source_id"] == analysis.GlobalId
+    assert result["structural_relationships"] == [{
+        "source_id": relationship.GlobalId,
+        "ifc_type": "IfcRelConnectsStructuralMember",
+        "relating_member": member.GlobalId,
+        "related_connection": connection.GlobalId,
+    }]
+    assert result["status"] == "INVENTORIED_NOT_NORMALIZED"
+    assert "GEOMETRY_NOT_NORMALIZED" in result["issues"]
