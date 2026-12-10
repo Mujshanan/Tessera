@@ -310,9 +310,9 @@ def convert_inventory_to_ir(
         # construct combinations, so any such relation to a structural load
         # group/case blocks conversion rather than being silently ignored.
         for assignment in inventory.get("factor_group_assignments", []):
-            if assignment.get("relating_group") in group_by_id:
+            if set(assignment.get("related_objects", [])) & set(group_by_id):
                 blockers.append(
-                    f"LOAD_COMBINATION_FACTOR_ASSIGNMENT_UNSUPPORTED:{assignment.get('source_id')}"
+                    f"LOAD_COMBINATION_FACTORS_UNSUPPORTED:{assignment.get('source_id')}"
                 )
         activity_links: dict[str, list[dict[str, Any]]] = {}
         for link in inventory.get("activity_relationships", []):
