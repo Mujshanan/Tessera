@@ -87,7 +87,7 @@ def test_graph_native_revision_changes_invalidate_only_dependent_calculations():
     assert second["outputs"]["solver"]["solver_result"] != first["outputs"]["solver"]["solver_result"]
 
     cache_hits = {
-        row[1] for row in store.db.execute(
+        row[0] for row in store.db.execute(
             "SELECT task_id FROM task_events WHERE run_id=? AND state='CACHE_HIT'",
             ("GRAPH-REVISION-002",),
         ).fetchall()
@@ -119,7 +119,7 @@ def test_graph_native_section_revision_recomputes_model_and_quantities():
         first["outputs"]["quantities"]["quantities"]["total_gross_volume_m3"]
     )
     cache_hits = {
-        row[1] for row in store.db.execute(
+        row[0] for row in store.db.execute(
             "SELECT task_id FROM task_events WHERE run_id=? AND state='CACHE_HIT'",
             ("GRAPH-SECTION-002",),
         ).fetchall()
