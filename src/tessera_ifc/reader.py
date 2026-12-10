@@ -85,14 +85,26 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
         except (RuntimeError, TypeError):
             found = []
         for rel in found:
-            relating = getattr(rel, "RelatingStructuralMember", None)
-            related = getattr(rel, "RelatedStructuralConnection", None)
-            relationships.append({
-                "source_id": _entity_id(rel),
-                "ifc_type": rel.is_a(),
-                "relating_member": _entity_id(relating) if relating is not None else None,
-                "related_connection": _entity_id(related) if related is not None else None,
-            })
+            relationship_type = rel.is_a()
+            if relationship_type == "IfcRelConnectsStructuralMember":
+                relating = getattr(rel, "RelatingStructuralMember", None)
+                related = getattr(rel, "RelatedStructuralConnection", None)
+                relationships.append({
+                    "source_id": _entity_id(rel),
+                    "ifc_type": relationship_type,
+                    "relating_member": _entity_id(relating) if relating is not None else None,
+                    "related_connection": _entity_id(related) if related is not None else None,
+                })
+            else:
+                # This IFC relationship connects elements; it uses generic endpoint names.
+                relating = getattr(rel, "RelatingElement", None)
+                related = getattr(rel, "RelatedElement", None)
+                relationships.append({
+                    "source_id": _entity_id(rel),
+                    "ifc_type": relationship_type,
+                    "relating_element": _entity_id(relating) if relating is not None else None,
+                    "related_element": _entity_id(related) if related is not None else None,
+                })
     relationships.sort(key=lambda item: item["source_id"])
 
     analysis_models = [item for item in entities if item["ifc_type"] == "IfcStructuralAnalysisModel"]
@@ -129,7 +141,7 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
             "surface_members": len(surface_members),
             "relationships": len(relationships),
         },
-        "status": "INCOMPLETE" if issues else "INVENTORIED_NOT_NORMALIZED",
+        "status": "INCOMPLETE" if inventory_incomplete else "INVENTORIED_NOT_NORMALIZED",
         "issues": issues,
     }
 
