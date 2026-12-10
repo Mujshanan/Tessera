@@ -52,6 +52,7 @@ def test_graph_native_truss_vertical_slice_creates_graph_bound_current_evidence(
         assert record["context_fingerprints"]["graph_fingerprint"] == result["graph_fingerprint"]
         assert len(record["context_fingerprints"]["solver_result"]) == 64
         assert len(record["context_fingerprints"]["reference_result"]) == 64
+        assert len(record["context_fingerprints"]["assurance_context"]) == 64
         assert evidence["integrity_valid"] is True
         assert store.execution_status(result["report"]["execution_id"])["status"] == "CURRENT"
 
@@ -87,6 +88,8 @@ def test_graph_native_truss_vertical_slice_creates_graph_bound_current_evidence(
             if event.payload["binding_hash"] == first_admission.payload["binding_hash"]
         )
         assert first_admission.payload["task"]["inputs"]["workflow_fingerprint"] == result["graph_fingerprint"]
+        assert len(first_admission.payload["task"]["inputs"]["assurance_context_fingerprint"]) == 64
+        assert first_admission.payload["task"]["inputs"]["assurance_context"]["identity"]["revision_id"] == revision
         assert first_admission.payload["binding"]["revision_id"] == revision
         assert first_admission.payload["binding_hash"] == first_verification.payload["binding_hash"]
     finally:
