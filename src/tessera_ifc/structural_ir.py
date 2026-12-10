@@ -322,10 +322,6 @@ def convert_inventory_to_ir(
         ]
         if any(item.get("has_shared_placement") for item in analysis_models):
             blockers.append("ANALYSIS_MODEL_SHARED_PLACEMENT_UNSUPPORTED_FOR_GLOBAL_LOADS")
-        group_by_id = {
-            item["source_id"]: item for item in entities
-            if item.get("ifc_type") in {"IfcStructuralLoadGroup", "IfcStructuralLoadCase"}
-        }
         activity_links: dict[str, list[dict[str, Any]]] = {}
         for link in inventory.get("activity_relationships", []):
             activity_links.setdefault(link.get("related_activity"), []).append(link)
