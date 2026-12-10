@@ -177,6 +177,7 @@ def convert_inventory_to_ir(
     # normalized without an external stiffness-unit mapping.
     ir_supports: list[Support] = []
     for record in inventory.get("support_conditions", []):
+        support_blocker_start = len(blockers)
         connection_id = record.get("source_connection")
         condition_id = record.get("source_condition")
         if record.get("condition_type") != "IfcBoundaryNodeCondition":
@@ -212,10 +213,9 @@ def convert_inventory_to_ir(
                 blockers.append(f"SUPPORT_DOF_UNSPECIFIED_OR_UNSUPPORTED:{connection_id}:{name}")
                 restrained.append(False)
                 stiffness.append(None)
-        if len(restrained) == 6 and not any(
-            issue.endswith(f":{connection_id}:{name}")
-            for issue in blockers for name in ordered_names
-        ):
+        if connection_id not in connections or f"IFC-NODE:{connection_id}" not in node_coordinates:
+            blockers.append(f"SUPPORT_TARGET_NOT_NORMALIZED_NODE:{connection_id}")
+        if len(blockers) == support_blocker_start:
             ir_supports.append(Support(
                 id=f"IFC-SUPPORT:{connection_id}",
                 node_id=f"IFC-NODE:{connection_id}",
@@ -282,6 +282,9 @@ def convert_inventory_to_ir(
             target_id = links[0].get("relating_element")
             if target_id not in connections:
                 blockers.append(f"POINT_ACTION_TARGET_NOT_POINT_CONNECTION:{action_id}")
+                continue
+            if f"IFC-NODE:{target_id}" not in node_coordinates:
+                blockers.append(f"POINT_ACTION_TARGET_NOT_NORMALIZED_NODE:{action_id}")
                 continue
             if action.get("global_or_local") != "GLOBAL_COORDS":
                 blockers.append(f"POINT_ACTION_REQUIRES_GLOBAL_COORDINATES:{action_id}")
