@@ -277,7 +277,7 @@ def test_conversion_blocks_local_point_action_and_conflicting_unit_mapping():
     assert "POINT_ACTION_REQUIRES_GLOBAL_COORDINATES:ACTION-1" in error.value.issues
 
 
-def test_conversion_blocks_partial_point_support_boundary_model():
+def test_conversion_allows_internal_joints_without_applied_support_conditions():
     inventory = truss_inventory()
     inventory["support_conditions"] = [{
         "source_connection": "NODE-A",
@@ -293,12 +293,12 @@ def test_conversion_blocks_partial_point_support_boundary_model():
             "RotationalStiffnessZ": {"kind": "BOOLEAN", "value": False},
         },
     }]
-    with pytest.raises(IFCToIRBlocked) as error:
-        convert_inventory_to_ir(
-            inventory, project=PROJECT, source_revision="REV-1",
-            **_conversion_mappings(),
-        )
-    assert "SUPPORT_CONDITIONS_INCOMPLETE_FOR_POINT_CONNECTIONS" in error.value.issues
+    ir = convert_inventory_to_ir(
+        inventory, project=PROJECT, source_revision="REV-1",
+        **_conversion_mappings(),
+    )
+    assert len(ir.supports) == 1
+    assert "NO_SUPPORTS_DEFINED" not in ir.solver_admissibility_issues()
 
 
 def test_conversion_blocks_duplicate_point_support_conditions():
