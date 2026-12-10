@@ -318,15 +318,17 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
         if len(projects) == 1 and getattr(projects[0], "UnitsInContext", None) is not None:
             unit_assignment = projects[0].UnitsInContext
             unit_assignment_id = _entity_id(unit_assignment)
-            declared_units = tuple(getattr(unit_assignment, "Units", ()) or ())
-            declared_types = {str(getattr(unit, "UnitType", "")) for unit in declared_units}
             try:
-                if "FORCEUNIT" in declared_types:
-                    force_scale_to_n = float(unit_util.calculate_unit_scale(model, "FORCEUNIT"))
-                if "TORQUEUNIT" in declared_types:
-                    moment_scale_to_nm = float(unit_util.calculate_unit_scale(model, "TORQUEUNIT"))
+                force_unit = unit_util.get_project_unit(model, "FORCEUNIT")
+                if force_unit is not None:
+                    force_scale_to_n = float(unit_util.get_unit_scale(force_unit))
             except (AttributeError, RuntimeError, TypeError, ValueError):
                 force_scale_to_n = None
+            try:
+                moment_unit = unit_util.get_project_unit(model, "TORQUEUNIT")
+                if moment_unit is not None:
+                    moment_scale_to_nm = float(unit_util.get_unit_scale(moment_unit))
+            except (AttributeError, RuntimeError, TypeError, ValueError):
                 moment_scale_to_nm = None
         if not (length_scale > 0):
             raise ValueError("IFC project length unit scale is not positive")
