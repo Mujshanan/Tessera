@@ -26,7 +26,7 @@ def _object_port(name: str) -> PortSpec:
     return PortSpec(name, "object")
 
 
-def build_truss_graph(snapshot: dict[str, Any], *, revision_id: str, run_id: str):
+def build_truss_graph(snapshot: dict[str, Any]):
     """Build a fully connected, typed graph for one immutable project revision."""
     if snapshot.get("schema") != production.PROJECT_SCHEMA:
         raise ValueError("Unsupported structural project schema")
@@ -39,7 +39,7 @@ def build_truss_graph(snapshot: dict[str, Any], *, revision_id: str, run_id: str
     except (KeyError, TypeError) as exc:
         raise ValueError("Project snapshot is missing required structural inputs") from exc
 
-    graph = WorkflowGraph(f"TRUSS-PRODUCTION:{revision_id}:{run_id}")
+    graph = WorkflowGraph("TRUSS-PRODUCTION-TEMPLATE-0.1")
 
     definitions = (
         NodeType("project.structure", "1", "tessera.builtin.structure",
@@ -85,15 +85,12 @@ def build_truss_graph(snapshot: dict[str, Any], *, revision_id: str, run_id: str
         NodeInstance("load_case", "project.load_case", "1",
                      config={"load_case": load_payload}),
         NodeInstance("model", "truss.model", "1"),
-        NodeInstance("admission", "cal.admission", "1",
-                     config={"revision_id": revision_id, "run_id": run_id}),
+        NodeInstance("admission", "cal.admission", "1"),
         NodeInstance("solver", "solver.openseespy", "1"),
         NodeInstance("reference", "reference.direct_stiffness", "1"),
         NodeInstance("quantities", "quantity.steel", "1"),
-        NodeInstance("verification", "cal.reconciliation", "1",
-                     config={"revision_id": revision_id, "run_id": run_id}),
-        NodeInstance("evidence", "cal.evidence", "1",
-                     config={"revision_id": revision_id, "run_id": run_id}),
+        NodeInstance("verification", "cal.reconciliation", "1"),
+        NodeInstance("evidence", "cal.evidence", "1"),
         NodeInstance("report", "report.engineer_review", "1"),
     )
     for node in nodes:
@@ -131,13 +128,15 @@ def build_truss_graph(snapshot: dict[str, Any], *, revision_id: str, run_id: str
 
 
 def make_truss_registry(*, store, project_id: str, branch: str,
-                        cal_gate=None, graph_fingerprint_ref: dict[str, str]):
+                        revision_id: str, run_id: str, cal_gate=None,
+                        graph_fingerprint_ref: dict[str, str]):
     """Register only trusted, repository-owned node handlers."""
     registry = NodeRegistry()
 
-    def register(type_id, version, implementation_ref, environment, handler):
+    def register(type_id, version, implementation_ref, environment, handler,
+                 cache_scope="shared"):
         registry.register(NodeImplementation(
-            type_id, version, implementation_ref, environment, handler
+            type_id, version, implementation_ref, environment, handler, cache_scope
         ))
 
     def structure_node(inputs, config):
@@ -162,13 +161,13 @@ def make_truss_registry(*, store, project_id: str, branch: str,
         if cal_gate is None:
             admission = {
                 "status": "ADMITTED", "cal_verdict": "LOCAL_PROTOTYPE",
-                "run_id": config["run_id"],
             }
         else:
             admission = cal_gate.admit(
                 project_id=project_id,
-                revision_id=config["revision_id"],
-                run_id=config["run_id"],
+                revision_id=revision_id,
+                run_id=run_id,
+                workflow_fingerprint=graph_fingerprint_ref["value"],
                 model_fingerprint=stable_digest(inputs["model"]),
                 model=inputs["model"],
                 load_case=inputs["load_case"],
@@ -228,8 +227,6 @@ def make_truss_registry(*, store, project_id: str, branch: str,
         return {"verification": verification}
 
     def evidence_node(inputs, config):
-        revision_id = config["revision_id"]
-        run_id = config["run_id"]
         graph_fp = graph_fingerprint_ref["value"]
         model_fp = stable_digest(inputs["model"])
         solver_fp = stable_digest(production.SOLVER_IDENTITY)
@@ -308,16 +305,18 @@ def make_truss_registry(*, store, project_id: str, branch: str,
         ("project.structure", "tessera.builtin.structure", "tessera-core-0.1", structure_node),
         ("project.load_case", "tessera.builtin.load_case", "tessera-core-0.1", load_node),
         ("truss.model", "tessera.production.truss_model", "tessera-core-0.1", model_node),
-        ("cal.admission", "tessera.cal.structural_admission", "cal-client-0.1", admission_node),
+        ("cal.admission", "tessera.cal.structural_admission", "cal-client-0.1", admission_node, run_id),
         ("solver.openseespy", "tessera.adapter.openseespy_truss", "openseespy-3.8.0.0", solver_node),
         ("reference.direct_stiffness", "tessera.reference.direct_stiffness", "numpy-direct-stiffness", reference_node),
         ("quantity.steel", "tessera.quantity.gross_steel", "tessera-quantity-0.1", quantity_node),
-        ("cal.reconciliation", "tessera.cal.structural_reconciliation", "cal-client-0.1", reconciliation_node),
-        ("cal.evidence", "tessera.cal.revision_bound_evidence", "cal-evidence-0.1", evidence_node),
-        ("report.engineer_review", "tessera.report.engineer_review", "tessera-report-0.1", report_node),
+        ("cal.reconciliation", "tessera.cal.structural_reconciliation", "cal-client-0.1", reconciliation_node, run_id),
+        ("cal.evidence", "tessera.cal.revision_bound_evidence", "cal-evidence-0.1", evidence_node, run_id),
+        ("report.engineer_review", "tessera.report.engineer_review", "tessera-report-0.1", report_node, run_id),
     )
-    for type_id, implementation_ref, environment, handler in implementations:
-        register(type_id, "1", implementation_ref, environment, handler)
+    for item in implementations:
+        type_id, implementation_ref, environment, handler = item[:4]
+        cache_scope = item[4] if len(item) == 5 else "shared"
+        register(type_id, "1", implementation_ref, environment, handler, cache_scope)
     return registry
 
 
@@ -338,10 +337,11 @@ class GraphTrussProductionWorkflow:
         if head["revision_id"] != revision_id:
             raise ValueError("Cannot execute a revision that is not the selected branch head")
         snapshot = revision["snapshot"]
-        graph = build_truss_graph(snapshot, revision_id=revision_id, run_id=run_id)
+        graph = build_truss_graph(snapshot)
         graph_fp_ref = {"value": graph.fingerprint}
         registry = make_truss_registry(
             store=self.store, project_id=self.project_id, branch=self.branch,
+            revision_id=revision_id, run_id=run_id,
             cal_gate=self.cal_gate, graph_fingerprint_ref=graph_fp_ref,
         )
         engine = WorkflowEngine(
