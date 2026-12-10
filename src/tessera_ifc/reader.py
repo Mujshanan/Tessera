@@ -337,12 +337,12 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
             torque_units = declared_by_type.get("TORQUEUNIT", [])
             try:
                 if len(force_units) == 1:
-                    force_scale_to_n = float(unit_util.get_unit_scale(force_units[0]))
+                    force_scale_to_n = float(unit_util.calculate_unit_scale(model, "FORCEUNIT"))
             except (AttributeError, RuntimeError, TypeError, ValueError):
                 force_scale_to_n = None
             try:
                 if len(torque_units) == 1:
-                    moment_scale_to_nm = float(unit_util.get_unit_scale(torque_units[0]))
+                    moment_scale_to_nm = float(unit_util.calculate_unit_scale(model, "TORQUEUNIT"))
             except (AttributeError, RuntimeError, TypeError, ValueError):
                 moment_scale_to_nm = None
         if not (length_scale > 0):
