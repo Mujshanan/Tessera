@@ -1,0 +1,217 @@
+{
+  "ir_schema": "TESSERA-IFC-IR-001",
+  "ir_version": "0.1.0",
+  "project": {
+    "project_id": "IFC-IR-TRUSS-001",
+    "name": "Three-member planar truss",
+    "length_unit": "m",
+    "force_unit": "N",
+    "stress_unit": "Pa",
+    "coordinate_system": "local_cartesian",
+    "origin": [
+      0,
+      0,
+      0
+    ]
+  },
+  "source": {
+    "format": "IFC",
+    "schema": "IFC4",
+    "file_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "source_revision": "FIXTURE-001"
+  },
+  "nodes": [
+    {
+      "id": "N1",
+      "ifc_guid": "IFC-N1",
+      "coordinates": [
+        0,
+        0,
+        0
+      ],
+      "provenance": {
+        "state": "SOURCE_EXPLICIT",
+        "source_entities": [
+          "IFC-N1"
+        ]
+      }
+    },
+    {
+      "id": "N2",
+      "ifc_guid": "IFC-N2",
+      "coordinates": [
+        4,
+        0,
+        0
+      ],
+      "provenance": {
+        "state": "SOURCE_EXPLICIT",
+        "source_entities": [
+          "IFC-N2"
+        ]
+      }
+    },
+    {
+      "id": "N3",
+      "ifc_guid": "IFC-N3",
+      "coordinates": [
+        2,
+        3,
+        0
+      ],
+      "provenance": {
+        "state": "DETERMINISTIC_DERIVED",
+        "source_entities": [
+          "IFC-N3"
+        ],
+        "rule_id": "TRUSS-APEX-COORDINATE-001"
+      }
+    }
+  ],
+  "members": [
+    {
+      "id": "M1",
+      "ifc_guid": "IFC-M1",
+      "member_type": "TRUSS",
+      "start_node": "N1",
+      "end_node": "N2",
+      "section_id": "SEC1",
+      "material_id": "MAT1",
+      "provenance": {
+        "state": "SOURCE_EXPLICIT",
+        "source_entities": [
+          "IFC-M1"
+        ]
+      }
+    },
+    {
+      "id": "M2",
+      "ifc_guid": "IFC-M2",
+      "member_type": "TRUSS",
+      "start_node": "N1",
+      "end_node": "N3",
+      "section_id": "SEC1",
+      "material_id": "MAT1",
+      "provenance": {
+        "state": "SOURCE_EXPLICIT",
+        "source_entities": [
+          "IFC-M2"
+        ]
+      }
+    },
+    {
+      "id": "M3",
+      "ifc_guid": "IFC-M3",
+      "member_type": "TRUSS",
+      "start_node": "N2",
+      "end_node": "N3",
+      "section_id": "SEC1",
+      "material_id": "MAT1",
+      "provenance": {
+        "state": "SOURCE_EXPLICIT",
+        "source_entities": [
+          "IFC-M3"
+        ]
+      }
+    }
+  ],
+  "materials": [
+    {
+      "id": "MAT1",
+      "material_type": "STEEL",
+      "elastic_modulus_pa": 200000000000,
+      "density_kg_m3": 7850,
+      "grade": "S355",
+      "provenance": {
+        "state": "SOURCE_EXPLICIT",
+        "source_entities": [
+          "IFC-MAT1"
+        ]
+      }
+    }
+  ],
+  "sections": [
+    {
+      "id": "SEC1",
+      "section_type": "GENERAL",
+      "area_m2": 0.001,
+      "provenance": {
+        "state": "SOURCE_EXPLICIT",
+        "source_entities": [
+          "IFC-SEC1"
+        ]
+      }
+    }
+  ],
+  "supports": [
+    {
+      "id": "SUP1",
+      "node_id": "N1",
+      "restrained_dofs": [
+        true,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "provenance": {
+        "state": "ENGINEER_APPROVED",
+        "approval_id": "APPROVAL-001"
+      }
+    },
+    {
+      "id": "SUP2",
+      "node_id": "N2",
+      "restrained_dofs": [
+        false,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "provenance": {
+        "state": "ENGINEER_APPROVED",
+        "approval_id": "APPROVAL-001"
+      }
+    }
+  ],
+  "load_cases": [
+    {
+      "id": "LC1",
+      "name": "Apex vertical load",
+      "category": "OTHER",
+      "provenance": {
+        "state": "SOURCE_EXPLICIT",
+        "source_entities": [
+          "IFC-LC1"
+        ]
+      }
+    }
+  ],
+  "nodal_loads": [
+    {
+      "id": "LOAD1",
+      "load_case_id": "LC1",
+      "node_id": "N3",
+      "force_n": [
+        0,
+        -100000,
+        0
+      ],
+      "provenance": {
+        "state": "SOURCE_EXPLICIT",
+        "source_entities": [
+          "IFC-LOAD1"
+        ]
+      }
+    }
+  ],
+  "assumptions": [],
+  "assurance": {
+    "interpretation_status": "REVIEWED",
+    "validation_status": "VALIDATED",
+    "engineering_approval": "APPROVED"
+  }
+}
