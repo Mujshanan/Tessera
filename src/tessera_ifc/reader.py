@@ -156,6 +156,8 @@ _LOAD_COMPONENT_ATTRIBUTES = ("ForceX", "ForceY", "ForceZ", "MomentX", "MomentY"
 
 
 def _finite_number(value: Any) -> float | None:
+    if callable(getattr(value, "is_a", None)) and hasattr(value, "wrappedValue"):
+        value = value.wrappedValue
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     number = float(value)
