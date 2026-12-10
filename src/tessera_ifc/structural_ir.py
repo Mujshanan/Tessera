@@ -8,7 +8,7 @@ separately verified mapping; they are never inferred here.
 """
 from __future__ import annotations
 
-from math import dist
+from math import dist, isfinite
 from typing import Any
 
 from tessera_core.structural_ir import (
@@ -22,6 +22,20 @@ from tessera_core.structural_ir import (
     Source,
     StructuralIR,
 )
+
+
+def _valid_xyz(value: Any) -> bool:
+    """Accept only finite numeric 3-vectors from untrusted inventory data."""
+    return (
+        isinstance(value, (list, tuple))
+        and len(value) == 3
+        and all(
+            isinstance(component, (int, float))
+            and not isinstance(component, bool)
+            and isfinite(float(component))
+            for component in value
+        )
+    )
 
 
 class IFCToIRBlocked(ValueError):
@@ -49,6 +63,15 @@ def convert_inventory_to_ir(
     it is not a design check, CAL admission, or engineering approval.
     """
     blockers: list[str] = []
+    tolerance_valid = (
+        isinstance(coordinate_tolerance_m, (int, float))
+        and not isinstance(coordinate_tolerance_m, bool)
+        and isfinite(float(coordinate_tolerance_m))
+        and coordinate_tolerance_m > 0
+    )
+    if not tolerance_valid:
+        blockers.append("COORDINATE_TOLERANCE_MUST_BE_FINITE_AND_POSITIVE")
+        coordinate_tolerance_m = 0.0
     if inventory.get("status") == "INCOMPLETE":
         blockers.append("SOURCE_STRUCTURAL_INVENTORY_INCOMPLETE")
 
@@ -100,8 +123,11 @@ def convert_inventory_to_ir(
             continue
         axis = axes[guid]
         points = axis.get("points_m", [])
-        if axis.get("curve_type") != "IfcPolyline" or len(points) != 2:
+        if axis.get("curve_type") != "IfcPolyline" or not isinstance(points, (list, tuple)) or len(points) != 2:
             blockers.append(f"UNSUPPORTED_MEMBER_AXIS_GEOMETRY:{guid}")
+            continue
+        if not all(_valid_xyz(point) for point in points):
+            blockers.append(f"INVALID_MEMBER_AXIS_COORDINATES:{guid}")
             continue
 
         links = [
@@ -114,6 +140,9 @@ def convert_inventory_to_ir(
             continue
         if any(endpoint not in connections or endpoint not in positions for endpoint in endpoint_ids):
             blockers.append(f"MEMBER_CONNECTION_REFERENCE_UNRESOLVED:{guid}")
+            continue
+        if any(not _valid_xyz(positions[endpoint]) for endpoint in endpoint_ids):
+            blockers.append(f"INVALID_POINT_CONNECTION_COORDINATES:{guid}")
             continue
 
         start_xyz, end_xyz = points[0], points[1]
@@ -145,8 +174,21 @@ def convert_inventory_to_ir(
     material_models: dict[str, Material] = {}
     ir_members: list[Member] = []
     for guid in sorted(members):
-        section = Section.model_validate(section_by_member[guid])
-        material = Material.model_validate(material_by_member[guid])
+        section_data = dict(section_by_member[guid])
+        material_data = dict(material_by_member[guid])
+        # These are externally supplied mappings, not values extracted from IFC.
+        # Preserve their source references while recording the mapping operation.
+        for mapped_data in (section_data, material_data):
+            prior = mapped_data.get("provenance", {})
+            prior_sources = prior.get("source_entities", []) if isinstance(prior, dict) else []
+            mapped_data["provenance"] = {
+                "state": "EXTERNALLY_MAPPED",
+                "source_entities": sorted(set([guid, *prior_sources])),
+                "rule_id": "TESSERA-IFC-MAPPING-001",
+                "note": "Engineering properties supplied through explicit external mapping; not inferred from IFC.",
+            }
+        section = Section.model_validate(section_data)
+        material = Material.model_validate(material_data)
         for target, item, label in (
             (section_models, section, "section"),
             (material_models, material, "material"),
@@ -165,8 +207,10 @@ def convert_inventory_to_ir(
             section_id=section.id,
             material_id=material.id,
             provenance=Provenance(
-                state="SOURCE_EXPLICIT",
+                state="EXTERNALLY_MAPPED",
                 source_entities=[guid],
+                rule_id="TESSERA-IFC-MAPPING-001",
+                note="Member classification supplied through member_type_by_guid; not inferred from IFC.",
             ),
         ))
 
