@@ -365,3 +365,13 @@ def test_conversion_blocks_member_releases_and_rotated_support_frames():
         )
     assert any(issue.startswith("MEMBER_CONNECTION_RELEASE_CONDITIONS_UNSUPPORTED:") for issue in error.value.issues)
     assert "SUPPORT_CONNECTION_AXES_NOT_GLOBAL:NODE-A" in error.value.issues
+
+
+def test_conversion_blocks_eccentric_member_connection_relationships():
+    inventory = truss_inventory()
+    inventory["structural_relationships"][0]["has_eccentricity"] = True
+    with pytest.raises(IFCToIRBlocked, match="MEMBER_ECCENTRICITY_UNSUPPORTED"):
+        convert_inventory_to_ir(
+            inventory, project=PROJECT, source_revision="REV-1",
+            **_conversion_mappings(),
+        )
