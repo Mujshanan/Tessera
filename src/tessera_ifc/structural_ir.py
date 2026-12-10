@@ -263,6 +263,15 @@ def convert_inventory_to_ir(
 
     # Nodal point actions: only GLOBAL_COORDS point forces are normalized.
     # Unit scales are explicit external mappings; no unit convention is guessed.
+    load_group_ids = {
+        item["source_id"] for item in entities
+        if item.get("ifc_type") in {"IfcStructuralLoadGroup", "IfcStructuralLoadCase"}
+    }
+    for assignment in inventory.get("factor_group_assignments", []):
+        if set(assignment.get("related_objects", [])) & load_group_ids:
+            blockers.append(
+                f"LOAD_COMBINATION_FACTOR_ASSIGNMENT_UNSUPPORTED:{assignment.get('source_id')}"
+            )
     ir_load_cases: dict[str, LoadCase] = {}
     ir_nodal_loads: list[NodalLoad] = []
     actions = inventory.get("structural_actions", [])
@@ -305,15 +314,6 @@ def convert_inventory_to_ir(
             item["source_id"]: item for item in entities
             if item.get("ifc_type") in {"IfcStructuralLoadGroup", "IfcStructuralLoadCase"}
         }
-        # IFC4 load combinations use IfcRelAssignsToGroupByFactor to assign
-        # load cases with combination-specific factors. This slice does not
-        # construct combinations, so any such relation to a structural load
-        # group/case blocks conversion rather than being silently ignored.
-        for assignment in inventory.get("factor_group_assignments", []):
-            if set(assignment.get("related_objects", [])) & set(group_by_id):
-                blockers.append(
-                    f"LOAD_COMBINATION_FACTORS_UNSUPPORTED:{assignment.get('source_id')}"
-                )
         activity_links: dict[str, list[dict[str, Any]]] = {}
         for link in inventory.get("activity_relationships", []):
             activity_links.setdefault(link.get("related_activity"), []).append(link)
