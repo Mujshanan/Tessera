@@ -33,7 +33,7 @@ The load-case input is a separate source node from the structural input. This is
 - Evidence and report nodes are blocked when reconciliation fails or abstains.
 - The report remains AWAITING_ENGINEER and READY_FOR_ENGINEER_REVIEW. No graph node can grant professional approval or issue a construction release.
 
-The graph fingerprint is included in Tessera's evidence/result binding and in the CAL admission input payload, so the CAL input hash and returned admission binding cover the exact workflow fingerprint. The protocol does not yet expose it as a separate typed field; that is a future protocol refinement.
+The graph fingerprint is included in Tessera's evidence/result binding and in the CAL admission task inputs. The CAL engine computes its task input hash from those inputs and includes that hash in the immutable admission binding; the later verification event must match the same binding hash. The protocol does not yet expose the workflow fingerprint as a separate typed field; that is a future protocol refinement.
 
 ## Tests
 
@@ -50,7 +50,7 @@ tests/test_graph_production.py covers:
 
 - The example is a three-member 2D truss integration fixture, not a general structural solver or code checker.
 - Primitive object ports do not yet enforce rich engineering schemas, dimensional algebra or coordinate frames.
-- The graph is built per revision/run for this vertical slice; durable graph-template storage and UI editing are separate work.
+- The graph fingerprint is stable across runs of the same project snapshot and changes when its literal structural/load inputs change. CAL admission, reconciliation and evidence nodes use explicit run-scoped cache identities so prior authorizations or evidence cannot be reused. Durable graph-template storage and UI editing are separate work.
 - The current graph runtime uses trusted in-process handlers. It is not a sandbox for agent- or user-supplied code.
 - The external CAL admission input hash includes the workflow fingerprint along with the structural model, load case and tolerances; the admission binding then governs result verification. The fingerprint is not yet a separate typed protocol field.
 - Numerical reconciliation does not establish code compliance, physical model adequacy, buckling resistance, connection design or professional approval.
