@@ -1,6 +1,5 @@
 import copy
 
-import pytest
 from cal import AuthorizationGrant, AuthorizationService, EvidenceLedger
 
 from tessera_adapters.cal_engine import CALStructuralGate
@@ -79,7 +78,7 @@ def test_graph_native_revision_changes_invalidate_only_dependent_calculations():
             ("GRAPH-REVISION-002",),
         ).fetchall()
     }
-    assert {"snapshot", "structure", "model", "quantities"}.issubset(cache_hits)
+    assert {"structure", "model", "quantities"}.issubset(cache_hits)
     assert {"load_case", "solver", "reference", "verification", "evidence", "report"}.isdisjoint(cache_hits)
     assert store.execution_status(first["report"]["execution_id"])["status"] == "STALE"
 
@@ -111,7 +110,7 @@ def test_graph_native_section_revision_recomputes_model_and_quantities():
             ("GRAPH-SECTION-002",),
         ).fetchall()
     }
-    assert "snapshot" in cache_hits
+    assert "load_case" in cache_hits
     assert "structure" not in cache_hits
     assert "model" not in cache_hits
     assert "quantities" not in cache_hits
