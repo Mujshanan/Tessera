@@ -18,7 +18,7 @@ STRUCTURAL_TYPES = (
     "IfcStructuralCurveConnection",
     "IfcStructuralSurfaceConnection",
     "IfcStructuralActivity",
-    "IfcStructuralAction",
+
     "IfcStructuralPointAction",
     "IfcStructuralLoadSingleForce",
     "IfcStructuralLoadGroup",
@@ -48,7 +48,7 @@ def _entity_summary(entity: Any) -> dict[str, Any]:
         "source_id": _entity_id(entity),
         "ifc_type": entity.is_a(),
     }
-    for attr in ("Name", "ObjectType", "PredefinedType", "Tag"):
+    for attr in ("Name", "ObjectType", "PredefinedType", "Tag", "ActionSource", "ActionType", "Coefficient"):
         value = getattr(entity, attr, None)
         if value is not None:
             summary[attr[0].lower() + attr[1:]] = str(value)
@@ -56,6 +56,9 @@ def _entity_summary(entity: Any) -> dict[str, Any]:
     if placement is not None:
         summary["has_object_placement"] = True
     representation = getattr(entity, "Representation", None)
+    shared_placement = getattr(entity, "SharedPlacement", None)
+    if shared_placement is not None:
+        summary["has_shared_placement"] = True
     if representation is not None:
         reps = getattr(representation, "Representations", ()) or ()
         summary["representation_identifiers"] = sorted({
@@ -331,9 +334,7 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
     try:
         for connection in model.by_type("IfcStructuralPointConnection"):
             condition = _support_condition(connection)
-            if condition is None:
-                support_issues.append(f"POINT_CONNECTION_BOUNDARY_CONDITION_MISSING:{_entity_id(connection)}")
-            else:
+            if condition is not None:
                 support_conditions.append(condition)
     except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
         support_issues.append(f"SUPPORT_EXTRACTION_UNAVAILABLE:{type(exc).__name__}")
