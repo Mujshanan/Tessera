@@ -95,6 +95,24 @@ def test_read_ifc_uses_optional_ifcopenshell_parser(tmp_path, monkeypatch):
     assert result["source"]["byte_length"] == len(b"ISO-10303-21;")
     assert result["status"] == "INCOMPLETE"
 
+def test_inventory_preserves_load_group_coefficient_as_numeric_value():
+    group = FakeEntity("load-group", "IfcStructuralLoadGroup", Coefficient=1.25)
+    result = inventory_model(FakeModel({"IfcStructuralLoadGroup": [group]}), b"source")
+    assert result["structural_entities"][0]["coefficient"] == pytest.approx(1.25)
+
+
+def test_inventory_unwraps_ifc_ratio_measure_coefficient():
+    class RatioMeasure:
+        wrappedValue = 1.75
+
+        def is_a(self):
+            return "IfcRatioMeasure"
+
+    group = FakeEntity("load-group", "IfcStructuralLoadGroup", Coefficient=RatioMeasure())
+    result = inventory_model(FakeModel({"IfcStructuralLoadGroup": [group]}), b"source")
+    assert result["structural_entities"][0]["coefficient"] == pytest.approx(1.75)
+
+
 def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     ifcopenshell = pytest.importorskip("ifcopenshell")
     source = tmp_path / "structural-truss.ifc"
@@ -255,6 +273,11 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     assert result["counts"]["support_conditions"] == 3
     assert result["counts"]["structural_point_actions"] == 1
     assert result["counts"]["load_groups"] == 1
+    load_group_record = next(
+        item for item in result["structural_entities"]
+        if item["ifc_type"] == "IfcStructuralLoadGroup"
+    )
+    assert load_group_record["coefficient"] == pytest.approx(1.0)
     assert result["counts"]["activity_relationships"] == 1
     assert result["analysis_model_assignments"][0]["source_id"] == assignment.GlobalId
     assert set(result["analysis_model_assignments"][0]["related_objects"]) == {
