@@ -183,9 +183,16 @@ def make_truss_registry(*, store, project_id: str, branch: str,
                 assurance_context=config["assurance_context"],
             )
         if admission.get("status") != "ADMITTED":
+            prefix = (
+                "CAL_ADMISSION_ABSTAINED"
+                if admission.get("cal_reason_code") in {
+                    "CONTEXT_INCOMPLETE", "CONTEXT_MISMATCH", "CONTEXT_INVALID",
+                    "CAL_ADMISSION_INPUT_INVALID",
+                }
+                else "CAL_ADMISSION_REJECTED"
+            )
             raise RuntimeError(
-                "CAL_ADMISSION_REJECTED: "
-                + str(admission.get("cal_reason", admission.get("status")))
+                prefix + ": " + str(admission.get("cal_reason", admission.get("status")))
             )
         return {"admission": admission}
 
@@ -381,6 +388,8 @@ class GraphTrussProductionWorkflow:
                 cal_disposition = "FAIL"
             elif "CAL_ADMISSION_REJECTED" in failure_text:
                 cal_disposition = "REJECT"
+            elif "CAL_ADMISSION_ABSTAINED" in failure_text:
+                cal_disposition = "ABSTAIN"
             else:
                 cal_disposition = "ABSTAIN"
         return {
