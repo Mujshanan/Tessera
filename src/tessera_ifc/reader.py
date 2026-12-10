@@ -41,6 +41,11 @@ def _entity_id(entity: Any) -> str:
     raise ValueError("IFC entity has neither GlobalId nor STEP id")
 
 
+def _enum_text(value: Any) -> str:
+    """Normalize wrapped IFC enumeration values to their EXPRESS token."""
+    return str(value).split(".")[-1].strip(".").upper()
+
+
 def _entity_summary(entity: Any) -> dict[str, Any]:
     summary: dict[str, Any] = {
         "source_id": _entity_id(entity),
@@ -58,7 +63,10 @@ def _entity_summary(entity: Any) -> dict[str, Any]:
                 value = value.wrappedValue
             summary["coefficient"] = _finite_number(value)
         else:
-            summary[attr[0].lower() + attr[1:]] = str(value)
+            summary[attr[0].lower() + attr[1:]] = (
+                _enum_text(value) if attr in {"PredefinedType", "ActionSource", "ActionType"}
+                else str(value)
+            )
     placement = getattr(entity, "ObjectPlacement", None)
     if placement is not None:
         summary["has_object_placement"] = True
@@ -193,7 +201,7 @@ def _structural_action(action: Any) -> dict[str, Any]:
         "source_action": _entity_id(action),
         "action_type": action.is_a(),
         "name": str(getattr(action, "Name", None) or _entity_id(action)),
-        "global_or_local": str(getattr(action, "GlobalOrLocal", None) or ""),
+        "global_or_local": _enum_text(getattr(action, "GlobalOrLocal", None)) if getattr(action, "GlobalOrLocal", None) is not None else "",
         "destabilizing_load": getattr(action, "DestabilizingLoad", None),
         "applied_load_id": _entity_id(applied) if applied is not None else None,
         "applied_load_type": load_type,
