@@ -29,10 +29,13 @@ Solver outputs are separate versioned artifacts; they are not mixed into the inp
 
 - `SOURCE_EXPLICIT`: extracted from a named source entity.
 - `DETERMINISTIC_DERIVED`: computed by a documented deterministic rule.
+- `EXTERNALLY_MAPPED`: supplied through an explicit mapping outside the IFC source; requires source references and a mapping-rule identifier. It must not be described as IFC-extracted.
 - `AI_PROPOSED`: model-generated suggestion; never approval.
-- `ENGINEER_APPROVED`: explicitly accepted with an approval reference.
+- `ENGINEER_APPROVED`: an approval assertion/reference label only; it is not authenticated authority by itself.
 
 Confidence scores are descriptive only and cannot satisfy an approval requirement. Unknown values remain absent/null; they are never silently replaced with zero, fixed restraints or rigid connections.
+
+An approval is a separate, identity-bound event—not a mutable IR status flag. Before release, an approval service must verify the engineer's trusted identity and authority, approval scope, timestamp/revocation status, project revision, and exact `structural_ir_hash`. The IR's `engineering_approval: APPROVED` field and `ENGINEER_APPROVED` provenance state are not self-authenticating; current solver preflight blocks them as unauthenticated until a separate approval-verification path exists.
 
 ## Validation and dispositions
 
@@ -87,11 +90,15 @@ out of scope.
 4. Each member has exactly two distinct explicit structural connection links.
 5. The two connection coordinates match the member Axis endpoints within a
    caller-specified tolerance.
-6. Section, material and member-type mappings are supplied explicitly.
+6. Section, material and member-type mappings are supplied explicitly and retain `EXTERNALLY_MAPPED` provenance rather than being mislabeled as IFC facts.
+7. The coordinate tolerance is finite and positive, and all axis/connection coordinates are finite three-component vectors.
 
 Missing or mismatched data raises `IFCToIRBlocked` with stable issue codes.
 The adapter does not infer section, material, member classification, support,
-load, connection rigidity or engineer approval. Its output is always
+load, connection rigidity or engineer approval. External section, material and
+member-type mappings are labeled `EXTERNALLY_MAPPED`; IFC-extracted node and
+geometry provenance remains `SOURCE_EXPLICIT`. Invalid tolerance or malformed
+coordinates produce stable blockers. Its output is always
 `PROPOSED / NOT_VALIDATED / NOT_APPROVED`. Supports and loads remain empty and
 therefore block solver admissibility until supplied through a separately
 reviewed engineering input path.
@@ -125,7 +132,7 @@ The IR must not contain OpenSeesPy element tags or other solver-specific identif
 - IFC ingestion, geometric kernel validation, member eccentricities, releases, diaphragms, distributed loads, combinations and surface meshing need additional benchmarked support.
 - The current JSON Schema file describes the interchange envelope; Pydantic models are the detailed runtime validator for this draft.
 - The normalized IR JSON fixture and the generated IFC4 STEP fixture are distinct test artifacts; the latter exercises only the explicitly supported extraction scope.
-- The previously reported workflow run could not be retrieved by commit SHA during the current audit. Do not treat the earlier 77/77 test claim as independently verified until a matching GitHub Actions run is visible.
+- Solver preflight does not authenticate approval from IR fields. A separate identity-bound approval-verification service is not yet implemented; no release claim should rely on the IR approval flag alone.
 
 
-CI note: The integration branch installs the optional IfcOpenShell extra in the Python test matrix. The latest IFC4 fixture now covers model grouping, three explicit curve members, three point connections, member relationships, and Axis polylines. The inventory-to-IR adapter has unit tests for explicit mappings and endpoint consistency. Latest-head GitHub Actions run #302 (commit `cde8f8d5f75d7dc78e4902bc34fe3d5f984ab71d`) passed on Python 3.12 and 3.13: 87 tests passed in each job. This verifies the current test suite, not general IFC coverage or engineering adequacy.
+CI note: GitHub Actions run #325 (commit `fd0929d8e1ffab60a35543daf5b72eb984eae830`) passed on Python 3.12 and 3.13 after the provenance, approval-assertion, tolerance and malformed-coordinate regression tests were added. This verifies the repository test suite at that code commit, not general IFC coverage, authenticated approval, solver reconciliation or engineering adequacy.
