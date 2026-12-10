@@ -192,6 +192,9 @@ def _structural_action(action: Any) -> dict[str, Any]:
     applied = getattr(action, "AppliedLoad", None)
     load_type = applied.is_a() if applied is not None else None
     components = {}
+    destabilizing = getattr(action, "DestabilizingLoad", None)
+    if callable(getattr(destabilizing, "is_a", None)) and hasattr(destabilizing, "wrappedValue"):
+        destabilizing = destabilizing.wrappedValue
     if load_type == "IfcStructuralLoadSingleForce":
         for attribute in _LOAD_COMPONENT_ATTRIBUTES:
             raw = getattr(applied, attribute, None)
@@ -202,7 +205,7 @@ def _structural_action(action: Any) -> dict[str, Any]:
         "action_type": action.is_a(),
         "name": str(getattr(action, "Name", None) or _entity_id(action)),
         "global_or_local": _enum_text(getattr(action, "GlobalOrLocal", None)) if getattr(action, "GlobalOrLocal", None) is not None else "",
-        "destabilizing_load": getattr(action, "DestabilizingLoad", None),
+        "destabilizing_load": destabilizing,
         "applied_load_id": _entity_id(applied) if applied is not None else None,
         "applied_load_type": load_type,
         "components": components,
