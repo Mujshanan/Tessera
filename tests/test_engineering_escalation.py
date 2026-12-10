@@ -66,10 +66,6 @@ def test_single_reset_is_soft_hold_and_reanchors():
     assert engine.aggregate_action(decisions) == WorkflowAction.PAUSE_AND_REANCHOR
 
 
-@pytest.mark.parametrize(
-    ("resets", "steps"),
-    [(3, 30), (2, 10)],
-)
 def test_reset_disposition_triggers_without_separate_boolean_flag():
     decisions = EngineeringEscalationEngine().evaluate(ctx(
         disposition=Disposition.GHRS_RESET, cumulative_resets=1, evaluated_steps=10,
@@ -77,6 +73,10 @@ def test_reset_disposition_triggers_without_separate_boolean_flag():
     assert decisions[0].rule_id == "ESC-RESET"
 
 
+@pytest.mark.parametrize(
+    ("resets", "steps"),
+    [(3, 30), (2, 10)],
+)
 def test_repeat_reset_count_or_rate_disables_surrogate(resets, steps):
     engine = EngineeringEscalationEngine()
     decisions = engine.evaluate(ctx(
