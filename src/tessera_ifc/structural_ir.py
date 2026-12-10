@@ -275,6 +275,18 @@ def convert_inventory_to_ir(
     ir_load_cases: dict[str, LoadCase] = {}
     ir_nodal_loads: list[NodalLoad] = []
     actions = inventory.get("structural_actions", [])
+    group_by_id = {
+        item["source_id"]: item for item in entities
+        if item.get("ifc_type") in {"IfcStructuralLoadGroup", "IfcStructuralLoadCase"}
+    }
+    # Reject unsupported hierarchy/combinations even if no point-action record
+    # is present in this narrow conversion slice.
+    for assignment in inventory.get("factor_group_assignments", []):
+        if set(assignment.get("related_objects", [])) & set(group_by_id):
+            blockers.append(f"LOAD_COMBINATION_FACTORS_UNSUPPORTED:{assignment.get('source_id')}")
+    for assignment in inventory.get("load_group_assignments", []):
+        if assignment.get("other_related_objects"):
+            blockers.append(f"NESTED_LOAD_GROUP_CONTENT_UNSUPPORTED:{assignment.get('load_group')}")
     if actions:
         scales = load_unit_scales or {}
         scale_is_external = load_unit_scales is not None
@@ -319,8 +331,6 @@ def convert_inventory_to_ir(
             activity_links.setdefault(link.get("related_activity"), []).append(link)
         action_groups: dict[str, list[str]] = {}
         for assignment in inventory.get("load_group_assignments", []):
-            if assignment.get("other_related_objects"):
-                blockers.append(f"NESTED_LOAD_GROUP_CONTENT_UNSUPPORTED:{assignment.get('load_group')}")
             for action_id in assignment.get("actions", []):
                 action_groups.setdefault(action_id, []).append(assignment.get("load_group"))
         category_by_source = {
