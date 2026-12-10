@@ -339,3 +339,29 @@ def test_conversion_blocks_support_or_load_extraction_errors():
                 **_conversion_mappings(),
             )
         assert any(issue in item for item in error.value.issues)
+
+
+def test_conversion_blocks_member_releases_and_rotated_support_frames():
+    inventory = truss_inventory()
+    inventory["structural_relationships"][0]["applied_condition"] = "STEP:910"
+    inventory["support_conditions"] = [{
+        "source_connection": "NODE-A",
+        "source_condition": "STEP:911",
+        "condition_type": "IfcBoundaryNodeCondition",
+        "connection_axes_global": False,
+        "dofs": {
+            "TranslationalStiffnessX": {"kind": "BOOLEAN", "value": True},
+            "TranslationalStiffnessY": {"kind": "BOOLEAN", "value": True},
+            "TranslationalStiffnessZ": {"kind": "BOOLEAN", "value": True},
+            "RotationalStiffnessX": {"kind": "BOOLEAN", "value": False},
+            "RotationalStiffnessY": {"kind": "BOOLEAN", "value": False},
+            "RotationalStiffnessZ": {"kind": "BOOLEAN", "value": False},
+        },
+    }]
+    with pytest.raises(IFCToIRBlocked) as error:
+        convert_inventory_to_ir(
+            inventory, project=PROJECT, source_revision="REV-1",
+            **_conversion_mappings(),
+        )
+    assert any(issue.startswith("MEMBER_CONNECTION_RELEASE_CONDITIONS_UNSUPPORTED:") for issue in error.value.issues)
+    assert "SUPPORT_CONNECTION_AXES_NOT_GLOBAL:NODE-A" in error.value.issues
