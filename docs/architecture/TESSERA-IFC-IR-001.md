@@ -100,3 +100,6 @@ The IR must not contain OpenSeesPy element tags or other solver-specific identif
 - The current JSON Schema file describes the interchange envelope; Pydantic models are the detailed runtime validator for this draft.
 - The truss fixture is a normalized IR JSON fixture, not a validated IFC STEP fixture.
 - The previously reported workflow run could not be retrieved by commit SHA during the current audit. Do not treat the earlier 77/77 test claim as independently verified until a matching GitHub Actions run is visible.
+
+
+CI note: The integration branch now installs the optional IfcOpenShell extra in the Python test matrix and includes a real-parser IFC4 smoke test. The smoke test confirms parser/schema ingestion only; structural-member extraction and geometry normalization remain separate acceptance work.
