@@ -18,8 +18,9 @@ def test_three_member_truss_fixture_validates():
     ir = StructuralIR.model_validate(load_fixture())
     assert len(ir.nodes) == 3
     assert len(ir.members) == 3
-    # The fixture's APPROVED flag is not an authenticated approval event.
-    assert "UNAUTHENTICATED_ENGINEERING_APPROVAL_FLAG" in ir.solver_admissibility_issues()
+    # Numerical preflight is separate from engineer release approval.
+    assert not any("APPROVAL" in issue for issue in ir.solver_admissibility_issues())
+    assert "UNAUTHENTICATED_ENGINEER_APPROVAL_ASSERTION" in ir.release_admissibility_issues()
 
 
 def test_hash_is_stable_for_same_ir():
@@ -69,11 +70,12 @@ def test_ai_proposal_blocks_solver_admissibility():
     assert "UNREVIEWED_AI_PROPOSAL" in ir.solver_admissibility_issues()
 
 
-def test_missing_engineering_approval_blocks_solver_admissibility():
+def test_missing_engineering_approval_blocks_release_not_numerical_verification():
     data = load_fixture()
     data["assurance"]["engineering_approval"] = "NOT_APPROVED"
     ir = StructuralIR.model_validate(data)
-    assert "ENGINEERING_INTERPRETATION_NOT_APPROVED" in ir.solver_admissibility_issues()
+    assert not any("APPROVAL" in issue for issue in ir.solver_admissibility_issues())
+    assert "ENGINEER_APPROVAL_REQUIRED" in ir.release_admissibility_issues()
 
 
 def test_unknown_fields_are_rejected():
@@ -87,8 +89,8 @@ def test_ir_approval_flag_cannot_authenticate_itself():
     data = load_fixture()
     data["assurance"]["engineering_approval"] = "APPROVED"
     ir = StructuralIR.model_validate(data)
-    issues = ir.solver_admissibility_issues()
-    assert "UNAUTHENTICATED_ENGINEERING_APPROVAL_FLAG" in issues
+    assert "UNAUTHENTICATED_ENGINEER_APPROVAL_ASSERTION" in ir.release_admissibility_issues()
+    assert not any("APPROVAL" in issue for issue in ir.solver_admissibility_issues())
 
 
 def test_engineer_approved_provenance_requires_external_authentication():
@@ -99,4 +101,5 @@ def test_engineer_approved_provenance_requires_external_authentication():
         "approval_id": "APPROVAL-001",
     }
     ir = StructuralIR.model_validate(data)
-    assert "UNAUTHENTICATED_ENGINEER_APPROVAL_PROVENANCE" in ir.solver_admissibility_issues()
+    assert "UNAUTHENTICATED_ENGINEER_APPROVAL_ASSERTION" in ir.release_admissibility_issues()
+    assert not any("APPROVAL" in issue for issue in ir.solver_admissibility_issues())
