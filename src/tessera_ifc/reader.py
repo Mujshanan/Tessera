@@ -19,12 +19,15 @@ STRUCTURAL_TYPES = (
     "IfcStructuralSurfaceConnection",
     "IfcStructuralActivity",
     "IfcStructuralAction",
+    "IfcStructuralPointAction",
+    "IfcStructuralLoadSingleForce",
     "IfcStructuralLoadGroup",
     "IfcBoundaryCondition",
 )
 RELATION_TYPES = (
     "IfcRelConnectsStructuralMember",
     "IfcRelConnectsWithRealizingElements",
+    "IfcRelConnectsStructuralActivity",
     "IfcRelAssignsToGroup",
 )
 
@@ -120,6 +123,71 @@ def _member_axis(member: Any, length_scale: float, placement_util: Any) -> dict[
     }
 
 
+
+_BOUNDARY_DOF_ATTRIBUTES = (
+    "TranslationalStiffnessX", "TranslationalStiffnessY", "TranslationalStiffnessZ",
+    "RotationalStiffnessX", "RotationalStiffnessY", "RotationalStiffnessZ",
+)
+_LOAD_COMPONENT_ATTRIBUTES = ("ForceX", "ForceY", "ForceZ", "MomentX", "MomentY", "MomentZ")
+
+
+def _finite_number(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    if number != number or number in (float("inf"), float("-inf")):
+        return None
+    return number
+
+
+def _support_condition(connection: Any) -> dict[str, Any] | None:
+    condition = getattr(connection, "Condition", None)
+    if condition is None:
+        return None
+    condition_type = condition.is_a()
+    values: dict[str, Any] = {}
+    for attribute in _BOUNDARY_DOF_ATTRIBUTES:
+        raw = getattr(condition, attribute, None)
+        if isinstance(raw, bool):
+            values[attribute] = {"kind": "BOOLEAN", "value": raw}
+        elif raw is None:
+            values[attribute] = {"kind": "UNKNOWN", "value": None}
+        else:
+            number = _finite_number(raw)
+            values[attribute] = (
+                {"kind": "NUMERIC", "value": number}
+                if number is not None else {"kind": "UNSUPPORTED", "value": str(raw)}
+            )
+    return {
+        "source_connection": _entity_id(connection),
+        "source_condition": _entity_id(condition),
+        "condition_type": condition_type,
+        "condition_coordinate_system_present": getattr(connection, "ConditionCoordinateSystem", None) is not None,
+        "dofs": values,
+    }
+
+
+def _structural_action(action: Any) -> dict[str, Any]:
+    applied = getattr(action, "AppliedLoad", None)
+    load_type = applied.is_a() if applied is not None else None
+    components = {}
+    if load_type == "IfcStructuralLoadSingleForce":
+        for attribute in _LOAD_COMPONENT_ATTRIBUTES:
+            raw = getattr(applied, attribute, None)
+            number = _finite_number(raw)
+            components[attribute] = number
+    return {
+        "source_action": _entity_id(action),
+        "action_type": action.is_a(),
+        "name": str(getattr(action, "Name", None) or _entity_id(action)),
+        "global_or_local": str(getattr(action, "GlobalOrLocal", None) or ""),
+        "destabilizing_load": getattr(action, "DestabilizingLoad", None),
+        "applied_load_id": _entity_id(applied) if applied is not None else None,
+        "applied_load_type": load_type,
+        "components": components,
+    }
+
+
 def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
     """Create a deterministic source inventory from an opened IfcOpenShell model."""
     schema = getattr(model, "schema", None)
@@ -137,6 +205,7 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
 
     relationships: list[dict[str, Any]] = []
     group_assignments: list[dict[str, Any]] = []
+    activity_relationships: list[dict[str, Any]] = []
     for ifc_type in RELATION_TYPES:
         try:
             found = model.by_type(ifc_type)
@@ -162,6 +231,15 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
                     "relating_element": _entity_id(relating) if relating is not None else None,
                     "related_element": _entity_id(related) if related is not None else None,
                 })
+            elif relationship_type == "IfcRelConnectsStructuralActivity":
+                relating = getattr(rel, "RelatingElement", None)
+                activity = getattr(rel, "RelatedStructuralActivity", None)
+                activity_relationships.append({
+                    "source_id": _entity_id(rel),
+                    "ifc_type": relationship_type,
+                    "relating_element": _entity_id(relating) if relating is not None else None,
+                    "related_activity": _entity_id(activity) if activity is not None else None,
+                })
             elif relationship_type == "IfcRelAssignsToGroup":
                 group = getattr(rel, "RelatingGroup", None)
                 related_objects = getattr(rel, "RelatedObjects", ()) or ()
@@ -174,6 +252,7 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
                 group_assignments.append(assignment)
     relationships.sort(key=lambda item: (item["ifc_type"], item["source_id"]))
     group_assignments.sort(key=lambda item: item["source_id"])
+    activity_relationships.sort(key=lambda item: item["source_id"])
 
     analysis_models = [item for item in entities if item["ifc_type"] == "IfcStructuralAnalysisModel"]
     curve_members = [item for item in entities if item["ifc_type"] == "IfcStructuralCurveMember"]
@@ -244,6 +323,46 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
         length_scale = None
         axis_issues.append(f"AXIS_EXTRACTION_UNAVAILABLE:{type(exc).__name__}")
 
+
+    # Preserve support boundary conditions and point-action loads as explicit
+    # source records. Conversion performs stricter unit/frame/type checks.
+    support_conditions: list[dict[str, Any]] = []
+    support_issues: list[str] = []
+    try:
+        for connection in model.by_type("IfcStructuralPointConnection"):
+            condition = _support_condition(connection)
+            if condition is None:
+                support_issues.append(f"POINT_CONNECTION_BOUNDARY_CONDITION_MISSING:{_entity_id(connection)}")
+            else:
+                support_conditions.append(condition)
+    except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+        support_issues.append(f"SUPPORT_EXTRACTION_UNAVAILABLE:{type(exc).__name__}")
+
+    structural_actions: list[dict[str, Any]] = []
+    load_groups = [item for item in entities if item["ifc_type"] == "IfcStructuralLoadGroup"]
+    load_issues: list[str] = []
+    try:
+        for action in model.by_type("IfcStructuralPointAction"):
+            structural_actions.append(_structural_action(action))
+    except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+        load_issues.append(f"LOAD_EXTRACTION_UNAVAILABLE:{type(exc).__name__}")
+    load_group_ids = {item["source_id"] for item in load_groups}
+    load_group_assignments = [
+        {
+            "source_id": item["source_id"],
+            "load_group": item["relating_group"],
+            "actions": sorted(
+                action_id for action_id in item["related_objects"]
+                if any(action["source_action"] == action_id for action in structural_actions)
+            ),
+        }
+        for item in group_assignments
+        if item["relating_group"] in load_group_ids
+    ]
+    structural_actions.sort(key=lambda item: item["source_action"])
+    support_conditions.sort(key=lambda item: item["source_connection"])
+    load_group_assignments.sort(key=lambda item: item["source_id"])
+
     member_axes.sort(key=lambda item: item["source_member"])
     connection_positions.sort(key=lambda item: item["source_connection"])
     inventory_incomplete = bool(issues)
@@ -268,6 +387,12 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
         "analysis_model_assignments": group_assignments,
         "member_axes": member_axes,
         "connection_positions": connection_positions,
+        "support_conditions": support_conditions,
+        "structural_actions": structural_actions,
+        "activity_relationships": activity_relationships,
+        "load_group_assignments": load_group_assignments,
+        "support_issues": sorted(support_issues),
+        "load_issues": sorted(load_issues),
         "counts": {
             "analysis_models": len(analysis_models),
             "curve_members": len(curve_members),
@@ -276,9 +401,13 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
             "relationships": len(relationships),
             "analysis_model_assignments": len(group_assignments),
             "member_axes": len(member_axes),
+            "support_conditions": len(support_conditions),
+            "structural_point_actions": len(structural_actions),
+            "load_groups": len(load_groups),
+            "activity_relationships": len(activity_relationships),
         },
         "status": "INCOMPLETE" if inventory_incomplete else "INVENTORIED_NOT_NORMALIZED",
-        "issues": issues + normalization_issues,
+        "issues": issues + normalization_issues + sorted(support_issues) + sorted(load_issues),
     }
 
 
