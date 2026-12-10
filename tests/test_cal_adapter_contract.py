@@ -196,3 +196,31 @@ def test_missing_admission_identity_abstains_before_transport(tmp_path, monkeypa
     assert result["cal_verdict"] == "ABSTAIN"
     assert result["cal_closure_valid"] is False
     assert called is False
+
+
+def test_admission_rejection_is_not_misreported_as_pass_or_generic_success(tmp_path, monkeypatch):
+    gate = make_gate(tmp_path)
+
+    def reject(request):
+        return envelope(
+            request,
+            ok=False,
+            decision="REJECT",
+            error_code="AUTHORIZATION_DENIED",
+            ledger={"sequence": 1, "event_hash": "f" * 64, "integrity_valid": True},
+        )
+
+    monkeypatch.setattr(gate, "_request", reject)
+    result = gate.admit(
+        project_id="project-01",
+        revision_id="revision-07",
+        run_id="run-denied",
+        model_fingerprint="e" * 64,
+        model={"nodes": {}, "members": []},
+        load_case={"load_N": 1000.0},
+        tolerances={"displacement_m": 1e-10},
+    )
+    assert result["status"] == "VERIFICATION_ABSTAINED"
+    assert result["cal_verdict"] == "REJECT"
+    assert result["cal_reason"] == "AUTHORIZATION_DENIED"
+    assert result["cal_closure_valid"] is False
