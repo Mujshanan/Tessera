@@ -58,9 +58,9 @@ def execute_ifc_ir_with_cal(
 ) -> dict[str, Any]:
     """Admit, execute, independently verify and close one IFC-derived IR run.
 
-    This function is intentionally not a generic solver dispatcher. It accepts
-    only the guarded M3 planar-truss subset and never treats this numerical
-    verification result as engineer approval or code/design certification.
+    A scoped, identity-bound execution authorization is checked before CAL
+    admission. Final engineering/design release approval remains a separate
+    downstream decision. This is not a generic solver dispatcher.
     """
     if not isinstance(ir, StructuralIR):
         raise TypeError("ir must be a validated StructuralIR")
@@ -105,6 +105,8 @@ def execute_ifc_ir_with_cal(
         "source_ifc_sha256": ir.source.file_sha256,
         "structural_ir_hash": translated["structural_ir_hash"],
         "run_id": run_id,
+        "operation": "structural.reconcile",
+        "authorization_scope": "execute",
     }
     try:
         approval = approval_verifier(**approval_context)
@@ -166,11 +168,23 @@ def execute_ifc_ir_with_cal(
         )
     except Exception as exc:
         return _abstained(f"CAL_ADMISSION_EXCEPTION:{type(exc).__name__}")
+    if not isinstance(admission, Mapping):
+        return _abstained("CAL_ADMISSION_RESPONSE_INVALID")
     if admission.get("status") != "ADMITTED" or admission.get("cal_verdict") != "ADMIT":
         return _abstained(
             admission.get("cal_reason", "CAL_ADMISSION_REJECTED"),
             admission=admission,
         )
+    expected_task_id = f"{ir.project.project_id}:{revision_id}:{run_id}:structural-reconciliation"
+    if (
+        admission.get("run_id") != run_id
+        or admission.get("cal_task_id") != expected_task_id
+        or not isinstance(admission.get("cal_admission_id"), str)
+        or not admission.get("cal_admission_id")
+        or not isinstance(admission.get("cal_binding_hash"), str)
+        or not admission.get("cal_binding_hash")
+    ):
+        return _abstained("CAL_ADMISSION_BINDING_MISMATCH", admission=admission)
 
     # Solver dispatch occurs only after the CAL sidecar has durably admitted
     # this exact project/revision/run and its bound inputs.
@@ -200,10 +214,31 @@ def execute_ifc_ir_with_cal(
             solver_succeeded=solver_succeeded,
         )
     except Exception as exc:
-        return _abstained(
+        failed = _abstained(
             f"CAL_VERIFICATION_EXCEPTION:{type(exc).__name__}",
             admission=admission,
         )
+        failed.update({
+            "solver_dispatched": True,
+            "solver_succeeded": solver_succeeded,
+            "solver_error": solver_error,
+            "source_ifc_sha256": ir.source.file_sha256,
+            "structural_ir_hash": translated["structural_ir_hash"],
+            "analysis_input_hash": load_case["analysis_input_hash"],
+            "solver_result": solver_result,
+            "reference_result": reference_result,
+        })
+        return failed
+    if not isinstance(verification, Mapping):
+        failed = _abstained("CAL_VERIFICATION_RESPONSE_INVALID", admission=admission)
+        failed.update({
+            "solver_dispatched": True,
+            "solver_succeeded": solver_succeeded,
+            "source_ifc_sha256": ir.source.file_sha256,
+            "structural_ir_hash": translated["structural_ir_hash"],
+            "analysis_input_hash": load_case["analysis_input_hash"],
+        })
+        return failed
 
     closure_valid = verification.get("cal_closure_valid") is True
     ledger_valid = verification.get("cal_ledger_valid") is True
@@ -234,6 +269,8 @@ def execute_ifc_ir_with_cal(
             "source_ifc_sha256": ir.source.file_sha256,
             "structural_ir_hash": translated["structural_ir_hash"],
             "analysis_input_hash": load_case["analysis_input_hash"],
+            "execution_authorization_status": "AUTHENTICATED",
+            "execution_authorization": dict(approval),
             "approval_status": "AWAITING_ENGINEER",
             "release_status": "BLOCKED",
         }
@@ -241,7 +278,8 @@ def execute_ifc_ir_with_cal(
     return {
         **verification,
         "admission": admission,
-        "engineer_approval": dict(approval),
+        "execution_authorization": dict(approval),
+        "execution_authorization_status": "AUTHENTICATED",
         "solver_dispatched": True,
         "solver_succeeded": True,
         "solver_error": None,
