@@ -113,9 +113,11 @@ def convert_inventory_to_ir(
     }
     relationships = [
         item for item in inventory.get("structural_relationships", [])
-        if item.get("ifc_type") == "IfcRelConnectsStructuralMember"
+        if item.get("ifc_type") in {"IfcRelConnectsStructuralMember", "IfcRelConnectsWithEccentricity"}
     ]
     for relationship in relationships:
+        if relationship.get("has_eccentricity"):
+            blockers.append(f"MEMBER_ECCENTRICITY_UNSUPPORTED:{relationship.get('source_id')}")
         if relationship.get("applied_condition") is not None or relationship.get("has_additional_conditions"):
             blockers.append(f"MEMBER_CONNECTION_RELEASE_CONDITIONS_UNSUPPORTED:{relationship.get('source_id')}")
         if relationship.get("has_condition_coordinate_system"):
