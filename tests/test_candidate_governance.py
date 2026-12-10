@@ -30,6 +30,7 @@ def candidate(**overrides):
         "cal_status": CALStatus.PASS,
         "horizon_status": HorizonStatus.IN_HORIZON,
         "reference_run_id": "REF-RUN-001",
+        "cal_evidence_ref": "cal-evidence:CAL-001",
         "surrogate_screened": True,
     }
     values.update(overrides)
@@ -123,3 +124,8 @@ def test_invalid_fingerprints_are_rejected():
             solver_identity={"name": "ReferenceSolver"},
             ruleset_fingerprint="b" * 64,
         )
+
+def test_cal_pass_requires_evidence_reference():
+    item = candidate(cal_evidence_ref=None)
+    with pytest.raises(ValueError, match="DECISIVE_CAL_RESULT_REQUIRES_EVIDENCE"):
+        item.disposition()
