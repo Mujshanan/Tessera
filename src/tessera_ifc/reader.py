@@ -211,6 +211,7 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
     # Geometry is optional for inventory completeness, but missing/unsupported
     # explicit member axes are reported as normalization blockers.
     member_axes: list[dict[str, Any]] = []
+    connection_positions: list[dict[str, Any]] = []
     axis_issues: list[str] = []
     try:
         import ifcopenshell.util.placement as placement_util
@@ -224,11 +225,27 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
                 axis_issues.append(f"MEMBER_AXIS_NOT_EXTRACTED:{_entity_id(member)}")
             else:
                 member_axes.append(axis)
+        for connection in model.by_type("IfcStructuralPointConnection"):
+            placement = getattr(connection, "ObjectPlacement", None)
+            if placement is None:
+                axis_issues.append(f"POINT_CONNECTION_POSITION_NOT_EXTRACTED:{_entity_id(connection)}")
+                continue
+            transform = placement_util.get_local_placement(placement)
+            position = transform @ (0.0, 0.0, 0.0, 1.0)
+            connection_positions.append({
+                "source_connection": _entity_id(connection),
+                "coordinates_m": [
+                    float(position[0]) * length_scale,
+                    float(position[1]) * length_scale,
+                    float(position[2]) * length_scale,
+                ],
+            })
     except (ImportError, AttributeError, RuntimeError, TypeError, ValueError) as exc:
         length_scale = None
         axis_issues.append(f"AXIS_EXTRACTION_UNAVAILABLE:{type(exc).__name__}")
 
     member_axes.sort(key=lambda item: item["source_member"])
+    connection_positions.sort(key=lambda item: item["source_connection"])
     inventory_incomplete = bool(issues)
     normalization_issues = [
         "GEOMETRY_NOT_FULLY_NORMALIZED",
@@ -250,6 +267,7 @@ def inventory_model(model: Any, source_bytes: bytes) -> dict[str, Any]:
         "structural_relationships": relationships,
         "analysis_model_assignments": group_assignments,
         "member_axes": member_axes,
+        "connection_positions": connection_positions,
         "counts": {
             "analysis_models": len(analysis_models),
             "curve_members": len(curve_members),
