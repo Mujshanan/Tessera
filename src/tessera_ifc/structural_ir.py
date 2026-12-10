@@ -218,7 +218,13 @@ def convert_inventory_to_ir(
             if kind == "BOOLEAN" and isinstance(value, bool):
                 restrained.append(value)
                 stiffness.append(None)
-            elif kind == "NUMERIC" and isinstance(value, (int, float)) and not isinstance(value, bool):
+            elif (kind == "NUMERIC" and isinstance(value, (int, float))
+                  and not isinstance(value, bool) and isfinite(float(value))):
+                if value < 0:
+                    blockers.append(f"NEGATIVE_SUPPORT_STIFFNESS_REQUIRES_STABILITY_REVIEW:{connection_id}:{name}")
+                    restrained.append(False)
+                    stiffness.append(None)
+                    continue
                 scale_key = "translation_to_n_per_m" if name.startswith("Translational") else "rotation_to_nm_per_rad"
                 scale = (support_unit_scales or {}).get(scale_key)
                 mapping_id = (support_unit_scales or {}).get("mapping_id")
@@ -299,6 +305,15 @@ def convert_inventory_to_ir(
             item["source_id"]: item for item in entities
             if item.get("ifc_type") in {"IfcStructuralLoadGroup", "IfcStructuralLoadCase"}
         }
+        # IFC4 load combinations use IfcRelAssignsToGroupByFactor to assign
+        # load cases with combination-specific factors. This slice does not
+        # construct combinations, so any such relation to a structural load
+        # group/case blocks conversion rather than being silently ignored.
+        for assignment in inventory.get("factor_group_assignments", []):
+            if assignment.get("relating_group") in group_by_id:
+                blockers.append(
+                    f"LOAD_COMBINATION_FACTOR_ASSIGNMENT_UNSUPPORTED:{assignment.get('source_id')}"
+                )
         activity_links: dict[str, list[dict[str, Any]]] = {}
         for link in inventory.get("activity_relationships", []):
             activity_links.setdefault(link.get("related_activity"), []).append(link)
