@@ -230,7 +230,12 @@ def _declared_si_unit_scale(unit: Any) -> float | None:
     if kind == "IfcDerivedUnit":
         scale = 1.0
         for element in getattr(unit, "Elements", ()) or ():
-            component_scale = _declared_si_unit_scale(getattr(element, "UnitComponent", None))
+            # IFC4 IfcDerivedUnitElement names this attribute `Unit`.
+            # Keep the legacy spelling as a defensive fallback for test doubles.
+            component = getattr(element, "Unit", None)
+            if component is None:
+                component = getattr(element, "UnitComponent", None)
+            component_scale = _declared_si_unit_scale(component)
             exponent = getattr(element, "Exponent", None)
             if component_scale is None or not isinstance(exponent, int):
                 return None
