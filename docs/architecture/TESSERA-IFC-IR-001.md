@@ -240,34 +240,37 @@ existing `CALStructuralGate` sidecar client.
 
 Execution sequence:
 1. Require a CAL gate, immutable project revision ID and unique run ID.
-2. Require an external `execution_authorization_verifier` callback. It must
-   authenticate the host principal and execution scope, bound to project ID,
-   revision ID, source IFC SHA-256, Structural IR SHA-256, run ID, exact
-   pre-authorization model/input hash and implementation-artifact hashes.
+2. Require an external `execution_authorization_verifier`. It must authenticate
+   the execution principal and `structural.reconcile:execute` scope.
 3. Reject structural preflight blockers and unsupported IR-to-M3 semantics.
-4. Bind source hash, IR hash, translated analysis input, implementation
-   hashes, tolerances and authenticated execution-authorization reference into
-   CAL's admission input hash.
-5. Call CAL admission. If it is denied, unavailable or malformed, do not
-   dispatch either solver.
+4. Build a pre-authorization input hash over the translated model, selected
+   load case, source IFC hash, Structural IR hash, tolerances and implementation
+   artifact hashes. The execution authorization must bind to this hash and its
+   project, revision and run identifiers.
+5. Persist CAL admission for the exact model fingerprint, load case,
+   tolerances and execution-authorization reference. If admission is denied,
+   unavailable, malformed or bound to a different run, do not dispatch either
+   solver.
 6. Only after admission, run OpenSeesPy and the independent direct-stiffness
    reference; submit both results to CAL verification.
 7. Require PASS, valid ledger integrity and valid closure before reporting
    `READY_FOR_ENGINEER_REVIEW`. A solver failure, FAIL, ABSTAIN, invalid
-   closure or unavailable sidecar blocks release.
+   closure or unavailable sidecar blocks release. If CAL verification fails
+   after solver dispatch, the result records that dispatch occurred and does
+   not misreport the run as undispatched.
 
-The returned engineer-approval status remains `AWAITING_ENGINEER`. The
-execution-authorization verifier grants permission to dispatch the governed
-numerical operation; it is not an engineer's design approval. The IR's own
-`engineering_approval` field and `ENGINEER_APPROVED` provenance are never
-accepted as authenticated release evidence. An unauthenticated approval
-assertion leaves the numerical result intact but blocks release.
+The execution-authorization callback is not the final design-release approval.
+After numerical PASS, `approval_status` remains `AWAITING_ENGINEER` and
+`release_status` is only `READY_FOR_ENGINEER_REVIEW`. The IR's own
+`engineering_approval` field is never trusted as proof of approval; an
+unauthenticated `APPROVED` assertion blocks release.
 
 Tests use a clearly labelled test-only execution-authorization verifier stub.
-This is not a production identity/signature service. Production use is blocked
-until that callback is connected to a real trusted host authorization authority.
-The final engineer approval/release workflow remains separate. The CAL SQLite
-ledger is tamper-evident, not WORM storage or remote attestation.
+This is not a production identity/authorization service. Production use is
+blocked until that callback is connected to a real authenticated authority
+that verifies identity, scope, expiry/revocation and the exact input/implementation
+binding. The CAL SQLite ledger is tamper-evident, not WORM storage or remote
+attestation.
 
 The current bridge covers only the M3 planar-truss subset. It does not yet
 provide general IFC model execution, code checks, or design certification.
