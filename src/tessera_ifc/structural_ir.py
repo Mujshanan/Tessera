@@ -428,11 +428,15 @@ def convert_inventory_to_ir(
                     ],
                     rule_id=mapping_id if scale_is_external else None,
                     note=(
-                        ("Load components normalized using explicit external unit mapping; "
-                         f"load-group coefficient {coefficient} applied.")
+                        ("Load components normalized using explicit external unit mapping "
+                         f"{mapping_id}: force scale {force_scale} ({force_unit_label}) to N; "
+                         f"moment scale {moment_scale} ({moment_unit_label}) to N.m; "
+                         f"load-case coefficient {coefficient} applied.")
                         if scale_is_external else
-                        ("Load component scales extracted from the IFC project unit assignment; "
-                         f"load-group coefficient {coefficient} applied.")
+                        ("Load component scales extracted from IFC unit assignment "
+                         f"{mapping_id}: force scale {force_scale} to N; "
+                         f"moment scale {moment_scale} to N.m; "
+                         f"load-case coefficient {coefficient} applied.")
                     ),
                 )
                 ir_nodal_loads.append(NodalLoad(
