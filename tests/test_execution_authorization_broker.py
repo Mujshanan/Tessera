@@ -43,6 +43,7 @@ def make_broker(*, allowed=True, issuer_token="signed-test-token", **kwargs):
         policy_evaluator=policy_evaluator,
         token_issuer=token_issuer,
         audience="tessera-structural-execution",
+        client_id="tessera-authorization-broker",
         audit_sink=lambda event: calls["audit"].append(dict(event)),
         **kwargs,
     )
@@ -63,6 +64,7 @@ def test_broker_issues_token_only_for_exact_policy_approved_context():
     assert issued["principal_id"] == "engineer-42"
     assert issued["claims"]["sub"] == "engineer-42"
     assert issued["claims"]["aud"] == "tessera-structural-execution"
+    assert issued["claims"]["client_id"] == "tessera-authorization-broker"
     assert issued["claims"]["scope"] == "execute"
     assert all(issued["claims"][key] == value for key, value in CONTEXT.items())
     assert issued["claims"]["jti"] == result["authorization_id"]
