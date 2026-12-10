@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tessera_ifc.reader import inventory_model
+from tessera_ifc.reader import inventory_model, _support_condition
 
 
 class FakeEntity:
@@ -236,9 +236,10 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
         RelatedStructuralActivity=action,
     )
     load_group = model.create_entity(
-        "IfcStructuralLoadGroup",
+        "IfcStructuralLoadCase",
         GlobalId=ifcopenshell.guid.new(),
         Name="Live load",
+        PredefinedType="LOAD_CASE",
         ActionType="VARIABLE_Q",
         ActionSource="LIVE_LOAD_Q",
         Coefficient=1.0,
@@ -276,7 +277,7 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     assert result["counts"]["load_groups"] == 1
     load_group_record = next(
         item for item in result["structural_entities"]
-        if item["ifc_type"] == "IfcStructuralLoadGroup"
+        if item["ifc_type"] == "IfcStructuralLoadCase"
     )
     assert load_group_record["coefficient"] == pytest.approx(1.0)
     assert result["counts"]["activity_relationships"] == 1
@@ -302,6 +303,7 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     assert "SECTION_AND_MATERIAL_ASSIGNMENTS_NOT_NORMALIZED" in result["issues"]
     assert "SUPPORTS_AND_LOADS_NOT_NORMALIZED" in result["issues"]
     assert len(result["support_conditions"]) == 3
+    assert all(item["connection_axes_global"] is True for item in result["support_conditions"])
     support_by_node = {item["source_connection"]: item for item in result["support_conditions"]}
     assert support_by_node[connections[0].GlobalId]["dofs"]["TranslationalStiffnessX"] == {
         "kind": "BOOLEAN", "value": support_dofs[0][0]
@@ -348,3 +350,28 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     assert "NO_NODAL_LOADS_DEFINED" not in preflight
     assert "IR_NOT_VALIDATED" in preflight
     assert "ENGINEERING_INTERPRETATION_NOT_APPROVED" in preflight
+
+
+def test_support_axes_follow_condition_coordinate_system_not_object_placement():
+    condition = FakeEntity("condition-guid", "IfcBoundaryNodeCondition")
+    rotated_object_placement = FakeEntity("placement-guid", "IfcLocalPlacement")
+    default_axes_connection = FakeEntity(
+        "connection-default-axes", "IfcStructuralPointConnection",
+        AppliedCondition=condition,
+        ObjectPlacement=rotated_object_placement,
+        ConditionCoordinateSystem=None,
+    )
+    default_record = _support_condition(default_axes_connection)
+    assert default_record["connection_axes_global"] is True
+    assert default_record["source_condition_coordinate_system"] is None
+
+    explicit_coordinate_system = FakeEntity("condition-cs-guid", "IfcAxis2Placement3D")
+    explicit_axes_connection = FakeEntity(
+        "connection-explicit-axes", "IfcStructuralPointConnection",
+        AppliedCondition=condition,
+        ObjectPlacement=None,
+        ConditionCoordinateSystem=explicit_coordinate_system,
+    )
+    explicit_record = _support_condition(explicit_axes_connection)
+    assert explicit_record["connection_axes_global"] is False
+    assert explicit_record["source_condition_coordinate_system"] == "condition-cs-guid"
