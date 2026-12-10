@@ -252,6 +252,9 @@ def make_truss_registry(*, store, project_id: str, branch: str,
                 "reference_result": stable_digest(inputs["reference_result"]),
                 "result_bundle": result_fp,
                 "graph_fingerprint": graph_fp,
+                "assurance_context": inputs["verification"].get(
+                    "cal_assurance_context_fingerprint"
+                ),
             },
         )
         execution_id = store.record_execution(
