@@ -54,7 +54,7 @@ class Project(StrictModel):
 
 class Source(StrictModel):
     format: Literal["IFC"]
-    schema: str = Field(min_length=1)
+    ifc_schema: str = Field(min_length=1, validation_alias="schema", serialization_alias="schema")
     file_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     source_revision: str = Field(min_length=1)
 
@@ -253,7 +253,7 @@ class StructuralIR(StrictModel):
 
     def canonical_json(self) -> str:
         """Stable JSON payload for hashing; excludes presentation-only metadata."""
-        payload = self.model_dump(mode="json", exclude_none=False)
+        payload = self.model_dump(mode="json", by_alias=True, exclude_none=False)
         return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
     def structural_ir_hash(self) -> str:
