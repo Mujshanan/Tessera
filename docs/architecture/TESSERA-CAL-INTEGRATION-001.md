@@ -34,6 +34,63 @@ Do not merge #19, #22 and #23 independently in their current divergent state.
 5. **Solver result:** solver/version, input/output hashes, execution and convergence status, diagnostics and units.
 6. **Evidence package:** primary and independent results, reconciliation, CAL disposition, ledger closure, invalidation status and separate engineer approval.
 
+## Provider-neutral OIDC execution authorization
+
+The execution-authorization verifier is implemented as an optional adapter in
+`tessera_adapters.oidc_authorization`. It is designed to plug into the existing
+`execution_authorization_verifier(**context)` boundary without changing the
+CAL admission or solver-dispatch protocol.
+
+The adapter requires:
+
+- An HTTPS OIDC issuer and HTTPS JWKS URI obtained from that issuer's
+  `.well-known/openid-configuration` metadata.
+- An explicit token audience identifying the Tessera structural execution API.
+- An injected trusted-host token supplier; project files, graph nodes and
+  untrusted client payloads must never supply execution credentials.
+- A signed JWT access token with required issuer, audience, subject, token ID,
+  issue/expiry times, the `execute` scope and exact execution-binding claims.
+- RFC 7662 introspection over HTTPS. The token must be reported active at
+  authorization time; an inactive or unavailable introspection result fails
+  closed.
+- An explicit asymmetric signing-algorithm allowlist. HMAC and unsigned
+  algorithms are rejected.
+- An optional/production-required client-ID allowlist.
+
+The JWT must bind these exact values: project ID, revision ID, source IFC
+hash, Structural IR hash, pre-authorization input hash, implementation-hashes
+hash, runtime-environment hash, run ID, operation and authorization scope.
+The adapter returns only the authorization ID, principal ID and validated
+context to Tessera; it never returns the bearer token.
+
+The optional dependency is installed with `pip install -e ".[auth]"`.
+CI installs this extra and exercises signature validation, issuer/audience,
+expiry, scope, client allowlisting, exact input binding and active/revoked
+introspection behavior.
+
+### Initial deployment profile: Keycloak
+
+Keycloak is the first self-hosted candidate, not a hard dependency. Configure a
+realm issuer, a confidential introspection client, an audience for the
+Tessera execution API, an asymmetric signing key, and protocol mappers for the
+execution-binding claims. Supply the client secret through the deployment
+secret manager only. Configure the verifier with the realm issuer, JWKS URI,
+audience, introspection endpoint and allowed backend client IDs.
+
+The deployment must provision a trusted token supplier and an authorization
+policy that issues the exact per-run claims only after checking the engineer or
+service principal's permissions. A generic user login token without these
+claims is not sufficient. The OIDC adapter validates identity and token
+authorization; it does not itself decide whether a person is qualified to
+approve a structural design.
+
+No live Keycloak realm, credentials, issuer URL or production policy has been
+configured in this repository. Provider wiring and deployment acceptance
+remain pending. Token introspection is checked for active status and for
+identity/scope/binding consistency when those claims are returned by the
+provider. The introspection endpoint must be reachable and trusted by the
+execution host.
+
 ## Runtime provenance binding
 
 The governed IFC execution path records a runtime environment manifest containing the Python implementation and full version string, operating-system identity, machine architecture, libc identity, and installed versions (or explicit absence) of OpenSeesPy, NumPy, SciPy, IfcOpenShell and the CAL distribution.
