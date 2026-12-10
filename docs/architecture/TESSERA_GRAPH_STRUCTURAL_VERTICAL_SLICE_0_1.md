@@ -33,7 +33,7 @@ The load-case input is a separate source node from the structural input. This is
 - Evidence and report nodes are blocked when reconciliation fails or abstains.
 - The report remains AWAITING_ENGINEER and READY_FOR_ENGINEER_REVIEW. No graph node can grant professional approval or issue a construction release.
 
-The graph fingerprint is included in Tessera's evidence/result binding. The current CAL sidecar admission protocol does not yet carry a distinct graph-fingerprint field; this prototype must not be described as a CAL-signed graph attestation. A future protocol revision should add and validate that binding end-to-end.
+The graph fingerprint is included in Tessera's evidence/result binding and in the CAL admission input payload, so the CAL input hash and returned admission binding cover the exact workflow fingerprint. The protocol does not yet expose it as a separate typed field; that is a future protocol refinement.
 
 ## Tests
 
@@ -52,7 +52,7 @@ tests/test_graph_production.py covers:
 - Primitive object ports do not yet enforce rich engineering schemas, dimensional algebra or coordinate frames.
 - The graph is built per revision/run for this vertical slice; durable graph-template storage and UI editing are separate work.
 - The current graph runtime uses trusted in-process handlers. It is not a sandbox for agent- or user-supplied code.
-- The external CAL protocol currently binds the structural model, load case, tolerances, solver/verifier artifacts and result payload; graph fingerprint binding is retained in Tessera's evidence but is not yet a CAL-sidecar attestation field.
+- The external CAL admission input hash includes the workflow fingerprint along with the structural model, load case and tolerances; the admission binding then governs result verification. The fingerprint is not yet a separate typed protocol field.
 - Numerical reconciliation does not establish code compliance, physical model adequacy, buckling resistance, connection design or professional approval.
 
 ## Acceptance gate before visual editor work
