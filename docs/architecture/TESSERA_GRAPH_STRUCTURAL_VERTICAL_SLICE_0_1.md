@@ -45,12 +45,13 @@ tests/test_graph_production.py covers:
 4. Corrupted solver output: reconciliation fails and evidence/report are blocked.
 5. External CAL PASS with a valid ledger closure and engineer-review hold.
 6. Authorization denial: solver and reference execution are blocked before dispatch.
+7. Repeated CAL-gated runs with the same graph fingerprint create separate admissions and fresh solver/reference executions; no prior CAL verdict is reused.
 
 ## Limitations
 
 - The example is a three-member 2D truss integration fixture, not a general structural solver or code checker.
 - Primitive object ports do not yet enforce rich engineering schemas, dimensional algebra or coordinate frames.
-- The graph fingerprint is stable across runs of the same project snapshot and changes when its literal structural/load inputs change. CAL admission, reconciliation and evidence nodes use explicit run-scoped cache identities so prior authorizations or evidence cannot be reused. Durable graph-template storage and UI editing are separate work.
+- The graph fingerprint is stable across runs of the same project snapshot and changes when its literal structural/load inputs change. CAL admission, reconciliation and evidence nodes use explicit project/revision/run-scoped cache identities so prior authorizations or evidence cannot be reused. When the external CAL gate is enabled, solver and reference nodes are also run-scoped so the current admission is bound to a fresh execution rather than a cached prior result. Durable graph-template storage and UI editing are separate work.
 - The current graph runtime uses trusted in-process handlers. It is not a sandbox for agent- or user-supplied code.
 - The external CAL admission input hash includes the workflow fingerprint along with the structural model, load case and tolerances; the admission binding then governs result verification. The fingerprint is not yet a separate typed protocol field.
 - Numerical reconciliation does not establish code compliance, physical model adequacy, buckling resistance, connection design or professional approval.
