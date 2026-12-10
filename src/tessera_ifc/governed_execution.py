@@ -73,7 +73,7 @@ def execute_ifc_ir_with_cal(
     cal_gate: Any,
     revision_id: str,
     run_id: str,
-    approval_verifier: Callable[..., Mapping[str, Any]] | None = None,
+    execution_authorization_verifier: Callable[..., Mapping[str, Any]] | None = None,
     tolerances: Mapping[str, float] | None = None,
 ) -> dict[str, Any]:
     """Admit, execute, independently verify and close one IFC-derived IR run.
@@ -90,8 +90,8 @@ def execute_ifc_ir_with_cal(
         return _abstained("PROJECT_REVISION_REQUIRED")
     if not isinstance(run_id, str) or not run_id.strip():
         return _abstained("UNIQUE_RUN_ID_REQUIRED")
-    if not callable(approval_verifier):
-        return _abstained("AUTHENTICATED_ENGINEER_APPROVAL_VERIFIER_REQUIRED")
+    if not callable(execution_authorization_verifier):
+        return _abstained("EXECUTION_AUTHORIZATION_VERIFIER_REQUIRED")
 
     selected_tolerances = dict(DEFAULT_TOLERANCES if tolerances is None else tolerances)
     if set(selected_tolerances) != set(DEFAULT_TOLERANCES):
@@ -105,16 +105,8 @@ def execute_ifc_ir_with_cal(
 
     try:
         preflight = ir.solver_admissibility_issues()
-        # IR approval flags/provenance are never trusted as an approval event.
-        # These three issues are handled only by the external verifier below.
-        approval_flags = {
-            "ENGINEERING_INTERPRETATION_NOT_APPROVED",
-            "UNAUTHENTICATED_ENGINEERING_APPROVAL_FLAG",
-            "UNAUTHENTICATED_ENGINEER_APPROVAL_PROVENANCE",
-        }
-        structural_issues = sorted(set(preflight) - approval_flags)
-        if structural_issues:
-            return _abstained("STRUCTURAL_IR_NOT_ADMISSIBLE:" + ",".join(structural_issues))
+        if preflight:
+            return _abstained("STRUCTURAL_IR_NOT_ADMISSIBLE:" + ",".join(sorted(preflight)))
         translated = to_opensees_2d_truss(ir)
     except (TypeError, ValueError) as exc:
         return _abstained(f"IR_TRANSLATION_BLOCKED:{type(exc).__name__}:{exc}")
@@ -129,11 +121,11 @@ def execute_ifc_ir_with_cal(
         "authorization_scope": "execute",
     }
     try:
-        approval = approval_verifier(**approval_context)
+        approval = execution_authorization_verifier(**approval_context)
     except Exception as exc:
-        return _abstained(f"ENGINEER_APPROVAL_VERIFICATION_EXCEPTION:{type(exc).__name__}")
+        return _abstained(f"EXECUTION_AUTHORIZATION_VERIFICATION_EXCEPTION:{type(exc).__name__}")
     if not isinstance(approval, Mapping) or approval.get("valid") is not True:
-        return _abstained("ENGINEER_APPROVAL_NOT_AUTHENTICATED")
+        return _abstained("EXECUTION_AUTHORIZATION_NOT_AUTHENTICATED")
     if (
         not isinstance(approval.get("approval_id"), str)
         or not approval["approval_id"].strip()
@@ -141,7 +133,7 @@ def execute_ifc_ir_with_cal(
         or not approval["approver_id"].strip()
         or any(approval.get(key) != value for key, value in approval_context.items())
     ):
-        return _abstained("ENGINEER_APPROVAL_BINDING_MISMATCH")
+        return _abstained("EXECUTION_AUTHORIZATION_BINDING_MISMATCH")
 
     model = translated["model"]
     try:
