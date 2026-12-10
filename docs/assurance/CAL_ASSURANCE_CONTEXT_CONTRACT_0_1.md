@@ -10,7 +10,7 @@ The manifest is claim-specific. It does not assert that every listed source is t
 
 ## Canonical contract
 
-Schema identifier: `TESSERA-CAL-ASSURANCE-CONTEXT-0.1`.
+Schema identifier: `TESSERA-CAL-ASSURANCE-CONTEXT-0.1`. The machine-readable JSON Schema is `schemas/cal-assurance-context.schema.json`; the Python validator enforces the same contract at the CAL admission boundary.
 
 The top-level object has exactly these sections:
 
