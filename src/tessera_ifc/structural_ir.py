@@ -68,6 +68,8 @@ def convert_inventory_to_ir(
     it is not a design check, CAL admission, or engineering approval.
     """
     blockers: list[str] = []
+    blockers.extend(f"SOURCE_SUPPORT_EXTRACTION:{issue}" for issue in inventory.get("support_issues", []))
+    blockers.extend(f"SOURCE_LOAD_EXTRACTION:{issue}" for issue in inventory.get("load_issues", []))
     tolerance_valid = (
         isinstance(coordinate_tolerance_m, (int, float))
         and not isinstance(coordinate_tolerance_m, bool)
@@ -344,6 +346,10 @@ def convert_inventory_to_ir(
             if not action_source:
                 blockers.append(f"LOAD_GROUP_ACTION_SOURCE_MISSING:{group_id}")
                 continue
+            action_type = group.get("actionType")
+            if not action_type:
+                blockers.append(f"LOAD_GROUP_ACTION_TYPE_MISSING:{group_id}")
+                continue
             coefficient = group.get("coefficient")
             if (not isinstance(coefficient, (int, float)) or isinstance(coefficient, bool)
                 or not isfinite(float(coefficient)) or coefficient <= 0):
@@ -358,7 +364,10 @@ def convert_inventory_to_ir(
                     provenance=Provenance(
                         state="SOURCE_EXPLICIT",
                         source_entities=[group_id],
-                        note=f"Category mapped from explicit IfcStructuralLoadGroup.ActionSource={action_source}.",
+                        note=(
+                            f"ActionSource={action_source}; ActionType={action_type}; "
+                            f"Coefficient={coefficient}."
+                        ),
                     ),
                 )
             if units_valid:
