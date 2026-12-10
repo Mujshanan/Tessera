@@ -189,3 +189,40 @@ supports, a load case and a nodal load. It is still not solver-admissible becaus
 validation and authenticated engineer approval are separate gates. Distributed
 loads, member/surface actions, local-coordinate load transforms, arbitrary
 support orientations, member releases and load combinations remain out of scope.
+
+
+## IFC-IR-003A: guarded M3/OpenSeesPy planar-truss adapter
+
+`src/tessera_ifc/opensees_truss.py` provides a deterministic translation from
+the canonical Structural IR into the existing M3 2D truss model shape. It
+reuses the existing OpenSeesPy and independent direct-stiffness implementations;
+it does not introduce a second solver implementation.
+
+The adapter accepts only a narrow subset:
+- SI metres and newtons in a local Cartesian frame.
+- Straight members classified explicitly as `TRUSS`.
+- A common elastic modulus across all members; member areas may differ.
+- Geometry in a constant-Z plane.
+- Explicit support records for every node, with out-of-plane translation
+  restrained and all omitted rotational DOFs free.
+- No surfaces, explicit connection semantics, spring supports or load
+  combinations.
+- Exactly one selected load case with one nonzero loaded node, a downward
+  global-Y force, and no out-of-plane force or applied moments.
+
+All unsupported or ambiguous cases raise `IRToOpenSeesBlocked` with stable
+issue codes. Source IDs are mapped deterministically to solver integer IDs.
+The output carries the Structural IR hash and explicitly sets
+`execution_authorized: false`.
+
+This is a model translator, not a solver admission mechanism. It does not
+authenticate approval, validate the IR for engineering release, call CAL, or
+authorize execution. CAL admission and the separate engineer-approval workflow
+must remain upstream of governed solver dispatch.
+
+The new adapter test compares the translated model using the existing
+OpenSeesPy solver and independent direct-stiffness reference. It also checks
+that non-planar geometry, unsupported rotations/moments, missing out-of-plane
+restraints and multiple material moduli are blocked. This demonstrates
+numerical agreement for the supported synthetic fixture only; it is not yet an
+end-to-end IFC-file-to-CAL evidence benchmark.
