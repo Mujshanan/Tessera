@@ -73,6 +73,7 @@ def test_relationship_endpoints_are_preserved():
         "ifc_type": "IfcRelConnectsStructuralMember",
         "relating_member": "member-guid",
         "related_connection": "connection-guid",
+        "has_eccentricity": False,
         "applied_condition": None,
         "has_additional_conditions": False,
         "has_condition_coordinate_system": False,
