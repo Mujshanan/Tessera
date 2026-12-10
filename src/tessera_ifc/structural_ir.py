@@ -263,15 +263,6 @@ def convert_inventory_to_ir(
 
     # Nodal point actions: only GLOBAL_COORDS point forces are normalized.
     # Unit scales are explicit external mappings; no unit convention is guessed.
-    load_group_ids = {
-        item["source_id"] for item in entities
-        if item.get("ifc_type") in {"IfcStructuralLoadGroup", "IfcStructuralLoadCase"}
-    }
-    for assignment in inventory.get("factor_group_assignments", []):
-        if set(assignment.get("related_objects", [])) & load_group_ids:
-            blockers.append(
-                f"LOAD_COMBINATION_FACTOR_ASSIGNMENT_UNSUPPORTED:{assignment.get('source_id')}"
-            )
     ir_load_cases: dict[str, LoadCase] = {}
     ir_nodal_loads: list[NodalLoad] = []
     actions = inventory.get("structural_actions", [])
