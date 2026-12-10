@@ -22,6 +22,16 @@ The M1–M3 software baseline is now integrated on `main`: parameter/PEG/workflo
 - [Milestone 3 structural production verification](docs/verification/MILESTONE_3_STRUCTURAL_PRODUCTION_2026-12-08.md)
 - [ETABS read-only adapter boundary](docs/architecture/ETABS_READ_ONLY_INTEGRATION_SPIKE_2026-12-08.md)
 - [CAL structural integration contract](docs/architecture/CAL_STRUCTURAL_INTEGRATION_0_1.md)
+- [Current code consolidation and integration status](docs/architecture/TESSERA-CODE-CONSOLIDATION-001.md)
+- [IFC4 and CAL integration plan](docs/architecture/TESSERA-CAL-INTEGRATION-001.md)
+- [Keycloak execution authorization deployment profile](docs/deployment/KEYCLOAK-EXECUTION-AUTH-001.md)
+- [Execution authorization broker contract](docs/deployment/EXECUTION-AUTH-BROKER-001.md)
+
+## Current integration branch
+
+The draft integration branch `integration/tessera-cal-001` extends the M1–M3 baseline with a narrow IFC4 → Structural IR → OpenSeesPy/direct-stiffness comparison and CAL-governed execution path. It also contains provider-neutral OIDC verification and a trusted execution-authorization broker contract. These changes are tracked in [PR #24](https://github.com/Mujshanan/Tessera/pull/24); they are not merged into `main`.
+
+The broker's policy and token-issuer dependencies are interfaces with tests, not a provisioned Keycloak service. The IFC path is a controlled planar-truss subset, not a general IFC-to-FEM importer. See the [consolidated implementation status](docs/architecture/TESSERA-CODE-CONSOLIDATION-001.md) for exact scope, limitations and verification state.
 
 ## Quick start
 
