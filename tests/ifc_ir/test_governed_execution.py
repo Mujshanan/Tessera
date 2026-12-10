@@ -89,7 +89,7 @@ def test_ifc_ir_cal_admits_before_solver_and_closes_evidence(tmp_path):
         assert "openseespy" in result["runtime_environment"]["distributions"]
         assert {
             "cal_sidecar_client", "cal_sidecar_host", "cal_verifier",
-            "cal_policy", "cal_configuration",
+            "cal_policy", "cal_configuration", "oidc_authorization",
         }.issubset(result["implementation_hashes"])
         assert result["approval_status"] == "AWAITING_ENGINEER"
         assert result["release_status"] == "READY_FOR_ENGINEER_REVIEW"
