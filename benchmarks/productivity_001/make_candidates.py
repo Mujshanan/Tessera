@@ -44,8 +44,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=20261210)
+    parser.add_argument("--count", type=int, default=100, help="Prefix length: 1 for Stage 0, 100 for Stage 1")
     args = parser.parse_args()
-    candidates = build_candidates(args.seed)
+    if args.count < 1 or args.count > 100:
+        parser.error("--count must be between 1 and 100")
+    candidates = build_candidates(args.seed)[:args.count]
     args.output.write_text(json.dumps({
         "benchmark_id": "TB-PROD-001",
         "candidate_set_version": "0.1",
