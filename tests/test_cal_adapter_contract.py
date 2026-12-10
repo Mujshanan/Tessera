@@ -224,3 +224,37 @@ def test_admission_rejection_is_not_misreported_as_pass_or_generic_success(tmp_p
     assert result["cal_verdict"] == "REJECT"
     assert result["cal_reason"] == "AUTHORIZATION_DENIED"
     assert result["cal_closure_valid"] is False
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    ["wrong_admission", "wrong_binding", "wrong_verifier", "wrong_verdict", "bad_ledger_hash"],
+)
+def test_mismatched_cal_closure_context_abstains(tmp_path, monkeypatch, mutation):
+    gate = make_gate(tmp_path)
+    admission, _ = admit_fixture(gate, monkeypatch)
+
+    def tampered_response(request):
+        response = verified_response(request)
+        if mutation == "wrong_admission":
+            response["admission_id"] = "another-admission"
+        elif mutation == "wrong_binding":
+            response["binding_hash"] = "f" * 64
+        elif mutation == "wrong_verifier":
+            response["verdict"]["verifier_id"] = "unregistered.verifier"
+        elif mutation == "wrong_verdict":
+            response["verdict"]["verdict"] = "FAIL"
+        elif mutation == "bad_ledger_hash":
+            response["ledger"]["event_hash"] = "not-a-digest"
+        return response
+
+    monkeypatch.setattr(gate, "_request", tampered_response)
+    result = gate.verify(
+        admission=admission,
+        solver_result={"result": 1},
+        reference_result={"result": 1},
+        tolerances={"displacement_m": 1e-10},
+    )
+    assert result["status"] == "VERIFICATION_ABSTAINED"
+    assert result["cal_verdict"] == "ABSTAIN"
+    assert result["cal_closure_valid"] is False
