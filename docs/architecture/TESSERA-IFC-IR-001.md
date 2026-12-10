@@ -151,7 +151,12 @@ Supported normalization is intentionally restricted:
   values represent elastic springs and require explicit unit scales; the scale
   operation is recorded as external provenance. Unknown or unsupported DOFs
   block conversion.
-- Support conditions are interpreted using `IfcStructuralPointConnection.ConditionCoordinateSystem`, not the product's `ObjectPlacement` rotation. If the condition coordinate system is omitted, IFC4 defines support axes parallel to the analysis-model global axes and the Boolean DOFs can be normalized. Any explicit condition coordinate system is blocked in this slice until its full frame is transformed and verified. Negative elastic stiffness values are preserved as an IFC fact but block conversion pending stability review.
+- IFC defines `IfcStructuralConnection.AppliedCondition` in the local coordinate
+  directions of the connection object. This slice normalizes only when the
+  connection object's placement axes align with the global axes. Rotated local
+  support frames block rather than being treated as global restraints. Negative
+  elastic stiffness values are preserved as an IFC fact but block conversion
+  pending stability review.
 - Member-to-connection `IfcRelConnectsStructuralMember.AppliedCondition`,
   additional connection conditions and their coordinate systems are inventoried
   and block conversion because release semantics are not implemented.
