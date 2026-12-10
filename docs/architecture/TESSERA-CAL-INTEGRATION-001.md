@@ -70,6 +70,8 @@ introspection behavior.
 
 ### Initial deployment profile: Keycloak
 
+The detailed deployment contract, environment-variable profile, realm/client setup, dynamic-claim trust boundary, acceptance tests and operational controls are specified in [`docs/deployment/KEYCLOAK-EXECUTION-AUTH-001.md`](../deployment/KEYCLOAK-EXECUTION-AUTH-001.md). This remains a specification only; no live realm or trusted per-run authorization broker has been provisioned.
+
 Keycloak is the first self-hosted candidate, not a hard dependency. Configure a
 realm issuer, a confidential introspection client, an audience for the
 Tessera execution API, an asymmetric signing key, and protocol mappers for the
