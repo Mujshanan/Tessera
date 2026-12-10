@@ -21,6 +21,7 @@ ProvenanceState = Literal[
     "DETERMINISTIC_DERIVED",
     "AI_PROPOSED",
     "ENGINEER_APPROVED",
+    "EXTERNALLY_MAPPED",
 ]
 
 
@@ -39,6 +40,8 @@ class Provenance(StrictModel):
             raise ValueError("DETERMINISTIC_DERIVED provenance requires rule_id")
         if self.state == "ENGINEER_APPROVED" and not self.approval_id:
             raise ValueError("ENGINEER_APPROVED provenance requires approval_id")
+        if self.state == "EXTERNALLY_MAPPED" and not self.rule_id:
+            raise ValueError("EXTERNALLY_MAPPED provenance requires rule_id")
         return self
 
 

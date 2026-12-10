@@ -165,8 +165,9 @@ def convert_inventory_to_ir(
             section_id=section.id,
             material_id=material.id,
             provenance=Provenance(
-                state="SOURCE_EXPLICIT",
-                source_entities=[guid],
+                state="EXTERNALLY_MAPPED",
+                rule_id="EXPLICIT_MEMBER_TYPE_MAPPING",
+                note="Member classification supplied through member_type_by_guid; not extracted from IFC.",
             ),
         ))
 
