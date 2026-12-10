@@ -227,8 +227,18 @@ class CALStructuralGate:
                 raise ValueError("project, revision, run and model identities are required")
             manifest, attestation = self._manifest_and_attestation(model_fingerprint)
         except (TypeError, ValueError) as exc:
+            message = str(exc)
+            if "assurance_context is required" in message:
+                reason_code = "CONTEXT_INCOMPLETE"
+            elif "context identity does not match" in message:
+                reason_code = "CONTEXT_MISMATCH"
+            elif "assurance context" in message.lower():
+                reason_code = "CONTEXT_INVALID"
+            else:
+                reason_code = "CAL_ADMISSION_INPUT_INVALID"
             return {
                 "status": "VERIFICATION_ABSTAINED", "cal_verdict": "ABSTAIN",
+                "cal_reason_code": reason_code,
                 "cal_reason": f"CAL admission input rejected: {type(exc).__name__}: {exc}",
                 "cal_closure_valid": False, "cal_ledger_valid": False,
             }
