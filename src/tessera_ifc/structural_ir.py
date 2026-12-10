@@ -271,11 +271,12 @@ def convert_inventory_to_ir(
         scale_is_external = load_unit_scales is not None
         force_scale = scales.get("force_to_n", source.get("force_scale_to_n"))
         moment_scale = scales.get("moment_to_nm", source.get("moment_scale_to_nm"))
-        force_unit_label = scales.get("force_unit", "IFC declared force unit")
-        moment_unit_label = scales.get("moment_unit", "IFC declared torque unit")
-        mapping_id = scales.get("mapping_id") or (
-            f"IFC-UNIT-ASSIGNMENT:{source.get('unit_assignment_id')}"
-            if source.get("unit_assignment_id") else None
+        force_unit_label = scales.get("force_unit") if scale_is_external else "IFC declared force unit"
+        moment_unit_label = scales.get("moment_unit") if scale_is_external else "IFC declared torque unit"
+        mapping_id = (
+            scales.get("mapping_id") if scale_is_external else
+            (f"IFC-UNIT-ASSIGNMENT:{source.get('unit_assignment_id')}"
+             if source.get("unit_assignment_id") else None)
         )
         units_valid = (
             isinstance(force_scale, (int, float)) and not isinstance(force_scale, bool)
@@ -288,7 +289,7 @@ def convert_inventory_to_ir(
         )
         if not units_valid:
             blockers.append("LOAD_FORCE_AND_MOMENT_UNIT_MAPPING_REQUIRED")
-        if load_unit_scales is not None:
+        if load_unit_scales is not None and units_valid:
             source_force_scale = source.get("force_scale_to_n")
             source_moment_scale = source.get("moment_scale_to_nm")
             if source_force_scale is not None and not isclose(float(force_scale), float(source_force_scale), rel_tol=1e-12, abs_tol=0.0):
