@@ -105,17 +105,43 @@ def execute_ifc_ir_with_cal(
 
     try:
         preflight = ir.solver_admissibility_issues()
-        if preflight:
-            return _abstained("STRUCTURAL_IR_NOT_ADMISSIBLE:" + ",".join(sorted(preflight)))
+        # Approval flags are not structural admissibility evidence. They are
+        # handled by the scoped external execution-authorization verifier and
+        # the separate final-release gate below.
+        approval_flags = {
+            "ENGINEERING_INTERPRETATION_NOT_APPROVED",
+            "UNAUTHENTICATED_ENGINEERING_APPROVAL_FLAG",
+            "UNAUTHENTICATED_ENGINEER_APPROVAL_PROVENANCE",
+        }
+        structural_issues = sorted(set(preflight) - approval_flags)
+        if structural_issues:
+            return _abstained("STRUCTURAL_IR_NOT_ADMISSIBLE:" + ",".join(structural_issues))
         translated = to_opensees_2d_truss(ir)
     except (TypeError, ValueError) as exc:
         return _abstained(f"IR_TRANSLATION_BLOCKED:{type(exc).__name__}:{exc}")
 
+    model = translated["model"]
+    try:
+        implementation_hashes = _implementation_hashes()
+    except OSError as exc:
+        return _abstained(f"IMPLEMENTATION_ATTESTATION_UNAVAILABLE:{type(exc).__name__}")
+
+    pre_authorization_input_hash = _canonical_hash({
+        "model": model,
+        "implementation_hashes": implementation_hashes,
+        "load_N": translated["load_N"],
+        "load_case_id": translated["load_case_id"],
+        "source_ifc_sha256": ir.source.file_sha256,
+        "structural_ir_hash": translated["structural_ir_hash"],
+        "tolerances": selected_tolerances,
+    })
     authorization_context = {
         "project_id": ir.project.project_id,
         "revision_id": revision_id,
         "source_ifc_sha256": ir.source.file_sha256,
         "structural_ir_hash": translated["structural_ir_hash"],
+        "pre_authorization_input_hash": pre_authorization_input_hash,
+        "implementation_hashes_hash": _canonical_hash(implementation_hashes),
         "run_id": run_id,
         "operation": "structural.reconcile",
         "authorization_scope": "execute",
@@ -135,12 +161,11 @@ def execute_ifc_ir_with_cal(
     ):
         return _abstained("EXECUTION_AUTHORIZATION_BINDING_MISMATCH")
 
-    model = translated["model"]
-    try:
-        implementation_hashes = _implementation_hashes()
-    except OSError as exc:
-        return _abstained(f"IMPLEMENTATION_ATTESTATION_UNAVAILABLE:{type(exc).__name__}")
-
+    execution_authorization = {
+        "authorization_id": authorization["authorization_id"],
+        "principal_id": authorization["principal_id"],
+        "authorization_context_hash": _canonical_hash(authorization_context),
+    }
     load_case = {
         "load_case_id": translated["load_case_id"],
         "implementation_hashes": implementation_hashes,
@@ -149,24 +174,11 @@ def execute_ifc_ir_with_cal(
         "direction": "GLOBAL_Y_NEGATIVE",
         "source_ifc_sha256": ir.source.file_sha256,
         "structural_ir_hash": translated["structural_ir_hash"],
-        "execution_authorization": {
-            "authorization_id": authorization["authorization_id"],
-            "principal_id": authorization["principal_id"],
-            "authorization_context_hash": _canonical_hash(authorization_context),
-        },
+        "pre_authorization_input_hash": pre_authorization_input_hash,
+        "execution_authorization": execution_authorization,
         "analysis_input_hash": _canonical_hash({
-            "model": model,
-            "implementation_hashes": implementation_hashes,
-            "load_N": translated["load_N"],
-            "load_case_id": translated["load_case_id"],
-            "source_ifc_sha256": ir.source.file_sha256,
-            "structural_ir_hash": translated["structural_ir_hash"],
-            "execution_authorization": {
-                "authorization_id": authorization["authorization_id"],
-                "principal_id": authorization["principal_id"],
-                "authorization_context_hash": _canonical_hash(authorization_context),
-            },
-            "tolerances": selected_tolerances,
+            "pre_authorization_input_hash": pre_authorization_input_hash,
+            "execution_authorization": execution_authorization,
         }),
     }
     model_fingerprint = _canonical_hash({
