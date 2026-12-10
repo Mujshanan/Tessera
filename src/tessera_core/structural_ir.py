@@ -19,6 +19,7 @@ class StrictModel(BaseModel):
 ProvenanceState = Literal[
     "SOURCE_EXPLICIT",
     "DETERMINISTIC_DERIVED",
+    "EXTERNALLY_MAPPED",
     "AI_PROPOSED",
     "ENGINEER_APPROVED",
 ]
@@ -37,6 +38,8 @@ class Provenance(StrictModel):
             raise ValueError("SOURCE_EXPLICIT provenance requires source_entities")
         if self.state == "DETERMINISTIC_DERIVED" and not self.rule_id:
             raise ValueError("DETERMINISTIC_DERIVED provenance requires rule_id")
+        if self.state == "EXTERNALLY_MAPPED" and (not self.source_entities or not self.rule_id):
+            raise ValueError("EXTERNALLY_MAPPED provenance requires source_entities and rule_id")
         if self.state == "ENGINEER_APPROVED" and not self.approval_id:
             raise ValueError("ENGINEER_APPROVED provenance requires approval_id")
         return self
@@ -264,7 +267,11 @@ class StructuralIR(StrictModel):
         issues: list[str] = []
         if self.assurance.validation_status != "VALIDATED":
             issues.append("IR_NOT_VALIDATED")
-        if self.assurance.engineering_approval != "APPROVED":
+        if self.assurance.engineering_approval == "APPROVED":
+            # An IR field is an assertion, not an authenticated approval event.
+            # Approval must be verified separately and bound to this exact IR hash.
+            issues.append("UNAUTHENTICATED_ENGINEERING_APPROVAL_FLAG")
+        else:
             issues.append("ENGINEERING_INTERPRETATION_NOT_APPROVED")
         if not self.supports:
             issues.append("NO_SUPPORTS_DEFINED")
@@ -286,4 +293,6 @@ class StructuralIR(StrictModel):
         )
         if any(item.state == "AI_PROPOSED" for item in provenance_items):
             issues.append("UNREVIEWED_AI_PROPOSAL")
+        if any(item.state == "ENGINEER_APPROVED" for item in provenance_items):
+            issues.append("UNAUTHENTICATED_ENGINEER_APPROVAL_PROVENANCE")
         return issues
