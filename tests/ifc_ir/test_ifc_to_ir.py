@@ -112,6 +112,9 @@ def test_conversion_builds_proposed_ir_from_explicit_truss_topology():
     assert ir.assurance.interpretation_status == "PROPOSED"
     assert ir.assurance.validation_status == "NOT_VALIDATED"
     assert ir.assurance.engineering_approval == "NOT_APPROVED"
+    assert all(member.provenance.state == "EXTERNALLY_MAPPED" for member in ir.members)
+    assert all(section.provenance.state == "EXTERNALLY_MAPPED" for section in ir.sections)
+    assert all(material.provenance.state == "EXTERNALLY_MAPPED" for material in ir.materials)
     assert "IR_NOT_VALIDATED" in ir.solver_admissibility_issues()
     assert "ENGINEERING_INTERPRETATION_NOT_APPROVED" in ir.solver_admissibility_issues()
     assert "NO_SUPPORTS_DEFINED" in ir.solver_admissibility_issues()
@@ -143,4 +146,32 @@ def test_conversion_rejects_non_metre_or_non_local_coordinate_frame():
             section_by_member={guid: SECTION for guid in ["MEMBER-1", "MEMBER-2", "MEMBER-3"]},
             material_by_member={guid: MATERIAL for guid in ["MEMBER-1", "MEMBER-2", "MEMBER-3"]},
             member_type_by_guid={guid: "TRUSS" for guid in ["MEMBER-1", "MEMBER-2", "MEMBER-3"]},
+        )
+
+
+def test_conversion_rejects_nonpositive_or_nonfinite_coordinate_tolerance():
+    member_ids = ["MEMBER-1", "MEMBER-2", "MEMBER-3"]
+    mappings = {
+        "section_by_member": {guid: SECTION for guid in member_ids},
+        "material_by_member": {guid: MATERIAL for guid in member_ids},
+        "member_type_by_guid": {guid: "TRUSS" for guid in member_ids},
+    }
+    for tolerance in (0.0, -1.0, float("nan"), float("inf")):
+        with pytest.raises(IFCToIRBlocked, match="COORDINATE_TOLERANCE_MUST_BE_FINITE_AND_POSITIVE"):
+            convert_inventory_to_ir(
+                truss_inventory(), project=PROJECT, source_revision="REV-1",
+                coordinate_tolerance_m=tolerance, **mappings,
+            )
+
+
+def test_conversion_rejects_malformed_axis_coordinates_with_stable_issue():
+    inventory = truss_inventory()
+    inventory["member_axes"][0]["points_m"][0] = [0.0, float("nan"), 0.0]
+    member_ids = ["MEMBER-1", "MEMBER-2", "MEMBER-3"]
+    with pytest.raises(IFCToIRBlocked, match="INVALID_MEMBER_AXIS_COORDINATES"):
+        convert_inventory_to_ir(
+            inventory, project=PROJECT, source_revision="REV-1",
+            section_by_member={guid: SECTION for guid in member_ids},
+            material_by_member={guid: MATERIAL for guid in member_ids},
+            member_type_by_guid={guid: "TRUSS" for guid in member_ids},
         )
