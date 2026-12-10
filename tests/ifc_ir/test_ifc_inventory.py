@@ -1,0 +1,76 @@
+from types import SimpleNamespace
+
+import pytest
+
+from tessera_ifc.reader import inventory_model
+
+
+class FakeEntity:
+    def __init__(self, guid, kind, **attrs):
+        self.GlobalId = guid
+        self._kind = kind
+        for key, value in attrs.items():
+            setattr(self, key, value)
+
+    def is_a(self):
+        return self._kind
+
+
+class FakeModel:
+    schema = "IFC4"
+
+    def __init__(self, mapping):
+        self.mapping = mapping
+
+    def by_type(self, kind):
+        return self.mapping.get(kind, [])
+
+
+def test_inventory_preserves_source_identity_and_hash():
+    member = FakeEntity("member-guid", "IfcStructuralCurveMember",
+                        Name="Column 1", PredefinedType="柱")
+    model = FakeModel({"IfcStructuralCurveMember": [member]})
+    result = inventory_model(model, b"IFC-SPF-fixture")
+    assert result["source"]["ifc_schema"] == "IFC4"
+    assert result["structural_entities"][0]["source_id"] == "member-guid"
+    assert result["counts"]["curve_members"] == 1
+    assert result["status"] == "INCOMPLETE"
+    assert "GEOMETRY_NOT_NORMALIZED" in result["issues"]
+
+
+def test_inventory_does_not_invent_missing_structural_model():
+    model = FakeModel({})
+    result = inventory_model(model, b"source")
+    assert result["counts"]["analysis_models"] == 0
+    assert "NO_EXPLICIT_STRUCTURAL_ANALYSIS_MODEL" in result["issues"]
+    assert result["status"] == "INCOMPLETE"
+
+
+def test_entity_without_stable_source_id_is_rejected():
+    class NoId:
+        def is_a(self):
+            return "IfcStructuralCurveMember"
+
+    model = FakeModel({"IfcStructuralCurveMember": [NoId()]})
+    with pytest.raises(ValueError, match="neither GlobalId nor STEP id"):
+        inventory_model(model, b"source")
+
+
+def test_relationship_endpoints_are_preserved():
+    member = FakeEntity("member-guid", "IfcStructuralCurveMember")
+    connection = FakeEntity("connection-guid", "IfcStructuralPointConnection")
+    rel = FakeEntity("rel-guid", "IfcRelConnectsStructuralMember",
+                     RelatingStructuralMember=member,
+                     RelatedStructuralConnection=connection)
+    model = FakeModel({
+        "IfcStructuralCurveMember": [member],
+        "IfcStructuralPointConnection": [connection],
+        "IfcRelConnectsStructuralMember": [rel],
+    })
+    result = inventory_model(model, b"source")
+    assert result["structural_relationships"] == [{
+        "source_id": "rel-guid",
+        "ifc_type": "IfcRelConnectsStructuralMember",
+        "relating_member": "member-guid",
+        "related_connection": "connection-guid",
+    }]
