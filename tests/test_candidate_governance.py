@@ -67,7 +67,7 @@ def test_surrogate_screening_never_substitutes_for_exact_reference():
 
 
 def test_cal_abstention_cannot_pass():
-    item = candidate(cal_status=CALStatus.ABSTAIN)
+    item = candidate(cal_status=CALStatus.ABSTAIN, cal_evidence_ref=None)
     assert item.disposition() == Disposition.ABSTAIN
 
 
