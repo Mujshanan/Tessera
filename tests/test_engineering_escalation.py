@@ -70,6 +70,13 @@ def test_single_reset_is_soft_hold_and_reanchors():
     ("resets", "steps"),
     [(3, 30), (2, 10)],
 )
+def test_reset_disposition_triggers_without_separate_boolean_flag():
+    decisions = EngineeringEscalationEngine().evaluate(ctx(
+        disposition=Disposition.GHRS_RESET, cumulative_resets=1, evaluated_steps=10,
+    ))
+    assert decisions[0].rule_id == "ESC-RESET"
+
+
 def test_repeat_reset_count_or_rate_disables_surrogate(resets, steps):
     engine = EngineeringEscalationEngine()
     decisions = engine.evaluate(ctx(
@@ -118,6 +125,21 @@ def test_ordinary_candidate_fail_does_not_halt_whole_sweep():
     engine = EngineeringEscalationEngine()
     decisions = engine.evaluate(ctx(disposition=Disposition.FAIL_BOUNDS))
     assert decisions == ()
+
+
+def test_incomplete_sweep_with_zero_pass_is_not_declared_infeasible():
+    decisions = EngineeringEscalationEngine().evaluate(ctx(
+        sweep_complete=False, exact_pass_candidates=0,
+    ))
+    assert not any(d.rule_id == "ESC-FAIL-BOUNDS" for d in decisions)
+
+
+def test_reset_accumulation_escalates_even_when_current_candidate_passes():
+    decisions = EngineeringEscalationEngine().evaluate(ctx(
+        cumulative_resets=3, evaluated_steps=40,
+    ))
+    assert decisions[0].rule_id == "ESC-RESET"
+    assert decisions[0].severity == Severity.HARD_STOP
 
 
 def test_baseline_fail_and_completed_zero_pass_are_campaign_hard_stops():
