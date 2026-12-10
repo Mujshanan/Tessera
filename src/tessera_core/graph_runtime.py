@@ -6,6 +6,7 @@ Python source, import paths, shell commands or dynamically loaded callables.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Any, Callable
 
 from tessera_core.graph_contract import NodeType, WorkflowGraph
@@ -17,8 +18,8 @@ _PRIMITIVES = {"number", "string", "boolean", "object", "array"}
 
 def _validate_value(value: Any, data_type: str, label: str) -> None:
     if data_type == "number":
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise TypeError(f"{label}: expected number")
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise TypeError(f"{label}: expected finite number")
     elif data_type == "string":
         if not isinstance(value, str):
             raise TypeError(f"{label}: expected string")
