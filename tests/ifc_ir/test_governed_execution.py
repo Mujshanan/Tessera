@@ -82,6 +82,11 @@ def test_ifc_ir_cal_admits_before_solver_and_closes_evidence(tmp_path):
         assert result["execution_authorization_status"] == "AUTHENTICATED"
         assert result["execution_authorization"]["pre_authorization_input_hash"]
         assert result["execution_authorization"]["implementation_hashes_hash"]
+        assert result["execution_authorization"]["runtime_environment_hash"]
+        assert result["runtime_environment_hash"]
+        assert result["runtime_environment"]["python_implementation"]
+        assert result["runtime_environment"]["python_version"]
+        assert "openseespy" in result["runtime_environment"]["distributions"]
         assert {
             "cal_sidecar_client", "cal_sidecar_host", "cal_verifier",
             "cal_policy", "cal_configuration",
@@ -410,3 +415,53 @@ def test_dispatch_guard_is_persistent_across_gate_instances(tmp_path):
         assert changed_binding["reason"] == "RUN_ID_REUSED_WITH_DIFFERENT_BINDING"
     finally:
         second_gate.close()
+
+def test_runtime_environment_is_bound_to_authorization_and_analysis_input(tmp_path, monkeypatch):
+    import tessera_ifc.governed_execution as governed
+
+    gate = make_gate(tmp_path / "ifc-ir-runtime-binding.sqlite")
+    try:
+        monkeypatch.setattr(
+            governed, "_runtime_environment",
+            lambda: {
+                "python_implementation": "CPython",
+                "python_version": "3.12.test-a",
+                "platform_system": "TestOS",
+                "platform_release": "1",
+                "platform_machine": "x86_64",
+                "libc": ["glibc", "2.0"],
+                "distributions": {"openseespy": "3.8.0.0"},
+            },
+        )
+        first = execute_ifc_ir_with_cal(
+            validated_fixture_ir(), cal_gate=gate,
+            revision_id="IFC-REV-ENV", run_id="IFC-RUN-ENV-A",
+            execution_authorization_verifier=verify_execution_authorization,
+        )
+        monkeypatch.setattr(
+            governed, "_runtime_environment",
+            lambda: {
+                "python_implementation": "CPython",
+                "python_version": "3.13.test-b",
+                "platform_system": "TestOS",
+                "platform_release": "1",
+                "platform_machine": "x86_64",
+                "libc": ["glibc", "2.0"],
+                "distributions": {"openseespy": "3.8.0.0"},
+            },
+        )
+        second = execute_ifc_ir_with_cal(
+            validated_fixture_ir(), cal_gate=gate,
+            revision_id="IFC-REV-ENV", run_id="IFC-RUN-ENV-B",
+            execution_authorization_verifier=verify_execution_authorization,
+        )
+        assert first["cal_verdict"] == second["cal_verdict"] == "PASS"
+        assert first["runtime_environment_hash"] != second["runtime_environment_hash"]
+        assert first["analysis_input_hash"] != second["analysis_input_hash"]
+        assert (
+            first["execution_authorization"]["runtime_environment_hash"]
+            != second["execution_authorization"]["runtime_environment_hash"]
+        )
+    finally:
+        gate.close()
+
