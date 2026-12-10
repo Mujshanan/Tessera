@@ -401,5 +401,12 @@ def test_dispatch_guard_is_persistent_across_gate_instances(tmp_path):
         )
         assert replay["claimed"] is False
         assert replay["reason"] == "RUN_ID_REPLAY_BLOCKED"
+
+        changed_binding = second_gate.claim_dispatch(
+            project_id="PROJECT-1", revision_id="REV-1", run_id="RUN-1",
+            model_fingerprint="MODEL-CHANGED", admission=admission,
+        )
+        assert changed_binding["claimed"] is False
+        assert changed_binding["reason"] == "RUN_ID_REUSED_WITH_DIFFERENT_BINDING"
     finally:
         second_gate.close()
