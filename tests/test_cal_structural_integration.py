@@ -4,7 +4,11 @@ from cal import AuthorizationGrant, AuthorizationService, EvidenceLedger
 
 from tessera_adapters.cal_engine import CALStructuralGate
 from tessera_core import production
-from tessera_core.production import TrussProductionWorkflow, make_truss_snapshot
+from tessera_core.assurance import stable_digest
+from tessera_core.assurance_context import make_truss_assurance_context
+from tessera_core.production import (
+    CAL_RULESET, TrussProductionWorkflow, build_truss_model, make_truss_snapshot,
+)
 from tessera_core.versioning import ProjectVersionStore
 
 
@@ -109,11 +113,20 @@ def test_cal_abstains_on_malformed_structural_result(tmp_path):
         "displacement_m": 1e-10, "reaction_N": 1e-5, "axial_force_N": 1e-5,
     }
     try:
+        snapshot = make_truss_snapshot()
+        structure = snapshot["objects"]["TRUSS-STRUCTURE"]["payload"]
+        load_case = snapshot["objects"]["LOAD-CASE-01"]["payload"]
+        model = build_truss_model(structure)
+        context = make_truss_assurance_context(
+            project_id="P-ABSTAIN", revision_id="R-1", snapshot=snapshot,
+            model=model, load_case=load_case, ruleset=CAL_RULESET,
+        )
         admission = gate.admit(
             project_id="P-ABSTAIN", revision_id="R-1", run_id="RUN-ABSTAIN",
-            model_fingerprint="a" * 64,
-            model={"nodes": {}, "members": []},
-            load_case={"load_N": 100.0}, tolerances=tolerances,
+            model_fingerprint=stable_digest(model),
+            model=model,
+            load_case=load_case, tolerances=tolerances,
+            assurance_context=context,
         )
         assert admission["status"] == "ADMITTED"
         result = gate.verify(
