@@ -113,6 +113,11 @@ def convert_inventory_to_ir(
         item for item in inventory.get("structural_relationships", [])
         if item.get("ifc_type") == "IfcRelConnectsStructuralMember"
     ]
+    for relationship in relationships:
+        if relationship.get("applied_condition") is not None or relationship.get("has_additional_conditions"):
+            blockers.append(f"MEMBER_CONNECTION_RELEASE_CONDITIONS_UNSUPPORTED:{relationship.get('source_id')}")
+        if relationship.get("has_condition_coordinate_system"):
+            blockers.append(f"MEMBER_CONNECTION_CONDITION_COORDINATE_SYSTEM_UNSUPPORTED:{relationship.get('source_id')}")
 
     if not members:
         blockers.append("NO_EXPLICIT_CURVE_MEMBERS")
@@ -183,8 +188,8 @@ def convert_inventory_to_ir(
         if record.get("condition_type") != "IfcBoundaryNodeCondition":
             blockers.append(f"UNSUPPORTED_BOUNDARY_CONDITION_TYPE:{connection_id}")
             continue
-        if record.get("condition_coordinate_system_present"):
-            blockers.append(f"SUPPORT_LOCAL_COORDINATE_SYSTEM_UNSUPPORTED:{connection_id}")
+        if record.get("connection_axes_global") is not True:
+            blockers.append(f"SUPPORT_CONNECTION_AXES_NOT_GLOBAL:{connection_id}")
             continue
         dofs = record.get("dofs", {})
         ordered_names = (
