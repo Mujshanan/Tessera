@@ -466,11 +466,9 @@ def convert_inventory_to_ir(
         # These are externally supplied mappings, not values extracted from IFC.
         # Preserve their source references while recording the mapping operation.
         for mapped_data in (section_data, material_data):
-            prior = mapped_data.get("provenance", {})
-            prior_sources = prior.get("source_entities", []) if isinstance(prior, dict) else []
             mapped_data["provenance"] = {
                 "state": "EXTERNALLY_MAPPED",
-                "source_entities": sorted(set(prior_sources)),
+                "source_entities": [str(mapped_data["id"])],
                 "rule_id": "TESSERA-IFC-MAPPING-001",
                 "note": "Engineering properties supplied through explicit external mapping; not inferred from IFC.",
             }
