@@ -158,3 +158,31 @@ def test_broker_audit_event_does_not_contain_access_token():
     broker, calls = make_broker()
     broker.authorize(principal_id="engineer-42", context=CONTEXT)
     assert "access_token" not in calls["audit"][0]
+
+
+
+def test_broker_backed_supplier_uses_trusted_principal_and_returns_only_token():
+    from tessera_adapters.execution_authorization_broker import BrokerBackedTokenSupplier
+
+    broker, calls = make_broker()
+    supplier = BrokerBackedTokenSupplier(
+        broker,
+        principal_provider=lambda: "authenticated-backend-principal",
+    )
+    token = supplier(CONTEXT)
+
+    assert token == "signed-test-token"
+    assert calls["policy"][0][0] == "authenticated-backend-principal"
+
+
+def test_broker_backed_supplier_fails_closed_on_policy_denial():
+    from tessera_adapters.execution_authorization_broker import BrokerBackedTokenSupplier
+
+    broker, calls = make_broker(allowed=False)
+    supplier = BrokerBackedTokenSupplier(
+        broker,
+        principal_provider=lambda: "authenticated-backend-principal",
+    )
+    with pytest.raises(RuntimeError, match="EXECUTION_POLICY_DENIED"):
+        supplier(CONTEXT)
+    assert calls["issuer"] == []
