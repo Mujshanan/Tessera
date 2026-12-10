@@ -398,3 +398,33 @@ def test_inventory_preserves_factored_group_assignments_separately():
     assert record["relating_group"] == "combination"
     assert record["related_objects"] == ["load-case"]
     assert record["factor"] == pytest.approx(1.35)
+
+
+def test_inventory_unwraps_typed_numeric_load_and_self_weight_measures():
+    class Measure:
+        def __init__(self, value):
+            self.wrappedValue = value
+
+        def is_a(self):
+            return "IfcForceMeasure"
+
+    applied_load = FakeEntity(
+        "load-single-force", "IfcStructuralLoadSingleForce",
+        ForceX=Measure(125.0), ForceY=Measure(-250.0), ForceZ=Measure(0.0),
+        MomentX=Measure(0.0), MomentY=Measure(0.0), MomentZ=Measure(0.0),
+    )
+    action = FakeEntity(
+        "point-action", "IfcStructuralPointAction",
+        AppliedLoad=applied_load, GlobalOrLocal="GLOBAL_COORDS", DestabilizingLoad=False,
+    )
+    load_case = FakeEntity(
+        "load-case", "IfcStructuralLoadCase",
+        SelfWeightCoefficients=[Measure(0.0), Measure(0.0), Measure(-1.0)],
+    )
+    result = inventory_model(FakeModel({
+        "IfcStructuralPointAction": [action],
+        "IfcStructuralLoadCase": [load_case],
+    }), b"source")
+    assert result["structural_actions"][0]["components"]["ForceX"] == pytest.approx(125.0)
+    case = next(item for item in result["structural_entities"] if item["source_id"] == "load-case")
+    assert case["selfWeightCoefficients"] == [0.0, 0.0, -1.0]
