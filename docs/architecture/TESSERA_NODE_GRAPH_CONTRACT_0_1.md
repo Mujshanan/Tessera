@@ -111,3 +111,31 @@ These tests validate the graph contract only. They do not demonstrate an end-to-
 4. Bind graph and node implementation fingerprints to execution records and CAL evidence.
 5. Add semantic engineering schemas and explicit conversion nodes.
 6. Only then implement the visual editor against the stable serialized contract.
+
+
+## 10. Graph-to-engine compiler prototype
+
+Implemented in `src/tessera_core/graph_runtime.py`.
+
+- `NodeRegistry` is an explicit in-process allowlist keyed by exact `(type_id, version)`.
+- Registry resolution requires the graph's `implementation_ref` to match the registered implementation reference.
+- `GraphRuntime` validates the graph, resolves all implementations before creating tasks, compiles nodes to existing `TaskDef` objects, and compiles graph edges to `WorkflowEngine.depends_on` dependencies.
+- Node handlers receive resolved named inputs and node configuration, and must return an output mapping with exactly the declared output keys.
+- Runtime checks primitive output types and rejects non-finite numeric values. Missing or malformed outputs fail the task; downstream tasks are blocked by the existing engine.
+- Execution results include run ID, optional project revision ID, graph fingerprint, task states and successful node outputs.
+- Task cache identity includes node type/version, implementation reference, environment, node config, literal inputs and upstream output fingerprints. The whole-graph fingerprint is returned as run metadata rather than included in every task cache key, allowing unaffected nodes to remain cacheable when unrelated graph branches change.
+
+## 11. Runtime security and limitations
+
+This compiler is an in-process prototype. A registered Python handler is trusted code and can execute with the host process's permissions. The registry is not yet signed, remotely managed or sandboxed. Never register agent-supplied or user-uploaded code as a trusted implementation. A production runner requires process/container isolation, resource limits, filesystem/network policy, secret isolation, signed package provenance and explicit authorization.
+
+The compiler does not yet implement:
+- persistent registry manifests or plugin signing;
+- dimensional analysis or unit conversion;
+- multi-input fan-in beyond one producer per port;
+- conditional/loop/streaming nodes;
+- cancellation, retries, concurrency scheduling or distributed execution;
+- CAL attestation binding to the graph fingerprint;
+- a production UI or durable graph store.
+
+A successful graph run indicates that registered handlers completed and satisfied the declared primitive output shape. It does not imply CAL PASS, physical validity, code compliance or engineer approval.
