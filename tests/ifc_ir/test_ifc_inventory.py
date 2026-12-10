@@ -130,6 +130,26 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
             Name=f"Node {index + 1}",
             ObjectPlacement=local,
         ))
+    # Explicit Boolean boundary conditions: TRUE=fixed, FALSE=free in IFC4.
+    support_dofs = [
+        (True, True, True, False, False, False),
+        (False, True, True, False, False, False),
+        (False, True, True, False, False, False),
+    ]
+    boundary_conditions = []
+    for index, dofs in enumerate(support_dofs):
+        condition = model.create_entity(
+            "IfcBoundaryNodeCondition",
+            Name=f"Support condition {index + 1}",
+            TranslationalStiffnessX=dofs[0],
+            TranslationalStiffnessY=dofs[1],
+            TranslationalStiffnessZ=dofs[2],
+            RotationalStiffnessX=dofs[3],
+            RotationalStiffnessY=dofs[4],
+            RotationalStiffnessZ=dofs[5],
+        )
+        connections[index].Condition = condition
+        boundary_conditions.append(condition)
 
     pairs = [(0, 1), (1, 2), (2, 0)]
     members = []
@@ -162,6 +182,42 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
                 RelatedStructuralConnection=connections[node_index],
             )
 
+    # One explicit point force, assigned to a named live-load group.
+    applied_load = model.create_entity(
+        "IfcStructuralLoadSingleForce",
+        Name="10 kN downward point load",
+        ForceX=0.0, ForceY=-10000.0, ForceZ=0.0,
+        MomentX=0.0, MomentY=0.0, MomentZ=0.0,
+    )
+    action = model.create_entity(
+        "IfcStructuralPointAction",
+        GlobalId=ifcopenshell.guid.new(),
+        Name="Joint C point action",
+        AppliedLoad=applied_load,
+        GlobalOrLocal="GLOBAL_COORDS",
+        DestabilizingLoad=False,
+    )
+    activity_relation = model.create_entity(
+        "IfcRelConnectsStructuralActivity",
+        GlobalId=ifcopenshell.guid.new(),
+        RelatingElement=connections[2],
+        RelatedStructuralActivity=action,
+    )
+    load_group = model.create_entity(
+        "IfcStructuralLoadGroup",
+        GlobalId=ifcopenshell.guid.new(),
+        Name="Live load",
+        ActionType="VARIABLE_Q",
+        ActionSource="LIVE_LOAD_Q",
+        Coefficient=1.0,
+    )
+    load_group_assignment = model.create_entity(
+        "IfcRelAssignsToGroup",
+        GlobalId=ifcopenshell.guid.new(),
+        RelatedObjects=[action],
+        RelatingGroup=load_group,
+    )
+
     assignment = model.create_entity(
         "IfcRelAssignsToGroup",
         GlobalId=ifcopenshell.guid.new(),
@@ -181,6 +237,10 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     assert result["counts"]["member_axes"] == 3
     assert len(result["connection_positions"]) == 3
     assert result["counts"]["analysis_model_assignments"] == 1
+    assert result["counts"]["support_conditions"] == 3
+    assert result["counts"]["structural_point_actions"] == 1
+    assert result["counts"]["load_groups"] == 1
+    assert result["counts"]["activity_relationships"] == 1
     assert result["analysis_model_assignments"][0]["source_id"] == assignment.GlobalId
     assert set(result["analysis_model_assignments"][0]["related_objects"]) == {
         item.GlobalId for item in members + connections
@@ -202,3 +262,45 @@ def test_real_ifcopenshell_parser_extracts_grouped_truss_axes(tmp_path):
     assert "STRUCTURAL_ITEMS_NOT_ASSIGNED_TO_ANALYSIS_MODEL" not in result["issues"]
     assert "SECTION_AND_MATERIAL_ASSIGNMENTS_NOT_NORMALIZED" in result["issues"]
     assert "SUPPORTS_AND_LOADS_NOT_NORMALIZED" in result["issues"]
+    assert len(result["support_conditions"]) == 3
+    assert result["support_conditions"][0]["dofs"]["TranslationalStiffnessX"] == {
+        "kind": "BOOLEAN", "value": support_dofs[0][0]
+    }
+    assert result["structural_actions"][0]["applied_load_type"] == "IfcStructuralLoadSingleForce"
+    assert result["structural_actions"][0]["components"]["ForceY"] == pytest.approx(-10000.0)
+    assert result["activity_relationships"][0]["relating_element"] == connections[2].GlobalId
+    assert result["load_group_assignments"][0]["load_group"] == load_group.GlobalId
+    assert result["load_group_assignments"][0]["actions"] == [action.GlobalId]
+
+    # Convert the same parsed IFC inventory. Scales are explicit external
+    # unit mappings; this fixture deliberately uses N and N.m.
+    from tessera_ifc.structural_ir import convert_inventory_to_ir
+    project_data = {
+        "project_id": "IFC4-TRUSS", "name": "IFC4 truss fixture",
+        "length_unit": "m", "force_unit": "N", "stress_unit": "Pa",
+        "coordinate_system": "local_cartesian", "origin": [0.0, 0.0, 0.0],
+    }
+    member_ids = [member.GlobalId for member in members]
+    ir = convert_inventory_to_ir(
+        result,
+        project=project_data,
+        source_revision="IFC4-FIXTURE-REV-1",
+        section_by_member={guid: {
+            "id": "SEC-TRUSS", "section_type": "GENERAL", "area_m2": 0.001,
+        } for guid in member_ids},
+        material_by_member={guid: {
+            "id": "MAT-STEEL", "material_type": "STEEL", "elastic_modulus_pa": 200e9,
+        } for guid in member_ids},
+        member_type_by_guid={guid: "TRUSS" for guid in member_ids},
+        load_unit_scales={
+            "force_to_n": 1.0, "moment_to_nm": 1.0,
+            "force_unit": "N", "moment_unit": "N.m",
+            "mapping_id": "IFC4-TRUSS-UNIT-MAP-001",
+        },
+    )
+    assert len(ir.supports) == 3
+    assert len(ir.load_cases) == 1
+    assert len(ir.nodal_loads) == 1
+    assert ir.nodal_loads[0].force_n == pytest.approx([0.0, -10000.0, 0.0])
+    assert ir.load_cases[0].category == "LIVE"
+    assert ir.solver_admissibility_issues()  # still unvalidated/unapproved
