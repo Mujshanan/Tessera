@@ -90,7 +90,7 @@ def test_ir_approval_flag_cannot_authenticate_itself():
     data["assurance"]["engineering_approval"] = "APPROVED"
     ir = StructuralIR.model_validate(data)
     assert "UNAUTHENTICATED_ENGINEER_APPROVAL_ASSERTION" in ir.release_admissibility_issues()
-    assert not any("APPROVAL" in issue for issue in ir.solver_admissibility_issues())
+    assert "UNAUTHENTICATED_ENGINEER_APPROVAL_PROVENANCE" in ir.solver_admissibility_issues()
 
 
 def test_engineer_approved_provenance_requires_external_authentication():
@@ -103,3 +103,52 @@ def test_engineer_approved_provenance_requires_external_authentication():
     ir = StructuralIR.model_validate(data)
     assert "UNAUTHENTICATED_ENGINEER_APPROVAL_ASSERTION" in ir.release_admissibility_issues()
     assert not any("APPROVAL" in issue for issue in ir.solver_admissibility_issues())
+
+
+def test_ai_proposals_in_load_cases_systems_and_assumptions_block_preflight():
+    variants = []
+    load_case_data = load_fixture()
+    load_case_data["load_cases"][0]["provenance"] = {
+        "state": "AI_PROPOSED", "source_entities": ["AI-LOAD-CASE"]
+    }
+    variants.append(load_case_data)
+
+    system_data = load_fixture()
+    system_data["systems"].append({
+        "id": "SYS-AI", "system_type": "TRUSS",
+        "member_ids": [item["id"] for item in system_data["members"]],
+        "surface_ids": [],
+        "provenance": {"state": "AI_PROPOSED", "source_entities": ["AI-SYSTEM"]},
+    })
+    variants.append(system_data)
+
+    assumption_data = load_fixture()
+    assumption_data["assumptions"].append({
+        "id": "ASSUMPTION-AI", "statement": "AI-generated restraint assumption",
+        "status": "ACCEPTED",
+        "provenance": {"state": "AI_PROPOSED", "source_entities": ["AI-ASSUMPTION"]},
+    })
+    variants.append(assumption_data)
+
+    for data in variants:
+        ir = StructuralIR.model_validate(data)
+        assert "UNREVIEWED_AI_PROPOSAL" in ir.solver_admissibility_issues()
+
+
+def test_engineer_approved_load_case_and_assumption_provenance_blocks_release():
+    data = load_fixture()
+    data["load_cases"][0]["provenance"] = {
+        "state": "ENGINEER_APPROVED", "source_entities": ["LOAD-CASE-1"],
+        "approval_id": "ASSERTED-APPROVAL-LOAD-CASE",
+    }
+    data["assumptions"].append({
+        "id": "ASSUMPTION-APPROVED", "statement": "Asserted approval assumption",
+        "status": "ACCEPTED",
+        "provenance": {
+            "state": "ENGINEER_APPROVED", "source_entities": ["ASSUMPTION-APPROVED"],
+            "approval_id": "ASSERTED-APPROVAL-ASSUMPTION",
+        },
+    })
+    ir = StructuralIR.model_validate(data)
+    assert "UNAUTHENTICATED_ENGINEER_APPROVAL_PROVENANCE" in ir.solver_admissibility_issues()
+    assert "UNAUTHENTICATED_ENGINEER_APPROVAL_ASSERTION" in ir.release_admissibility_issues()
