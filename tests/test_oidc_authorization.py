@@ -168,7 +168,6 @@ def test_oidc_verifier_rejects_introspection_scope_mismatch(signing_keys):
         introspection_override={"scope": "openid profile"},
     )
     assert verifier(**CONTEXT)["valid"] is False
-\n
 
 def test_oidc_verifier_rejects_invalid_signature(signing_keys):
     import jwt
