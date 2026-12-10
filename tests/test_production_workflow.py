@@ -21,9 +21,11 @@ def test_versioned_structural_production_cycle_creates_current_evidence():
     report = result["report"]
     assert report["computation_status"] == "COMPUTATION_PASSED"
     assert report["verification_status"] == "VERIFICATION_PASSED"
-    assert report["evidence_status"] == "EVIDENCE_VALID"
-    assert report["approval_status"] == "AWAITING_ENGINEER"
-    assert report["release_status"] == "READY_FOR_ENGINEER_REVIEW"
+    assert report["assurance_status"] == "LOCAL_ONLY"
+    assert report["cal_verdict"] == "LOCAL_ONLY"
+    assert report["evidence_status"] == "LOCAL_EVIDENCE_ONLY"
+    assert report["approval_status"] == "NOT_ELIGIBLE"
+    assert report["release_status"] == "NOT_RELEASEABLE"
     assert report["quantity_summary"]["total_gross_volume_m3"] > 0
     execution = store.execution_status(report["execution_id"])
     assert execution["status"] == "CURRENT"
@@ -161,3 +163,35 @@ def test_workflow_cache_and_execution_ledger_survive_process_restart(tmp_path):
     assert second_workflow.call_counts["reference"] == 1
     assert second_workflow.call_counts["cal"] == 1
     reopened_store.close()
+
+
+
+def test_cal_required_without_gate_blocks_solver_and_release():
+    store = ProjectVersionStore()
+    revision = store.create_project("M3-CAL-REQUIRED", make_truss_snapshot())
+    workflow = TrussProductionWorkflow(
+        store, "M3-CAL-REQUIRED", assurance_mode="CAL_REQUIRED"
+    )
+
+    result = workflow.run(revision, "M3-CAL-REQUIRED-001")
+
+    assert result["task_states"]["CAL_ADMISSION"] == "FAILED"
+    assert result["task_states"]["SOLVER"] == "BLOCKED"
+    assert result["task_states"]["REFERENCE"] == "BLOCKED"
+    assert result["task_states"]["CAL"] == "BLOCKED"
+    assert result["task_states"]["EVIDENCE"] == "BLOCKED"
+    assert result["task_states"]["REPORT"] == "BLOCKED"
+    assert result["report"] is None
+
+
+def test_local_demo_cannot_be_combined_with_cal_gate(tmp_path):
+    from types import SimpleNamespace
+
+    store = ProjectVersionStore()
+    with pytest.raises(ValueError, match="cannot be combined"):
+        TrussProductionWorkflow(
+            store,
+            "M3-LOCAL-MIXED",
+            cal_gate=SimpleNamespace(),
+            assurance_mode="LOCAL_DEMO",
+        )
