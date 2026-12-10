@@ -90,7 +90,7 @@ def test_ir_approval_flag_cannot_authenticate_itself():
     data["assurance"]["engineering_approval"] = "APPROVED"
     ir = StructuralIR.model_validate(data)
     assert "UNAUTHENTICATED_ENGINEER_APPROVAL_ASSERTION" in ir.release_admissibility_issues()
-    assert "UNAUTHENTICATED_ENGINEER_APPROVAL_PROVENANCE" in ir.solver_admissibility_issues()
+    assert not any("APPROVAL" in issue for issue in ir.solver_admissibility_issues())
 
 
 def test_engineer_approved_provenance_requires_external_authentication():
@@ -102,7 +102,7 @@ def test_engineer_approved_provenance_requires_external_authentication():
     }
     ir = StructuralIR.model_validate(data)
     assert "UNAUTHENTICATED_ENGINEER_APPROVAL_ASSERTION" in ir.release_admissibility_issues()
-    assert not any("APPROVAL" in issue for issue in ir.solver_admissibility_issues())
+    assert "UNAUTHENTICATED_ENGINEER_APPROVAL_PROVENANCE" in ir.solver_admissibility_issues()
 
 
 def test_ai_proposals_in_load_cases_systems_and_assumptions_block_preflight():
