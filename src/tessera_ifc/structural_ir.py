@@ -318,6 +318,8 @@ def convert_inventory_to_ir(
             activity_links.setdefault(link.get("related_activity"), []).append(link)
         action_groups: dict[str, list[str]] = {}
         for assignment in inventory.get("load_group_assignments", []):
+            if assignment.get("other_related_objects"):
+                blockers.append(f"NESTED_LOAD_GROUP_CONTENT_UNSUPPORTED:{assignment.get('load_group')}")
             for action_id in assignment.get("actions", []):
                 action_groups.setdefault(action_id, []).append(assignment.get("load_group"))
         category_by_source = {
@@ -380,6 +382,17 @@ def convert_inventory_to_ir(
             action_source = group.get("actionSource")
             if not action_source:
                 blockers.append(f"LOAD_GROUP_ACTION_SOURCE_MISSING:{group_id}")
+                continue
+            self_weight = group.get("selfWeightCoefficients")
+            if self_weight is not None and (
+                not isinstance(self_weight, (list, tuple)) or len(self_weight) != 3
+                or any(
+                    not isinstance(value, (int, float)) or isinstance(value, bool)
+                    or not isfinite(float(value)) or float(value) != 0.0
+                    for value in self_weight
+                )
+            ):
+                blockers.append(f"LOAD_CASE_SELF_WEIGHT_COEFFICIENTS_UNSUPPORTED:{group_id}")
                 continue
             action_type = group.get("actionType")
             if not action_type:
