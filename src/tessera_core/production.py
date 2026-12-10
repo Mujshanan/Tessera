@@ -280,14 +280,7 @@ class TrussProductionWorkflow:
             model=model,
             load_case=load_case,
             tolerances=tolerances,
-            assurance_context=make_truss_assurance_context(
-                project_id=self.project_id,
-                revision_id=self._active_revision_id,
-                snapshot=self._active_snapshot,
-                model=model,
-                load_case=load_case,
-                ruleset=CAL_RULESET,
-            ),
+            assurance_context=context["inputs"]["assurance_context"],
         )
         if admission["status"] != "ADMITTED":
             raise RuntimeError(
@@ -425,7 +418,6 @@ class TrussProductionWorkflow:
         self._active_revision_id = revision_id
         self._active_run_id = run_id
         self._active_snapshot = deepcopy(snapshot)
-        self._active_snapshot = deepcopy(snapshot)
         self.engine.tasks["STRUCTURE_INPUT"].static_inputs = deepcopy(structure)
         self.engine.tasks["LOAD_INPUT"].static_inputs = deepcopy(load_case)
         self.engine.tasks["EVIDENCE"].static_inputs = {
@@ -433,8 +425,20 @@ class TrussProductionWorkflow:
         }
         # A governed CAL invocation is run-specific: do not reuse a prior
         # authorization/ledger closure merely because numerical inputs match.
+        assurance_context = make_truss_assurance_context(
+            project_id=self.project_id,
+            revision_id=revision_id,
+            snapshot=snapshot,
+            model=build_truss_model(structure),
+            load_case=load_case,
+            ruleset=CAL_RULESET,
+        )
         self.engine.tasks["CAL_ADMISSION"].static_inputs = (
-            {"revision_id": revision_id, "run_id": run_id}
+            {
+                "revision_id": revision_id,
+                "run_id": run_id,
+                "assurance_context": assurance_context,
+            }
             if self.cal_gate is not None else {}
         )
         self.engine.tasks["CAL"].static_inputs = (
