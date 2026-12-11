@@ -134,3 +134,49 @@ def test_semantic_port_contract_rejects_domain_and_provenance_mismatch():
     graph.connect(GraphEdge("a", "model", "b", "model"))
     with pytest.raises(ValueError, match="domain mismatch"):
         graph.validate()
+
+
+def test_layout_metadata_does_not_change_semantic_fingerprint():
+    graph = _graph()
+    before = graph.fingerprint
+    graph.metadata = {"nodes": {"source": {"position": [120, 240]}}, "viewport": {"zoom": 1.2}}
+    assert graph.fingerprint == before
+    assert graph.to_dict()["metadata"]["viewport"]["zoom"] == 1.2
+
+
+def test_optional_inputs_may_remain_unbound():
+    graph = WorkflowGraph("G-OPTIONAL")
+    graph.register_type(NodeType("optional", "1", "optional.impl",
+        inputs=(PortSpec("note", "string", required=False),),
+        outputs=(PortSpec("ready", "boolean"),)))
+    graph.add_node(NodeInstance("n", "optional", "1"))
+    registry = NodeRegistry()
+    registry.register(NodeImplementation("optional", "1", "optional.impl", "py312",
+        lambda inputs, config: {"ready": "note" not in inputs}))
+    result = GraphRuntime(graph, registry).run("RUN-OPTIONAL")
+    assert result["outputs"]["n"] == {"ready": True}
+
+
+def test_importer_preserves_declared_graph_inputs_and_outputs():
+    envelope = {
+        "contract_version": "0.1", "graph_id": "DECLARED",
+        "graph_revision": "r1", "project_id": "p1",
+        "nodes": [
+            {"node_id": "n", "type_id": "echo", "version": "1",
+             "input_values": {"value": "hello"}}
+        ],
+        "edges": [],
+        "declared_inputs": [{"node_id": "n", "port": "value"}],
+        "declared_outputs": [{"node_id": "n", "port": "result"}],
+    }
+    manifests = {
+        ("echo", "1"): {
+            "type_id": "echo", "version": "1", "implementation_ref": "echo.impl",
+            "inputs": [{"name": "value", "data_type": "string"}],
+            "outputs": [{"name": "result", "data_type": "string"}],
+        }
+    }
+    graph = graph_from_envelope(envelope, manifests)
+    assert graph.declared_inputs == {("n", "value")}
+    assert graph.declared_outputs == {("n", "result")}
+    assert len(graph.fingerprint) == 64
