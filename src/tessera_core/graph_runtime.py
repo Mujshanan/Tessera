@@ -301,11 +301,15 @@ class GraphRuntime:
         cal_valid = not cal_requested
         if cal_requested and self.cal_gate is not None and outputs_hash is not None:
             try:
+                # CAL receives the exact output payload as well as its hash. This lets
+                # domain adapters close verification over the same graph result.
+                verification_execution = {**execution, "outputs": outputs}
                 verification = self.cal_gate.verify_graph(
-                    admission=dict(admission), binding=binding, execution=execution
+                    admission=dict(admission), binding=binding, execution=verification_execution
                 )
             except Exception as exc:
-                verification = {"status": "ABSTAIN", "reason": f"CAL_VERIFICATION_ERROR:{type(exc).__name__}"}
+                verification = {"status": "ABSTAIN", "cal_verdict": "ABSTAIN",
+                                "reason": f"CAL_VERIFICATION_ERROR:{type(exc).__name__}"}
             cal_valid = isinstance(verification, Mapping) and (
                 verification.get("status") == "VERIFIED"
                 and verification.get("cal_verdict") == "PASS"
@@ -319,15 +323,22 @@ class GraphRuntime:
                 and execution["all_tasks_succeeded"] is True
             )
         if cal_requested and self.cal_gate is not None and outputs_hash is None:
-            verification = {"status": "ABSTAIN", "reason": "OUTPUTS_NOT_CANONICAL_JSON"}
+            verification = {"status": "ABSTAIN", "cal_verdict": "ABSTAIN",
+                            "reason": "OUTPUTS_NOT_CANONICAL_JSON"}
+        reported_verdict = "NOT_REQUIRED" if not cal_requested else (
+            "PASS" if cal_valid else (
+                verification.get("cal_verdict")
+                if isinstance(verification, Mapping)
+                and verification.get("cal_verdict") in {"FAIL", "ABSTAIN"}
+                else "ABSTAIN"
+            )
+        )
         return {
             **execution,
             "outputs": outputs,
             "cal_admission": dict(admission) if isinstance(admission, Mapping) else None,
             "cal_verification": dict(verification) if isinstance(verification, Mapping) else verification,
-            "cal_verdict": "PASS" if cal_valid and cal_requested else (
-                "NOT_REQUIRED" if not cal_requested else "ABSTAIN"
-            ),
+            "cal_verdict": reported_verdict,
             "release_status": "READY_FOR_ENGINEER_REVIEW" if cal_valid else "BLOCKED",
             "solver_or_node_execution_started": True,
         }

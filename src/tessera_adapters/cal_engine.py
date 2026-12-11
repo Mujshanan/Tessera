@@ -266,12 +266,18 @@ class CALStructuralGate:
         reference_result: Mapping[str, Any],
         tolerances: Mapping[str, float],
         solver_succeeded: bool = True,
+        execution_context: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        output = _json_value({
+        output_payload = {
             "solver_result": solver_result,
             "reference_result": reference_result,
             "tolerances": tolerances,
-        })
+        }
+        # Optional graph/run identity is included in CAL's result-payload hash.
+        # The structural verifier ignores this metadata; the CAL ledger does not.
+        if execution_context is not None:
+            output_payload["tessera_graph_execution"] = execution_context
+        output = _json_value(output_payload)
         request = {
             "protocol": _PROTOCOL,
             "request_id": str(uuid.uuid4()),

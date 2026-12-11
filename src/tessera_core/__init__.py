@@ -12,8 +12,10 @@ from .graph_contract import (
 )
 from .graph_runtime import CALGraphGate, GraphRuntime, NodeImplementation, NodeRegistry
 from .graph_import import graph_from_envelope
+from .agent_runtime import AgentRuntime, AgentTask, CallableAgentPlanner, SkillRegistry
 
 __all__ = [
+    "AgentRuntime", "AgentTask", "CallableAgentPlanner", "SkillRegistry",
     "CALGraphGate", "ExecutionLedger", "ExternalInputContract", "GraphEdge", "GraphRuntime",
     "NodeImplementation", "NodeInstance", "NodeRegistry", "NodeType", "PortSpec",
     "WorkflowGraph", "graph_from_envelope", "PEGObject", "ParameterRegistry",
