@@ -455,6 +455,8 @@ def test_cal_pass_requires_binding_matched_ledger_closure():
                 "run_id": execution["run_id"],
                 "graph_fingerprint": execution["graph_fingerprint"],
                 "cal_binding_hash": admission["cal_binding_hash"],
+                "cal_admission_id": admission["cal_admission_id"],
+                "outputs_hash": execution["outputs_hash"],
             }
 
     result = GraphRuntime(graph, registry, cal_gate=PassingGate()).run("RUN-CAL-PASS")
@@ -488,5 +490,44 @@ def test_cal_verification_failure_blocks_release_after_execution():
 
     result = GraphRuntime(graph, registry, cal_gate=BrokenClosureGate()).run("RUN-CAL-CLOSURE")
     assert calls == ["called"]
+    assert result["cal_verdict"] == "ABSTAIN"
+    assert result["release_status"] == "BLOCKED"
+
+
+def test_failed_node_execution_cannot_be_overridden_by_cal_pass():
+    graph = WorkflowGraph("G-CAL-FAILED")
+    graph.register_type(NodeType(
+        "compute", "1", "compute.impl",
+        outputs=(PortSpec("result", "number"),), cal_policy="required",
+    ))
+    graph.add_node(NodeInstance("compute", "compute", "1"))
+    registry = NodeRegistry()
+    registry.register(NodeImplementation(
+        "compute", "1", "compute.impl", "py312",
+        lambda inputs, config: (_ for _ in ()).throw(RuntimeError("solver failed")),
+    ))
+
+    class OverPermissiveGate:
+        def admit_graph(self, *, binding, binding_hash):
+            return {
+                "status": "ADMITTED", "run_id": binding["run_id"],
+                "graph_fingerprint": binding["graph_fingerprint"],
+                "cal_admission_id": "ADMISSION-FAILED",
+                "cal_binding_hash": binding_hash,
+            }
+
+        def verify_graph(self, *, admission, binding, execution):
+            return {
+                "status": "VERIFIED", "cal_verdict": "PASS",
+                "cal_closure_valid": True, "cal_ledger_valid": True,
+                "run_id": execution["run_id"],
+                "graph_fingerprint": execution["graph_fingerprint"],
+                "cal_binding_hash": admission["cal_binding_hash"],
+                "cal_admission_id": admission["cal_admission_id"],
+                "outputs_hash": execution["outputs_hash"],
+            }
+
+    result = GraphRuntime(graph, registry, cal_gate=OverPermissiveGate()).run("RUN-CAL-FAILED")
+    assert result["task_states"]["compute"] == "FAILED"
     assert result["cal_verdict"] == "ABSTAIN"
     assert result["release_status"] == "BLOCKED"
