@@ -179,7 +179,18 @@ class NodeType:
                 raise ValueError(f"{name} is required")
         object.__setattr__(self, "inputs", tuple(self.inputs))
         object.__setattr__(self, "outputs", tuple(self.outputs))
-        object.__setattr__(self, "required_capabilities", tuple(self.required_capabilities))
+        capabilities = tuple(self.required_capabilities)
+        if any(not isinstance(item, str) or not item.strip() for item in capabilities):
+            raise ValueError("required_capabilities must contain non-empty strings")
+        if len(capabilities) != len(set(capabilities)):
+            raise ValueError("required_capabilities must not contain duplicates")
+        object.__setattr__(self, "required_capabilities", capabilities)
+        if self.execution_class not in {"pure", "io", "solver", "external"}:
+            raise ValueError(f"Unsupported execution class: {self.execution_class}")
+        if self.determinism_policy not in {"deterministic", "seeded", "nondeterministic"}:
+            raise ValueError(f"Unsupported determinism policy: {self.determinism_policy}")
+        if self.cal_policy not in {"required", "optional", "exempt"}:
+            raise ValueError(f"Unsupported CAL policy: {self.cal_policy}")
         object.__setattr__(self, "config_schema", _freeze_json(self.config_schema, "config_schema"))
         for label, ports in (("input", self.inputs), ("output", self.outputs)):
             names = [port.name for port in ports]
