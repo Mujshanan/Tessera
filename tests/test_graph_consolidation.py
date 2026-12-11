@@ -1,0 +1,136 @@
+import pytest
+
+from tessera_core.graph_contract import (
+    ExternalInputContract, GraphEdge, NodeInstance, NodeType, PortSpec, WorkflowGraph,
+)
+from tessera_core.graph_import import graph_from_envelope
+from tessera_core.graph_runtime import GraphRuntime, NodeImplementation, NodeRegistry
+
+
+def _graph():
+    graph = WorkflowGraph("G-1")
+    graph.register_type(NodeType("source", "1", "source.impl",
+        outputs=(PortSpec("value", "number", "kN"),)))
+    graph.register_type(NodeType("scale", "1", "scale.impl",
+        inputs=(PortSpec("value", "number", "kN"),),
+        outputs=(PortSpec("result", "number", "kN"),)))
+    graph.add_node(NodeInstance("source", "source", "1", config={"value": 10.0}))
+    graph.add_node(NodeInstance("scale", "scale", "1", config={"factor": 2.0}))
+    graph.connect(GraphEdge("source", "value", "scale", "value"))
+    return graph
+
+
+def _registry():
+    registry = NodeRegistry()
+    registry.register(NodeImplementation("source", "1", "source.impl", "py312",
+        lambda inputs, config: {"value": config["value"]}))
+    registry.register(NodeImplementation("scale", "1", "scale.impl", "py312",
+        lambda inputs, config: {"result": inputs["value"] * config["factor"]}))
+    return registry
+
+
+def test_runtime_uses_a_frozen_graph_snapshot_and_fingerprint():
+    graph = _graph()
+    runtime = GraphRuntime(graph, _registry())
+    fingerprint = runtime.run("RUN-SNAPSHOT")["graph_fingerprint"]
+    graph.nodes["source"] = NodeInstance("source", "source", "1", config={"value": 99.0})
+    graph.register_type(NodeType("unused", "1", "unused.impl"))
+    result = runtime.run("RUN-SNAPSHOT-2")
+    assert result["graph_fingerprint"] == fingerprint
+    assert result["outputs"]["scale"] == {"result": 20.0}
+
+
+def test_node_configuration_is_recursively_immutable():
+    config = {"nested": {"items": [1, 2]}}
+    node = NodeInstance("n", "x", "1", config=config)
+    config["nested"]["items"].append(3)
+    assert node.config["nested"]["items"] == (1, 2)
+    with pytest.raises(TypeError):
+        node.config["nested"]["new"] = True
+
+
+def test_fingerprint_ignores_unused_node_type_registrations():
+    graph = _graph()
+    before = graph.fingerprint
+    graph.register_type(NodeType("unused", "1", "unused.impl"))
+    assert graph.fingerprint == before
+
+
+def test_fingerprint_changes_when_used_manifest_version_or_config_changes():
+    graph = _graph()
+    before = graph.fingerprint
+    graph.nodes["source"] = NodeInstance("source", "source", "1", config={"value": 11.0})
+    assert graph.fingerprint != before
+
+
+def test_runtime_executes_only_through_workflow_engine():
+    result = GraphRuntime(_graph(), _registry()).run("RUN-ONLY-ENGINE")
+    assert result["task_states"] == {"source": "SUCCEEDED", "scale": "SUCCEEDED"}
+    assert result["outputs"]["scale"] == {"result": 20.0}
+
+
+def test_external_input_contract_is_bound_at_run_time():
+    graph = WorkflowGraph("G-EXT")
+    graph.register_type(NodeType("input", "1", "input.impl",
+        inputs=(PortSpec("load", "number", "kN"),),
+        outputs=(PortSpec("load_out", "number", "kN"),)))
+    graph.add_node(NodeInstance("loads", "input", "1"))
+    graph.declare_external_input(ExternalInputContract("loads", "load", "project://loads"))
+    registry = NodeRegistry()
+    registry.register(NodeImplementation("input", "1", "input.impl", "py312",
+        lambda inputs, config: {"load_out": inputs["load"]}))
+    runtime = GraphRuntime(graph, registry)
+    with pytest.raises(ValueError, match="External input nodes mismatch"):
+        runtime.run("RUN-MISSING-EXT")
+    result = runtime.run("RUN-EXT", external_inputs={"loads": {"load": 42.0}})
+    assert result["outputs"]["loads"] == {"load_out": 42.0}
+
+
+def test_editor_envelope_import_maps_to_one_canonical_runtime_model():
+    envelope = {
+        "contract_version": "0.1",
+        "graph_id": "DIFY-1",
+        "graph_revision": "rev-1",
+        "project_id": "P-1",
+        "source": {"editor": "dify", "workflow_id": "wf-1",
+                   "workflow_revision": "1", "imported_at": "2026-12-11T00:00:00Z"},
+        "nodes": [
+            {"node_id": "n1", "type_id": "source", "version": "1",
+             "config": {"value": 5.0}},
+            {"node_id": "n2", "type_id": "scale", "version": "1",
+             "config": {"factor": 3.0}},
+        ],
+        "edges": [{"source": {"node_id": "n1", "port": "value"},
+                   "target": {"node_id": "n2", "port": "value"}}],
+    }
+    manifests = {
+        ("source", "1"): {"type_id": "source", "version": "1",
+            "implementation_ref": "source.impl",
+            "outputs": [{"name": "value", "data_type": "number", "unit": "kN"}]},
+        ("scale", "1"): {"type_id": "scale", "version": "1",
+            "implementation_ref": "scale.impl",
+            "inputs": [{"name": "value", "data_type": "number", "unit": "kN"}],
+            "outputs": [{"name": "result", "data_type": "number", "unit": "kN"}]},
+        ("unused", "1"): {"type_id": "unused", "version": "1"},
+    }
+    graph = graph_from_envelope(envelope, manifests)
+    assert graph.project_id == "P-1"
+    assert graph.graph_revision == "rev-1"
+    assert set(graph.node_types) == {("source", "1"), ("scale", "1")}
+    result = GraphRuntime(graph, _registry()).run("RUN-IMPORTED")
+    assert result["outputs"]["n2"] == {"result": 15.0}
+
+
+def test_semantic_port_contract_rejects_domain_and_provenance_mismatch():
+    graph = WorkflowGraph("G-SEMANTIC")
+    graph.register_type(NodeType("src", "1", "src",
+        outputs=(PortSpec("model", "object", domain="structural",
+                          provenance_guarantees=("source-hash-bound",)),)))
+    graph.register_type(NodeType("sink", "1", "sink",
+        inputs=(PortSpec("model", "object", domain="architectural",
+                         provenance_requirements=("source-hash-bound",)),)))
+    graph.add_node(NodeInstance("a", "src", "1"))
+    graph.add_node(NodeInstance("b", "sink", "1"))
+    graph.connect(GraphEdge("a", "model", "b", "model"))
+    with pytest.raises(ValueError, match="domain mismatch"):
+        graph.validate()
