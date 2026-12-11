@@ -8,9 +8,19 @@ execution identity are included in CAL's result-payload hash at verification.
 from __future__ import annotations
 
 from collections.abc import Mapping
+import hashlib
+import json
 from typing import Any
 
 from tessera_core.assurance import stable_digest
+
+
+def _canonical_hash(value: Any) -> str:
+    payload = json.dumps(
+        value, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=False, allow_nan=False,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 class CALTrussGraphGate:
@@ -100,7 +110,9 @@ class CALTrussGraphGate:
         stored = self._admissions.get(admission_id)
         if (
             stored is None
-            or admission.get("cal_binding_hash") != stored["graph_binding_hash"]
+             or admission.get("cal_binding_hash") != stored["graph_binding_hash"]
+            or _canonical_hash(binding) != stored["graph_binding_hash"]
+            or execution.get("cal_binding_hash") != stored["graph_binding_hash"]
             or binding.get("run_id") != execution.get("run_id")
             or binding.get("graph_fingerprint") != execution.get("graph_fingerprint")
         ):
