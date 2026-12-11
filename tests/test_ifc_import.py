@@ -185,7 +185,7 @@ def test_import_summary_accounts_for_every_candidate(tmp_path):
 
 
 def test_extraction_summary_rejects_unaccounted_candidates():
-    with pytest.raises(ValidationError, match="every candidate"):
+    with pytest.raises(ValidationError, match="accounting_complete"):
         ExtractionSummary(
             candidate_count=2,
             extracted_count=1,
