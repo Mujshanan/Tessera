@@ -6,7 +6,7 @@ import math
 from collections.abc import Mapping
 from typing import Any, Callable
 
-from tessera_core.graph_contract import NodeType, WorkflowGraph, _thaw_json
+from tessera_core.graph_contract import NodeType, WorkflowGraph, _freeze_json, _thaw_json
 from tessera_core.workflow import TaskDef, WorkflowEngine
 
 NodeHandler = Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]
@@ -150,7 +150,10 @@ class GraphRuntime:
 
     def run(self, run_id: str, revision_id: str | None = None, *,
             external_inputs: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Any]:
-        supplied = {node: dict(values) for node, values in (external_inputs or {}).items()}
+        frozen_external = _freeze_json(external_inputs or {}, "external_inputs")
+        supplied = _thaw_json(frozen_external)
+        if not isinstance(supplied, dict) or any(not isinstance(values, dict) for values in supplied.values()):
+            raise TypeError("external_inputs must map node IDs to input-port objects")
         expected: dict[str, set[str]] = {}
         for node_id, port in self.graph.external_input_contracts:
             expected.setdefault(node_id, set()).add(port)
