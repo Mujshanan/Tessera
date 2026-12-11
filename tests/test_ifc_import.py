@@ -195,3 +195,18 @@ def test_extraction_summary_rejects_unaccounted_candidates():
             accounting_complete=True,
             inventory_accepted=True,
         )
+
+
+def test_extraction_summary_can_represent_incomplete_accounting_without_acceptance():
+    summary = ExtractionSummary(
+        candidate_count=2,
+        extracted_count=1,
+        excluded_count=0,
+        blocking_exception_count=0,
+        warning_count=0,
+        accounting_complete=False,
+        inventory_accepted=False,
+    )
+
+    assert summary.accounting_complete is False
+    assert summary.inventory_accepted is False
