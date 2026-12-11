@@ -110,7 +110,7 @@ class CALTrussGraphGate:
         stored = self._admissions.get(admission_id)
         if (
             stored is None
-             or admission.get("cal_binding_hash") != stored["graph_binding_hash"]
+            or admission.get("cal_binding_hash") != stored["graph_binding_hash"]
             or _canonical_hash(binding) != stored["graph_binding_hash"]
             or execution.get("cal_binding_hash") != stored["graph_binding_hash"]
             or binding.get("run_id") != execution.get("run_id")
