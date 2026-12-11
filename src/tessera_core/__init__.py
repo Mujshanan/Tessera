@@ -10,11 +10,11 @@ from .workflow import ExecutionLedger, TaskDef, WorkflowEngine
 from .graph_contract import (
     ExternalInputContract, GraphEdge, NodeInstance, NodeType, PortSpec, WorkflowGraph,
 )
-from .graph_runtime import GraphRuntime, NodeImplementation, NodeRegistry
+from .graph_runtime import CALGraphGate, GraphRuntime, NodeImplementation, NodeRegistry
 from .graph_import import graph_from_envelope
 
 __all__ = [
-    "ExecutionLedger", "ExternalInputContract", "GraphEdge", "GraphRuntime",
+    "CALGraphGate", "ExecutionLedger", "ExternalInputContract", "GraphEdge", "GraphRuntime",
     "NodeImplementation", "NodeInstance", "NodeRegistry", "NodeType", "PortSpec",
     "WorkflowGraph", "graph_from_envelope", "PEGObject", "ParameterRegistry",
     "ParameterSnapshot", "ParameterSpec", "ProjectEngineeringGraph",
