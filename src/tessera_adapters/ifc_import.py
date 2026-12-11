@@ -1,4 +1,4 @@
-""""Read-only IFC import adapter producing staging records.
+"""Read-only IFC import adapter producing staging records.
 
 The adapter never mutates the project PEG or commits a project revision.
 IfcOpenShell is optional; parsing untrusted IFC files must run in a
@@ -274,7 +274,7 @@ def import_ifc_file(
                 code="PROPERTY_SET_EXTRACTION_FAILED",
                 entity_type=entity_type,
                 source_entity_id=step_id,
-                severity="WARNING",
+                severity="BLOCKING",
                 message=f"Property-set extraction failed: {type(exc).__name__}.",
             ))
 
