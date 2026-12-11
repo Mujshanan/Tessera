@@ -280,3 +280,73 @@ def test_importer_accepts_typed_envelope_and_manifest_registry_objects():
     graph = graph_from_envelope(envelope, Registry())
     assert graph.graph_id == "TYPED"
     assert graph.nodes["n"].config["value"] == 8.0
+
+
+
+def test_external_input_contract_rejects_unmet_provenance_and_domain():
+    graph = WorkflowGraph("G-EXT-TRUST")
+    graph.register_type(NodeType(
+        "input", "1", "input.impl",
+        inputs=(PortSpec(
+            "model", "object", domain="structural",
+            provenance_requirements=("source-hash-bound",),
+            domain_requirements=("SI-normalized",),
+        ),),
+        outputs=(PortSpec("ready", "boolean"),),
+    ))
+    graph.add_node(NodeInstance("model", "input", "1"))
+    graph.declare_external_input(ExternalInputContract(
+        "model", "model", "project://model",
+        domain="architectural",
+        provenance_guarantees=(),
+        domain_guarantees=(),
+    ))
+    with pytest.raises(ValueError, match="domain mismatch"):
+        graph.validate()
+
+    graph.external_input_contracts[("model", "model")] = ExternalInputContract(
+        "model", "model", "project://model",
+        domain="structural",
+        provenance_guarantees=(),
+        domain_guarantees=("SI-normalized",),
+    )
+    with pytest.raises(ValueError, match="provenance requirements"):
+        graph.validate()
+
+
+def test_external_source_identity_participates_in_shared_workflow_cache_key():
+    from tessera_core.workflow import WorkflowEngine
+
+    calls = []
+    registry = NodeRegistry()
+    registry.register(NodeImplementation(
+        "input", "1", "input.impl", "py312",
+        lambda inputs, config: (calls.append(inputs["model"]) or {"result": inputs["model"]}),
+    ))
+
+    def make_graph(source_ref):
+        graph = WorkflowGraph("G-CACHE-IDENTITY")
+        graph.register_type(NodeType(
+            "input", "1", "input.impl",
+            inputs=(PortSpec("model", "object", domain="structural"),),
+            outputs=(PortSpec("result", "object", domain="structural"),),
+        ))
+        graph.add_node(NodeInstance("model", "input", "1"))
+        graph.declare_external_input(ExternalInputContract(
+            "model", "model", source_ref, domain="structural",
+        ))
+        return graph
+
+    shared_cache = {}
+    first_engine = WorkflowEngine()
+    first_engine.cache = shared_cache
+    first = GraphRuntime(make_graph("project://revision-A/model"), registry, first_engine)
+    first.run("RUN-CACHE-A", external_inputs={"model": {"model": {"hash": "same"}}})
+
+    second_engine = WorkflowEngine()
+    second_engine.cache = shared_cache
+    second = GraphRuntime(make_graph("project://revision-B/model"), registry, second_engine)
+    second.run("RUN-CACHE-B", external_inputs={"model": {"model": {"hash": "same"}}})
+
+    assert len(calls) == 2
+    assert len(shared_cache) == 2
