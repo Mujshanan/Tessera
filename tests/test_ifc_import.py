@@ -30,7 +30,7 @@ def test_minimal_ifc_fixture_imports_c01_into_staging_without_canonical_commit()
     assert imported.name == "C01"
     assert imported.representation.native_object_id == "2XQ$n5SLP5MBLyL44paFxT"
     assert imported.representation.source_snapshot_id == batch.snapshot.id
-    assert imported.representation.first_seen_revision_id == "R014"
+    assert imported.representation.observed_against_revision_id == "R014"
     assert not hasattr(imported, "engineering_object_id")
     assert batch.snapshot.base_revision_id == "R014"
 
