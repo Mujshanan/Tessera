@@ -191,6 +191,13 @@ class NodeType:
             raise ValueError(f"Unsupported determinism policy: {self.determinism_policy}")
         if self.cal_policy not in {"required", "optional", "exempt"}:
             raise ValueError(f"Unsupported CAL policy: {self.cal_policy}")
+        if self.determinism_policy == "seeded" and not any(
+            port.name == "seed" and port.data_type == "integer" and port.required
+            for port in self.inputs
+        ):
+            raise ValueError(
+                "Seeded determinism requires a required integer input port named 'seed'"
+            )
         object.__setattr__(self, "config_schema", _freeze_json(self.config_schema, "config_schema"))
         for label, ports in (("input", self.inputs), ("output", self.outputs)):
             names = [port.name for port in ports]
