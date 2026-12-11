@@ -6,15 +6,22 @@ resource-constrained worker in deployed environments.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel, ConfigDict, Field, field_serializer, field_validator,
+    model_validator,
+)
 
-from tessera_core.engineering_objects import ModelSnapshot, Representation
+from tessera_core.engineering_objects import (
+    ModelSnapshot, Representation, _thaw_json_value,
+    _validate_and_freeze_json,
+)
 
 
 ADAPTER_VERSION = "0.1.0"
@@ -35,11 +42,20 @@ class ImportedIfcObject(BaseModel):
     tag: str | None = None
     predefined_type: str | None = None
     spatial_container_global_id: str | None = None
-    property_sets: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    property_sets: Mapping[str, Any] = Field(default_factory=dict)
+
+    @field_validator("property_sets", mode="before")
+    @classmethod
+    def property_sets_are_frozen_json(cls, value: Any) -> Any:
+        return _validate_and_freeze_json(value)
+
+    @field_serializer("property_sets")
+    def serialize_property_sets(self, value: Mapping[str, Any]) -> Any:
+        return _thaw_json_value(value)
 
 
 class IfcImportBatch(BaseModel):
-    """Immutable import output. It is a staging artifact, not a project commit."""
+    """Frozen staging output. It is not a project revision or canonical commit."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -76,7 +92,7 @@ def import_ifc_file(
     parent_snapshot_id: str | None = None,
     adapter_version: str = ADAPTER_VERSION,
 ) -> IfcImportBatch:
-    """Parse an IFC STEP file into immutable staging records.
+    """Parse an IFC STEP file into frozen staging records.
 
     No EngineeringObject or RepresentationLink is created automatically:
     identity reconciliation is a separate, policy-controlled operation.
