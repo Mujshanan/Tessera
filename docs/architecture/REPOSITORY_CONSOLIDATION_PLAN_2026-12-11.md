@@ -52,9 +52,9 @@ Adopt one editor-independent graph contract. Reconcile the strongest parts of bo
 
 **Required invariant:** changing an unused registry entry or editor layout must not change a graph's semantic fingerprint; changing an executable node version, configuration, port binding, or dependency must change it.
 
-### 3.2 Use PR #24 as the IFC/CAL integration source, not as an unquestioned mega-merge
+### 3.2 Integrate IFC/CAL only after graph convergence
 
-PR #24 (`integration/tessera-cal-001`) is the candidate source for the restricted IFC Structural IR and CAL-governed execution path. Review and integrate its capabilities in coherent, independently testable units. Do not merge its full history blindly.
+PR #24 (`integration/tessera-cal-001`) is the candidate source for the restricted IFC Structural IR and CAL-governed execution path. It is downstream of the graph convergence milestone: first establish the canonical graph and runtime API, then review and integrate PR #24's capabilities in coherent, independently testable units. Do not merge its full history blindly.
 
 The accepted scope must remain explicit: IFC4 inventory and a restricted planar-truss translation path with supported member, point-support, and global nodal-load interpretations. This is not general IFC-to-FEM.
 
@@ -73,8 +73,8 @@ Tessera owns orchestration and integration. CAL owns its assurance decisions and
 | Order | Existing work | Action | Exit condition |
 |---|---|---|---|
 | 0 | `main` | Freeze baseline and record exact commit; keep CI green | Baseline tests pass on exact SHA |
-| 1 | PR #24 | Review and split IFC Structural IR, adapter dispatch, and CAL integration into focused commits | Restricted IFC-to-truss vertical slice passes independently |
-| 2 | PR #19 + PR #6 | Select and converge on one graph contract/runtime; keep Dify as an adapter | One package/API, one serializer, one fingerprint, no duplicate runtime |
+| 1 | PR #19 + PR #6 | Converge the editor-independent graph contract and the tested WorkflowEngine-backed runtime; keep editor-specific behavior in adapters | One canonical graph model, serializer, validator, fingerprint, and runtime |
+| 2 | PR #24 | Reconcile restricted IFC Structural IR and CAL dispatch against the canonical graph and run contracts | Restricted IFC-to-truss vertical slice passes independently through the canonical runtime |
 | 3 | PR #22 + PR #23 | Bind assurance context and run dispatch to the canonical execution manifest | Evidence and CAL invocation refer to the same immutable run identity |
 | 4 | PR #25 | Integrate detached approval after evidence identity is stable | Approval binds to exact model, run, evidence, and policy versions |
 | 5 | PR #6 Dify work | Validate Docker-based editor workflow and adapter round-trip | Create, connect, configure, save, reopen, import/export, then execute through Tessera |
