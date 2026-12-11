@@ -314,6 +314,9 @@ class GraphRuntime:
                 and verification.get("run_id") == run_id
                 and verification.get("graph_fingerprint") == self._compiled_fingerprint
                 and verification.get("cal_binding_hash") == binding_hash
+                and verification.get("cal_admission_id") == admission.get("cal_admission_id")
+                and verification.get("outputs_hash") == outputs_hash
+                and execution["all_tasks_succeeded"] is True
             )
         if cal_requested and self.cal_gate is not None and outputs_hash is None:
             verification = {"status": "ABSTAIN", "reason": "OUTPUTS_NOT_CANONICAL_JSON"}
