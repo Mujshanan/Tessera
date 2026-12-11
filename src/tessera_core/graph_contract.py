@@ -1,0 +1,389 @@
+"""Canonical editor-independent graph contract for Tessera.
+
+This is the single graph model used by authoring adapters and the Tessera runtime.
+Editor-specific envelopes are translated at the boundary; they do not execute.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from hashlib import sha256
+from types import MappingProxyType
+from collections.abc import Mapping
+import json
+import math
+from typing import Any
+
+GRAPH_SCHEMA = "TESSERA-WORKFLOW-GRAPH-0.2"
+_PRIMITIVES = {"number", "string", "boolean", "object", "array", "integer"}
+_CARDINALITIES = {"one", "optional-one"}
+
+
+def _freeze_json(value: Any, path: str = "$") -> Any:
+    """Validate JSON-compatible data and recursively freeze the snapshot."""
+    if value is None or isinstance(value, (str, bool, int)):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"{path}: non-finite numbers are not permitted")
+        return value
+    if isinstance(value, Mapping):
+        frozen = {}
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise TypeError(f"{path}: JSON object keys must be strings")
+            frozen[key] = _freeze_json(item, f"{path}.{key}")
+        return MappingProxyType(frozen)
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze_json(item, f"{path}[{index}]") for index, item in enumerate(value))
+    raise TypeError(f"{path}: unsupported JSON value {type(value).__name__}")
+
+
+def _thaw_json(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {key: _thaw_json(item) for key, item in value.items()}
+    if isinstance(value, tuple):
+        return [_thaw_json(item) for item in value]
+    return value
+
+
+def _canonical_json(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+
+
+def _check_value(value: Any, data_type: str, port_name: str) -> None:
+    checks = {
+        "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v),
+        "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
+        "string": lambda v: isinstance(v, str),
+        "boolean": lambda v: isinstance(v, bool),
+        "object": lambda v: isinstance(v, Mapping),
+        "array": lambda v: isinstance(v, (list, tuple)),
+    }
+    if data_type not in checks or not checks[data_type](value):
+        raise ValueError(f"{port_name}: {data_type} value required")
+
+
+@dataclass(frozen=True, slots=True)
+class PortSpec:
+    name: str
+    data_type: str
+    unit: str | None = None
+    required: bool = True
+    schema_version: str = "1"
+    cardinality: str = "one"
+    domain: str | None = None
+    provenance_guarantees: tuple[str, ...] = ()
+    provenance_requirements: tuple[str, ...] = ()
+    domain_guarantees: tuple[str, ...] = ()
+    domain_requirements: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("Port name must be non-empty")
+        if self.data_type not in _PRIMITIVES:
+            raise ValueError(f"Unsupported port data type: {self.data_type}")
+        if self.cardinality not in _CARDINALITIES:
+            raise ValueError(f"Unsupported port cardinality: {self.cardinality}")
+        if not isinstance(self.required, bool):
+            raise TypeError("Port required must be boolean")
+        for name in ("provenance_guarantees", "provenance_requirements",
+                     "domain_guarantees", "domain_requirements"):
+            values = tuple(getattr(self, name))
+            if any(not isinstance(item, str) or not item.strip() for item in values):
+                raise ValueError(f"{name} must contain non-empty strings")
+            object.__setattr__(self, name, values)
+
+
+@dataclass(frozen=True, slots=True)
+class NodeType:
+    """Versioned manifest for one executable operation."""
+    type_id: str
+    version: str
+    implementation_ref: str
+    inputs: tuple[PortSpec, ...] = ()
+    outputs: tuple[PortSpec, ...] = ()
+    config_schema: Mapping[str, Any] = field(default_factory=dict)
+    execution_class: str = "pure"
+    determinism_policy: str = "deterministic"
+    required_capabilities: tuple[str, ...] = ()
+    cal_policy: str = "required"
+    lifecycle_status: str = "active"
+    display_name: str | None = None
+    description: str = ""
+    category: str | None = None
+
+    def __post_init__(self) -> None:
+        for name in ("type_id", "version", "implementation_ref"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} is required")
+        object.__setattr__(self, "inputs", tuple(self.inputs))
+        object.__setattr__(self, "outputs", tuple(self.outputs))
+        object.__setattr__(self, "required_capabilities", tuple(self.required_capabilities))
+        object.__setattr__(self, "config_schema", _freeze_json(self.config_schema, "config_schema"))
+        for label, ports in (("input", self.inputs), ("output", self.outputs)):
+            names = [port.name for port in ports]
+            if len(names) != len(set(names)):
+                raise ValueError(f"Duplicate {label} port name on {self.type_id}")
+        if self.lifecycle_status not in {"active", "deprecated", "disabled"}:
+            raise ValueError(f"Unsupported lifecycle status: {self.lifecycle_status}")
+
+
+@dataclass(frozen=True, slots=True)
+class NodeInstance:
+    node_id: str
+    type_id: str
+    type_version: str
+    config: Mapping[str, Any] = field(default_factory=dict)
+    input_values: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not all(isinstance(x, str) and x.strip() for x in
+                   (self.node_id, self.type_id, self.type_version)):
+            raise ValueError("Node instance identity and type version are required")
+        object.__setattr__(self, "config", _freeze_json(self.config, f"{self.node_id}.config"))
+        object.__setattr__(self, "input_values", _freeze_json(self.input_values, f"{self.node_id}.input_values"))
+
+
+@dataclass(frozen=True, slots=True)
+class GraphEdge:
+    source_node: str
+    source_port: str
+    target_node: str
+    target_port: str
+
+    def __post_init__(self) -> None:
+        if not all(isinstance(x, str) and x.strip() for x in
+                   (self.source_node, self.source_port, self.target_node, self.target_port)):
+            raise ValueError("Edge endpoints and port names must be non-empty")
+
+
+@dataclass(frozen=True, slots=True)
+class ExternalInputContract:
+    node_id: str
+    port: str
+    source_ref: str
+    domain: str | None = None
+    provenance_guarantees: tuple[str, ...] = ()
+    domain_guarantees: tuple[str, ...] = ()
+
+
+class WorkflowGraph:
+    """Mutable graph builder; compiled runtimes consume an isolated snapshot."""
+
+    def __init__(self, graph_id: str, schema_version: str = GRAPH_SCHEMA, *,
+                 project_id: str = "", graph_revision: str = "",
+                 source: Mapping[str, Any] | None = None,
+                 metadata: Mapping[str, Any] | None = None):
+        if not isinstance(graph_id, str) or not graph_id.strip():
+            raise ValueError("graph_id is required")
+        if schema_version != GRAPH_SCHEMA:
+            raise ValueError(f"Unsupported graph schema: {schema_version}")
+        self.graph_id = graph_id
+        self.schema_version = schema_version
+        self.project_id = project_id
+        self.graph_revision = graph_revision
+        self.source = _freeze_json(source or {}, "source")
+        self.metadata = _freeze_json(metadata or {}, "metadata")
+        self.node_types: dict[tuple[str, str], NodeType] = {}
+        self.nodes: dict[str, NodeInstance] = {}
+        self.edges: list[GraphEdge] = []
+        self.external_input_contracts: dict[tuple[str, str], ExternalInputContract] = {}
+
+    def register_type(self, node_type: NodeType) -> None:
+        key = (node_type.type_id, node_type.version)
+        if key in self.node_types:
+            raise ValueError(f"Duplicate node type registration: {key}")
+        self.node_types[key] = node_type
+
+    def add_node(self, node: NodeInstance) -> None:
+        if node.node_id in self.nodes:
+            raise ValueError(f"Duplicate node ID: {node.node_id}")
+        if (node.type_id, node.type_version) not in self.node_types:
+            raise ValueError(f"Unregistered node type/version: {node.type_id}@{node.type_version}")
+        self.nodes[node.node_id] = node
+
+    def connect(self, edge: GraphEdge) -> None:
+        if edge in self.edges:
+            raise ValueError("Duplicate graph edge")
+        self.edges.append(edge)
+
+    def declare_external_input(self, contract: ExternalInputContract) -> None:
+        key = (contract.node_id, contract.port)
+        if key in self.external_input_contracts:
+            raise ValueError(f"Duplicate external input contract: {key}")
+        self.external_input_contracts[key] = contract
+
+    def _ports(self, node_id: str) -> NodeType:
+        node = self.nodes[node_id]
+        return self.node_types[(node.type_id, node.type_version)]
+
+    def validate(self) -> list[str]:
+        if not self.nodes:
+            raise ValueError("Workflow graph must contain at least one node")
+        incoming: dict[tuple[str, str], int] = {}
+        adjacency = {node_id: set() for node_id in self.nodes}
+        edge_sources: dict[tuple[str, str], PortSpec] = {}
+        for edge in self.edges:
+            if edge.source_node not in self.nodes or edge.target_node not in self.nodes:
+                raise ValueError("Graph edge references an unknown node")
+            source_type = self._ports(edge.source_node)
+            target_type = self._ports(edge.target_node)
+            source_ports = {p.name: p for p in source_type.outputs}
+            target_ports = {p.name: p for p in target_type.inputs}
+            if edge.source_port not in source_ports:
+                raise ValueError(f"Unknown output port: {edge.source_node}.{edge.source_port}")
+            if edge.target_port not in target_ports:
+                raise ValueError(f"Unknown input port: {edge.target_node}.{edge.target_port}")
+            source, target = source_ports[edge.source_port], target_ports[edge.target_port]
+            if source.data_type != target.data_type:
+                raise ValueError(f"Port type mismatch: {edge.source_node}.{source.name} -> {edge.target_node}.{target.name}")
+            if source.unit != target.unit:
+                raise ValueError(f"Port unit mismatch: {edge.source_node}.{source.name} -> {edge.target_node}.{target.name}; insert an explicit conversion node")
+            if source.schema_version != target.schema_version:
+                raise ValueError(f"Port schema mismatch: {edge.source_node}.{source.name} -> {edge.target_node}.{target.name}")
+            if source.domain and target.domain and source.domain != target.domain:
+                raise ValueError(f"Port domain mismatch: {edge.source_node}.{source.name} -> {edge.target_node}.{target.name}")
+            if not set(target.provenance_requirements).issubset(source.provenance_guarantees):
+                raise ValueError(f"Port provenance requirements are not met: {edge.target_node}.{target.name}")
+            if not set(target.domain_requirements).issubset(source.domain_guarantees):
+                raise ValueError(f"Port domain requirements are not met: {edge.target_node}.{target.name}")
+            key = (edge.target_node, edge.target_port)
+            incoming[key] = incoming.get(key, 0) + 1
+            if incoming[key] > 1:
+                raise ValueError(f"Input port has multiple producers: {edge.target_node}.{edge.target_port}")
+            edge_sources[key] = source
+            adjacency[edge.source_node].add(edge.target_node)
+
+        for key, contract in self.external_input_contracts.items():
+            node_id, port_name = key
+            if node_id not in self.nodes:
+                raise ValueError(f"External input references unknown node: {node_id}")
+            input_ports = {p.name: p for p in self._ports(node_id).inputs}
+            if port_name not in input_ports:
+                raise ValueError(f"External input references unknown port: {node_id}.{port_name}")
+            if key in incoming:
+                raise ValueError(f"External input cannot also have a graph producer: {node_id}.{port_name}")
+            if not contract.source_ref.strip():
+                raise ValueError(f"External input source_ref is required: {node_id}.{port_name}")
+
+        for node_id, node in self.nodes.items():
+            definition = self._ports(node_id)
+            input_ports = {p.name: p for p in definition.inputs}
+            unknown_values = set(node.input_values) - set(input_ports)
+            if unknown_values:
+                raise ValueError(f"Unknown literal input(s) on {node_id}: {sorted(unknown_values)}")
+            for name, value in node.input_values.items():
+                key = (node_id, name)
+                if key in incoming or key in self.external_input_contracts:
+                    raise ValueError(f"Input {node_id}.{name} has conflicting bindings")
+                _check_value(value, input_ports[name].data_type, f"{node_id}.{name}")
+            for name, port in input_ports.items():
+                key = (node_id, name)
+                bound = key in incoming or key in self.external_input_contracts or name in node.input_values
+                if port.required and not bound:
+                    raise ValueError(f"Required input is unbound: {node_id}.{name}")
+                if not port.required and not bound:
+                    continue
+
+        indegree = {node_id: 0 for node_id in self.nodes}
+        for targets in adjacency.values():
+            for target in targets:
+                indegree[target] += 1
+        ready = sorted(node_id for node_id, degree in indegree.items() if degree == 0)
+        order: list[str] = []
+        while ready:
+            current = ready.pop(0)
+            order.append(current)
+            for target in sorted(adjacency[current]):
+                indegree[target] -= 1
+                if indegree[target] == 0:
+                    ready.append(target)
+                    ready.sort()
+        if len(order) != len(self.nodes):
+            raise ValueError("Workflow graph contains a dependency cycle")
+        return order
+
+    def snapshot(self) -> "WorkflowGraph":
+        """Return an isolated snapshot containing only types used by this graph."""
+        clone = WorkflowGraph(
+            self.graph_id, self.schema_version, project_id=self.project_id,
+            graph_revision=self.graph_revision, source=_thaw_json(self.source),
+            metadata=_thaw_json(self.metadata),
+        )
+        used = {(node.type_id, node.type_version) for node in self.nodes.values()}
+        for key in sorted(used):
+            if key not in self.node_types:
+                raise ValueError(f"Unregistered node type/version: {key}")
+            clone.register_type(self.node_types[key])
+        for node in sorted(self.nodes.values(), key=lambda item: item.node_id):
+            clone.add_node(node)
+        for edge in sorted(self.edges, key=lambda item: (
+            item.source_node, item.source_port, item.target_node, item.target_port
+        )):
+            clone.connect(edge)
+        for key in sorted(self.external_input_contracts):
+            clone.declare_external_input(self.external_input_contracts[key])
+        clone.validate()
+        return clone
+
+    def to_dict(self) -> dict[str, Any]:
+        self.validate()
+        used = {(node.type_id, node.type_version) for node in self.nodes.values()}
+        return {
+            "schema": self.schema_version,
+            "graph_id": self.graph_id,
+            "project_id": self.project_id,
+            "graph_revision": self.graph_revision,
+            "source": _thaw_json(self.source),
+            "metadata": _thaw_json(self.metadata),
+            "node_types": [
+                {
+                    "type_id": item.type_id, "version": item.version,
+                    "implementation_ref": item.implementation_ref,
+                    "inputs": [vars(port) for port in item.inputs],
+                    "outputs": [vars(port) for port in item.outputs],
+                    "config_schema": _thaw_json(item.config_schema),
+                    "execution_class": item.execution_class,
+                    "determinism_policy": item.determinism_policy,
+                    "required_capabilities": list(item.required_capabilities),
+                    "cal_policy": item.cal_policy,
+                    "lifecycle_status": item.lifecycle_status,
+                    "display_name": item.display_name,
+                    "description": item.description,
+                    "category": item.category,
+                }
+                for key, item in sorted(self.node_types.items()) if key in used
+            ],
+            "nodes": [
+                {
+                    "node_id": node.node_id, "type_id": node.type_id,
+                    "type_version": node.type_version,
+                    "config": _thaw_json(node.config),
+                    "input_values": _thaw_json(node.input_values),
+                }
+                for _, node in sorted(self.nodes.items())
+            ],
+            "edges": [
+                {
+                    "source_node": edge.source_node, "source_port": edge.source_port,
+                    "target_node": edge.target_node, "target_port": edge.target_port,
+                }
+                for edge in sorted(self.edges, key=lambda e: (
+                    e.source_node, e.source_port, e.target_node, e.target_port
+                ))
+            ],
+            "external_input_contracts": [
+                {
+                    "node_id": item.node_id, "port": item.port,
+                    "source_ref": item.source_ref, "domain": item.domain,
+                    "provenance_guarantees": list(item.provenance_guarantees),
+                    "domain_guarantees": list(item.domain_guarantees),
+                }
+                for _, item in sorted(self.external_input_contracts.items())
+            ],
+        }
+
+    @property
+    def fingerprint(self) -> str:
+        return sha256(_canonical_json(self.to_dict()).encode("utf-8")).hexdigest()
