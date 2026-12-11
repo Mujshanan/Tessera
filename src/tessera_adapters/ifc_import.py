@@ -6,7 +6,6 @@ resource-constrained worker in deployed environments.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -42,7 +41,7 @@ class ImportedIfcObject(BaseModel):
     tag: str | None = None
     predefined_type: str | None = None
     spatial_container_global_id: str | None = None
-    property_sets: Mapping[str, Any] = Field(default_factory=dict)
+    property_sets: Any = Field(default_factory=dict)
 
     @field_validator("property_sets", mode="before")
     @classmethod
@@ -50,7 +49,7 @@ class ImportedIfcObject(BaseModel):
         return _validate_and_freeze_json(value)
 
     @field_serializer("property_sets")
-    def serialize_property_sets(self, value: Mapping[str, Any]) -> Any:
+    def serialize_property_sets(self, value: Any) -> Any:
         return _thaw_json_value(value)
 
 
