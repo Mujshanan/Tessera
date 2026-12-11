@@ -66,8 +66,11 @@ class ExtractionSummary(BaseModel):
 
     @model_validator(mode="after")
     def counts_and_acceptance_must_be_consistent(self) -> "ExtractionSummary":
-        if self.extracted_count + self.excluded_count != self.candidate_count:
-            raise ValueError("every candidate must be extracted or explicitly excluded")
+        accounted_count = self.extracted_count + self.excluded_count
+        if accounted_count > self.candidate_count:
+            raise ValueError("extracted and excluded counts cannot exceed candidates")
+        if self.accounting_complete != (accounted_count == self.candidate_count):
+            raise ValueError("accounting_complete must reflect candidate accounting")
         if self.inventory_accepted != (
             self.accounting_complete and self.blocking_exception_count == 0
         ):
