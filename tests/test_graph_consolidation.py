@@ -125,7 +125,7 @@ def test_editor_envelope_import_maps_to_one_canonical_runtime_model():
     assert graph.project_id == "P-1"
     assert graph.graph_revision == "rev-1"
     assert set(graph.node_types) == {("source", "1"), ("scale", "1")}
-    result = GraphRuntime(graph, _registry()).run("RUN-IMPORTED")
+    result = _runtime_without_cal(graph, _registry()).run("RUN-IMPORTED")
     assert result["outputs"]["n2"] == {"result": 15.0}
 
 
@@ -161,7 +161,7 @@ def test_optional_inputs_may_remain_unbound():
     registry = NodeRegistry()
     registry.register(NodeImplementation("optional", "1", "optional.impl", "py312",
         lambda inputs, config: {"ready": "note" not in inputs}))
-    result = GraphRuntime(graph, registry).run("RUN-OPTIONAL")
+    result = _runtime_without_cal(graph, registry).run("RUN-OPTIONAL")
     assert result["outputs"]["n"] == {"ready": True}
 
 
