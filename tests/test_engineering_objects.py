@@ -34,7 +34,7 @@ def test_representation_uses_native_identity_and_snapshot_provenance():
         native_object_id="2XQ$n5SLP5MBLyL44paFxT",
         native_object_type="IfcColumn",
         source_snapshot_id="SNAP-014",
-        first_seen_revision_id="R014",
+        observed_against_revision_id="R014",
     )
     assert rep.native_object_id == "2XQ$n5SLP5MBLyL44paFxT"
     assert rep.source_snapshot_id == "SNAP-014"
@@ -139,7 +139,7 @@ def test_imported_ifc_property_sets_are_deeply_immutable():
         native_object_id="2XQ$n5SLP5MBLyL44paFxT",
         native_object_type="IfcColumn",
         source_snapshot_id="SNAP-014",
-        first_seen_revision_id="R014",
+        observed_against_revision_id="R014",
     )
     imported = ImportedIfcObject(
         representation=representation,
