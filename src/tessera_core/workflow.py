@@ -4,11 +4,29 @@ The default event ledger is in-memory. Durable storage, locking, concurrency,
 retries, cancellation and crash recovery are not implemented.
 """
 
-import sqlite3, json, hashlib, time
+import sqlite3, json, hashlib, time, math
 import networkx as nx
 
+def _canonical_json(value):
+    """Serialize workflow values deterministically or reject non-canonical data.
+
+    The workflow cache supports JSON scalars/containers plus tuples and scalar
+    mapping keys. Tuples and mappings are tagged so their types survive cache
+    round-trips. Arbitrary objects, non-finite floats, and unsupported mapping
+    keys are rejected; they are never fingerprinted through str().
+    """
+    packed = _pack_cache_value(value)
+    return json.dumps(
+        packed,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
+
+
 def stable_hash(x):
-    return hashlib.sha256(json.dumps(x, sort_keys=True, separators=(",",":"), allow_nan=False, default=str).encode()).hexdigest()
+    return hashlib.sha256(_canonical_json(x).encode("utf-8")).hexdigest()
 
 class ExecutionLedger:
     def __init__(self, connection=None):
@@ -31,13 +49,27 @@ class ExecutionLedger:
         return self.db.execute("SELECT run_id,task_id,state,cache_key,input_fingerprint,output_fingerprint FROM task_events ORDER BY event_id").fetchall()
 
 def _pack_cache_value(value):
-    """Encode Python container types without losing integer mapping keys or tuples."""
+    """Validate and encode supported workflow values deterministically."""
     if isinstance(value, dict):
-        items = [
-            [_pack_cache_value(key), _pack_cache_value(item)]
-            for key, item in sorted(value.items(), key=lambda pair: (type(pair[0]).__name__, repr(pair[0])))
-        ]
-        return {"__tessera_cache_type__": "dict", "items": items}
+        packed_items = []
+        for key, item in value.items():
+            if not (key is None or isinstance(key, (str, bool, int, float))):
+                raise TypeError(
+                    "Unsupported workflow mapping key type: "
+                    f"{type(key).__name__}"
+                )
+            if isinstance(key, float) and not math.isfinite(key):
+                raise ValueError("Workflow mapping keys must not contain NaN or infinity")
+            packed_key = _pack_cache_value(key)
+            packed_items.append((json.dumps(
+                packed_key, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            ), [packed_key, _pack_cache_value(item)]))
+        packed_items.sort(key=lambda pair: pair[0])
+        return {
+            "__tessera_cache_type__": "dict",
+            "items": [item for _, item in packed_items],
+        }
     if isinstance(value, tuple):
         return {
             "__tessera_cache_type__": "tuple",
@@ -45,9 +77,19 @@ def _pack_cache_value(value):
         }
     if isinstance(value, list):
         return [_pack_cache_value(item) for item in value]
-    if value is None or isinstance(value, (str, int, float, bool)):
+    if value is None or isinstance(value, (str, bool, int)):
         return value
-    raise TypeError(f"Unsupported persistent workflow output type: {type(value).__name__}")
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError("Workflow values must not contain NaN or infinity")
+        return value
+    raise TypeError(f"Unsupported workflow value type: {type(value).__name__}")
+
+
+
+def _clone_cache_value(value):
+    """Copy a validated workflow value across an ownership boundary."""
+    return _unpack_cache_value(_pack_cache_value(value))
 
 
 def _unpack_cache_value(value):
@@ -146,18 +188,36 @@ class WorkflowEngine:
             key=stable_hash({"operation":t.operation,"version":t.version,
                              "environment":t.environment,"input_fingerprint":input_fp})
             cached = self.cache_backend.get(key) if self.cache_backend is not None else self.cache.get(key)
+            cache_hit = False
             if cached is not None:
-                t.output,t.output_fp=cached; t.state="SUCCEEDED"
-                self.ledger.record(run_id,tid,"CACHE_HIT",key,input_fp,t.output_fp,revision_details)
-            else:
+                try:
+                    cached_output, cached_fp = cached
+                    cached_snapshot = _clone_cache_value(cached_output)
+                    cache_hit = stable_hash(cached_snapshot) == cached_fp
+                except (TypeError, ValueError):
+                    cache_hit = False
+                if cache_hit:
+                    t.output = _clone_cache_value(cached_snapshot)
+                    t.output_fp = cached_fp
+                    t.state = "SUCCEEDED"
+                    self.ledger.record(run_id,tid,"CACHE_HIT",key,input_fp,t.output_fp,revision_details)
+            if not cache_hit:
                 t.state="RUNNING"; self.ledger.record(run_id,tid,"RUNNING",key,input_fp,details=revision_details)
                 try:
-                    t.output=t.handler({ "inputs":t.static_inputs, "upstream":{d:self.tasks[d].output for d in deps} })
-                    t.output_fp=stable_hash(t.output); t.state="SUCCEEDED"
+                    handler_context = {
+                        "inputs": _clone_cache_value(t.static_inputs),
+                        "upstream": {d: _clone_cache_value(self.tasks[d].output) for d in deps},
+                    }
+                    produced = t.handler(handler_context)
+                    snapshot = _clone_cache_value(produced)
+                    output_fp = stable_hash(snapshot)
+                    t.output = _clone_cache_value(snapshot)
+                    t.output_fp = output_fp
+                    t.state = "SUCCEEDED"
                     if self.cache_backend is not None:
-                        self.cache_backend.set(key,t.output,t.output_fp)
+                        self.cache_backend.set(key, _clone_cache_value(snapshot), output_fp)
                     else:
-                        self.cache[key]=(t.output,t.output_fp)
+                        self.cache[key] = (_clone_cache_value(snapshot), output_fp)
                     self.ledger.record(run_id,tid,"SUCCEEDED",key,input_fp,t.output_fp,revision_details)
                 except Exception as exc:
                     t.state="FAILED"; t.output=None; t.output_fp=None
