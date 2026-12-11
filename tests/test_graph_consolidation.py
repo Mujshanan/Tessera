@@ -231,7 +231,7 @@ def test_many_cardinality_accepts_multiple_producers_and_passes_ordered_values()
         lambda inputs, config: {"value": config["value"]}))
     registry.register(NodeImplementation("collect", "1", "collect.impl", "py312",
         lambda inputs, config: {"total": sum(inputs["values"])}))
-    result = GraphRuntime(graph, registry).run("RUN-MANY")
+    result = _runtime_without_cal(graph, registry).run("RUN-MANY")
     assert result["outputs"]["sum"] == {"total": 5.0}
 
 
