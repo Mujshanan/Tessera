@@ -33,6 +33,6 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install package and IFC test dependencies
-        run: python -m pip install -e ".[test,ifc]"
+        run: python -m pip install -e ".[test,ifc,cal]"
       - name: Run complete regression suite with IFC enabled
         run: python -m pytest -q
