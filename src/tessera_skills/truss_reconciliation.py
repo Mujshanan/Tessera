@@ -53,9 +53,25 @@ def _solver_model(model: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _json_safe(value: Any) -> Any:
+    """Normalize NumPy scalars and mappings before graph hashing/CAL submission."""
+    if isinstance(value, Mapping):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    # NumPy scalar types expose item(); convert them to native JSON scalar types.
+    if type(value).__module__.startswith("numpy") and callable(getattr(value, "item", None)):
+        return _json_safe(value.item())
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError("Solver output contains a non-finite number")
+    if value is None or isinstance(value, (str, bool, int, float)):
+        return value
+    raise TypeError(f"Unsupported solver output type: {type(value).__name__}")
+
+
 def _run_truss_adapter(inputs: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
     model = _solver_model(inputs["model"])
-    return {"result": compare_solvers(model, float(inputs["load_N"]))}
+    return {"result": _json_safe(compare_solvers(model, float(inputs["load_N"])))}
 
 
 class TrussReconciliationSkill:
