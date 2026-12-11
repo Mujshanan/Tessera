@@ -180,7 +180,7 @@ def import_ifc_file(
                 source_snapshot_id=snapshot_id,
                 external_parent_id=container_global_id,
                 external_name=getattr(element, "Name", None),
-                first_seen_revision_id=base_revision_id,
+                observed_against_revision_id=base_revision_id,
             ),
             object_type=element.is_a(),
             name=getattr(element, "Name", None),
