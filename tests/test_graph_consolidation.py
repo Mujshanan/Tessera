@@ -1,4 +1,5 @@
 import pytest
+from dataclasses import replace
 
 from tessera_core.graph_contract import (
     ExternalInputContract, GraphEdge, NodeInstance, NodeType, PortSpec, WorkflowGraph,
@@ -29,9 +30,16 @@ def _registry():
     return registry
 
 
+def _runtime_without_cal(graph, registry, engine=None):
+    """Explicitly exempt legacy unit-test graphs from CAL admission."""
+    for key, manifest in list(graph.node_types.items()):
+        graph.node_types[key] = replace(manifest, cal_policy="exempt")
+    return GraphRuntime(graph, registry, engine)
+
+
 def test_runtime_uses_a_frozen_graph_snapshot_and_fingerprint():
     graph = _graph()
-    runtime = GraphRuntime(graph, _registry())
+    runtime = _runtime_without_cal(graph, _registry())
     fingerprint = runtime.run("RUN-SNAPSHOT")["graph_fingerprint"]
     graph.nodes["source"] = NodeInstance("source", "source", "1", config={"value": 99.0})
     graph.register_type(NodeType("unused", "1", "unused.impl"))
@@ -64,7 +72,7 @@ def test_fingerprint_changes_when_used_manifest_version_or_config_changes():
 
 
 def test_runtime_executes_only_through_workflow_engine():
-    result = GraphRuntime(_graph(), _registry()).run("RUN-ONLY-ENGINE")
+    result = _runtime_without_cal(_graph(), _registry()).run("RUN-ONLY-ENGINE")
     assert result["task_states"] == {"source": "SUCCEEDED", "scale": "SUCCEEDED"}
     assert result["outputs"]["scale"] == {"result": 20.0}
 
@@ -79,7 +87,7 @@ def test_external_input_contract_is_bound_at_run_time():
     registry = NodeRegistry()
     registry.register(NodeImplementation("input", "1", "input.impl", "py312",
         lambda inputs, config: {"load_out": inputs["load"]}))
-    runtime = GraphRuntime(graph, registry)
+    runtime = _runtime_without_cal(graph, registry)
     with pytest.raises(ValueError, match="External input nodes mismatch"):
         runtime.run("RUN-MISSING-EXT")
     result = runtime.run("RUN-EXT", external_inputs={"loads": {"load": 42.0}})
@@ -340,13 +348,145 @@ def test_external_source_identity_participates_in_shared_workflow_cache_key():
     shared_cache = {}
     first_engine = WorkflowEngine()
     first_engine.cache = shared_cache
-    first = GraphRuntime(make_graph("project://revision-A/model"), registry, first_engine)
+    first = _runtime_without_cal(make_graph("project://revision-A/model"), registry, first_engine)
     first.run("RUN-CACHE-A", external_inputs={"model": {"model": {"hash": "same"}}})
 
     second_engine = WorkflowEngine()
     second_engine.cache = shared_cache
-    second = GraphRuntime(make_graph("project://revision-B/model"), registry, second_engine)
+    second = _runtime_without_cal(make_graph("project://revision-B/model"), registry, second_engine)
     second.run("RUN-CACHE-B", external_inputs={"model": {"model": {"hash": "same"}}})
 
     assert len(calls) == 2
     assert len(shared_cache) == 2
+
+
+def _required_cal_graph(handler_calls):
+    graph = WorkflowGraph("G-CAL-RUNTIME", project_id="P-CAL", graph_revision="R-1")
+    graph.register_type(NodeType(
+        "compute", "1", "compute.impl",
+        outputs=(PortSpec("result", "number"),),
+        execution_class="pure",
+        determinism_policy="deterministic",
+        required_capabilities=("math.basic",),
+        cal_policy="required",
+    ))
+    graph.add_node(NodeInstance("compute", "compute", "1"))
+    registry = NodeRegistry(capabilities={"math.basic"})
+    registry.register(NodeImplementation(
+        "compute", "1", "compute.impl", "py312",
+        lambda inputs, config: (handler_calls.append("called") or {"result": 3.0}),
+    ))
+    return graph, registry
+
+
+def test_manifest_policy_values_are_closed_sets():
+    with pytest.raises(ValueError, match="Unsupported execution class"):
+        NodeType("x", "1", "x.impl", execution_class="shell")
+    with pytest.raises(ValueError, match="Unsupported determinism policy"):
+        NodeType("x", "1", "x.impl", determinism_policy="maybe")
+    with pytest.raises(ValueError, match="Unsupported CAL policy"):
+        NodeType("x", "1", "x.impl", cal_policy="bypass")
+
+
+def test_registry_enforces_execution_class_capabilities_and_determinism():
+    for manifest, registry, message in [
+        (NodeType("x", "1", "x.impl", execution_class="solver"),
+         NodeRegistry(), "Execution class"),
+        (NodeType("x", "1", "x.impl", required_capabilities=("solver.run",)),
+         NodeRegistry(), "capabilities"),
+        (NodeType("x", "1", "x.impl", determinism_policy="nondeterministic"),
+         NodeRegistry(), "Determinism policy"),
+    ]:
+        registry.register(NodeImplementation("x", "1", "x.impl", "py312", lambda i, c: {}))
+        with pytest.raises(PermissionError, match=message):
+            registry.resolve(manifest)
+
+
+def test_required_cal_policy_blocks_before_any_node_execution():
+    calls = []
+    graph, registry = _required_cal_graph(calls)
+    result = GraphRuntime(graph, registry).run("RUN-CAL-MISSING")
+    assert result["cal_verdict"] == "ABSTAIN"
+    assert result["cal_reason"] == "CAL_GATE_REQUIRED"
+    assert result["solver_or_node_execution_started"] is False
+    assert calls == []
+
+
+def test_cal_admission_binding_mismatch_blocks_before_execution():
+    calls = []
+    graph, registry = _required_cal_graph(calls)
+
+    class BadAdmission:
+        def admit_graph(self, *, binding, binding_hash):
+            return {
+                "status": "ADMITTED", "run_id": binding["run_id"],
+                "graph_fingerprint": binding["graph_fingerprint"],
+                "cal_admission_id": "ADMISSION-1",
+                "cal_binding_hash": "0" * 64,
+            }
+
+        def verify_graph(self, **kwargs):
+            raise AssertionError("verification cannot follow a rejected admission")
+
+    result = GraphRuntime(graph, registry, cal_gate=BadAdmission()).run("RUN-CAL-BAD")
+    assert result["cal_verdict"] == "ABSTAIN"
+    assert result["cal_reason"] == "CAL_ADMISSION_BINDING_MISMATCH"
+    assert result["solver_or_node_execution_started"] is False
+    assert calls == []
+
+
+def test_cal_pass_requires_binding_matched_ledger_closure():
+    calls = []
+    graph, registry = _required_cal_graph(calls)
+
+    class PassingGate:
+        def admit_graph(self, *, binding, binding_hash):
+            return {
+                "status": "ADMITTED", "run_id": binding["run_id"],
+                "graph_fingerprint": binding["graph_fingerprint"],
+                "cal_admission_id": "ADMISSION-2",
+                "cal_binding_hash": binding_hash,
+            }
+
+        def verify_graph(self, *, admission, binding, execution):
+            return {
+                "status": "VERIFIED", "cal_verdict": "PASS",
+                "cal_closure_valid": True, "cal_ledger_valid": True,
+                "run_id": execution["run_id"],
+                "graph_fingerprint": execution["graph_fingerprint"],
+                "cal_binding_hash": admission["cal_binding_hash"],
+            }
+
+    result = GraphRuntime(graph, registry, cal_gate=PassingGate()).run("RUN-CAL-PASS")
+    assert calls == ["called"]
+    assert result["cal_verdict"] == "PASS"
+    assert result["release_status"] == "READY_FOR_ENGINEER_REVIEW"
+    assert result["cal_admission"]["cal_admission_id"] == "ADMISSION-2"
+
+
+def test_cal_verification_failure_blocks_release_after_execution():
+    calls = []
+    graph, registry = _required_cal_graph(calls)
+
+    class BrokenClosureGate:
+        def admit_graph(self, *, binding, binding_hash):
+            return {
+                "status": "ADMITTED", "run_id": binding["run_id"],
+                "graph_fingerprint": binding["graph_fingerprint"],
+                "cal_admission_id": "ADMISSION-3",
+                "cal_binding_hash": binding_hash,
+            }
+
+        def verify_graph(self, *, admission, binding, execution):
+            return {
+                "status": "VERIFIED", "cal_verdict": "PASS",
+                "cal_closure_valid": False, "cal_ledger_valid": True,
+                "run_id": execution["run_id"],
+                "graph_fingerprint": execution["graph_fingerprint"],
+                "cal_binding_hash": admission["cal_binding_hash"],
+            }
+
+    result = GraphRuntime(graph, registry, cal_gate=BrokenClosureGate()).run("RUN-CAL-CLOSURE")
+    assert calls == ["called"]
+    assert result["cal_verdict"] == "ABSTAIN"
+    assert result["release_status"] == "BLOCKED"
