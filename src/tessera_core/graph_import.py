@@ -98,6 +98,10 @@ def graph_from_envelope(
             str(source["node_id"]), str(source["port"]),
             str(target["node_id"]), str(target["port"]),
         ))
+    for item in envelope.get("declared_inputs", ()):
+        graph.declare_input(str(item["node_id"]), str(item["port"]))
+    for item in envelope.get("declared_outputs", ()):
+        graph.declare_output(str(item["node_id"]), str(item["port"]))
     for item in envelope.get("external_input_contracts", ()):
         graph.declare_external_input(ExternalInputContract(
             node_id=str(item["node_id"]),
