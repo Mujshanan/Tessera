@@ -278,7 +278,7 @@ class GraphRuntime:
             "all_tasks_succeeded": all(state == "SUCCEEDED" for state in states.values()),
         }
         verification = None
-        cal_valid = not cal_requested or self.cal_gate is None
+        cal_valid = not cal_requested
         if cal_requested and self.cal_gate is not None:
             try:
                 verification = self.cal_gate.verify_graph(
