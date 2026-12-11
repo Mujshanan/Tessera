@@ -2,13 +2,16 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 pytest.importorskip("ifcopenshell")
 
 import ifcopenshell
 import ifcopenshell.util.element
 
-from tessera_adapters.ifc_import import IfcImportError, import_ifc_file
+from tessera_adapters.ifc_import import (
+    ExtractionSummary, IfcImportError, import_ifc_file,
+)
 
 
 FIXTURE = Path(__file__).parent / "fixtures" / "ifc" / "building_structural.ifc"
@@ -179,3 +182,16 @@ def test_import_summary_accounts_for_every_candidate(tmp_path):
     )
     assert summary.accounting_complete is True
     assert summary.inventory_accepted is False
+
+
+def test_extraction_summary_rejects_unaccounted_candidates():
+    with pytest.raises(ValidationError, match="every candidate"):
+        ExtractionSummary(
+            candidate_count=2,
+            extracted_count=1,
+            excluded_count=0,
+            blocking_exception_count=0,
+            warning_count=0,
+            accounting_complete=True,
+            inventory_accepted=True,
+        )
