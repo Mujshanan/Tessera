@@ -163,7 +163,7 @@ class GraphRuntime:
             for port, value in supplied[node_id].items():
                 _validate_value(value, specs[port].data_type, f"external input {node_id}.{port}")
         for node_id, task in self.engine.tasks.items():
-            task.static_inputs["external_inputs"] = supplied.get(node_id, {})
+            task.static_inputs["external_inputs"] = {node_id: supplied.get(node_id, {})}
         states = self.engine.run(run_id, revision_id=revision_id)
         outputs = {
             node_id: self.engine.tasks[node_id].output
