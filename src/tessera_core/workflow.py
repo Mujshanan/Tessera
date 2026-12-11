@@ -4,7 +4,7 @@ The default event ledger is in-memory. Durable storage, locking, concurrency,
 retries, cancellation and crash recovery are not implemented.
 """
 
-import sqlite3, json, hashlib, time
+import sqlite3, json, hashlib, time, math
 import networkx as nx
 
 def _canonical_json(value):
