@@ -245,9 +245,7 @@ def import_ifc_file(
             else:
                 by_global_id.setdefault(str(global_id), []).append(element)
 
-        excluded_ids: set[int] = set()
         for element in missing_global_id:
-            excluded_ids.add(id(element))
             exceptions.append(ExtractionException(
                 code="MISSING_GLOBAL_ID",
                 entity_type=element.is_a(),
@@ -263,7 +261,6 @@ def import_ifc_file(
         }
         for global_id, group in duplicate_global_ids.items():
             for element in group:
-                excluded_ids.add(id(element))
                 exceptions.append(ExtractionException(
                     code="DUPLICATE_GLOBAL_ID",
                     entity_type=element.is_a(),
