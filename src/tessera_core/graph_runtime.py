@@ -75,17 +75,17 @@ class GraphRuntime:
     """Compiled, snapshot-isolated graph runtime backed by the existing WorkflowEngine."""
     def __init__(self, graph: WorkflowGraph, registry: NodeRegistry,
                  engine: WorkflowEngine | None = None) -> None:
-        self.graph = graph.snapshot()
+        self._graph = graph.snapshot()
         self.registry = registry
         self.engine = engine or WorkflowEngine()
-        self._compiled_fingerprint = self.graph.fingerprint
+        self._compiled_fingerprint = self._graph.fingerprint
         self._compile()
 
     def _compile(self) -> None:
-        order = self.graph.validate()
+        order = self._graph.validate()
         definitions = {
-            node_id: self.graph.node_types[
-                (self.graph.nodes[node_id].type_id, self.graph.nodes[node_id].type_version)
+            node_id: self._graph.node_types[
+                (self._graph.nodes[node_id].type_id, self._graph.nodes[node_id].type_version)
             ]
             for node_id in order
         }
@@ -94,13 +94,13 @@ class GraphRuntime:
         }
         incoming: dict[str, list[Any]] = {node_id: [] for node_id in order}
         external_by_node: dict[str, dict[str, Any]] = {node_id: {} for node_id in order}
-        for edge in self.graph.edges:
+        for edge in self._graph.edges:
             incoming[edge.target_node].append(edge)
-        for (node_id, port), contract in self.graph.external_input_contracts.items():
+        for (node_id, port), contract in self._graph.external_input_contracts.items():
             external_by_node[node_id][port] = contract
 
         for node_id in order:
-            node = self.graph.nodes[node_id]
+            node = self._graph.nodes[node_id]
             definition = definitions[node_id]
             implementation = implementations[node_id]
             input_specs = {port.name: port for port in definition.inputs}
@@ -155,7 +155,7 @@ class GraphRuntime:
                 },
                 handler=invoke,
             ))
-        for edge in self.graph.edges:
+        for edge in self._graph.edges:
             self.engine.depends_on(edge.source_node, edge.target_node)
 
     def run(self, run_id: str, revision_id: str | None = None, *,
@@ -165,14 +165,14 @@ class GraphRuntime:
         if not isinstance(supplied, dict) or any(not isinstance(values, dict) for values in supplied.values()):
             raise TypeError("external_inputs must map node IDs to input-port objects")
         expected: dict[str, set[str]] = {}
-        for node_id, port in self.graph.external_input_contracts:
+        for node_id, port in self._graph.external_input_contracts:
             expected.setdefault(node_id, set()).add(port)
         if set(supplied) != set(expected):
             raise ValueError(f"External input nodes mismatch; expected={sorted(expected)}, received={sorted(supplied)}")
         for node_id, ports in expected.items():
             if set(supplied[node_id]) != ports:
                 raise ValueError(f"External input ports mismatch for {node_id}; expected={sorted(ports)}, received={sorted(supplied[node_id])}")
-            specs = {port.name: port for port in self.graph._ports(node_id).inputs}
+            specs = {port.name: port for port in self._graph._ports(node_id).inputs}
             for port, value in supplied[node_id].items():
                 _validate_port_value(value, specs[port], f"external input {node_id}.{port}")
         for node_id, task in self.engine.tasks.items():
@@ -180,7 +180,7 @@ class GraphRuntime:
         states = self.engine.run(run_id, revision_id=revision_id)
         outputs = {
             node_id: self.engine.tasks[node_id].output
-            for node_id in self.graph.nodes
+            for node_id in self._graph.nodes
             if self.engine.tasks[node_id].state == "SUCCEEDED"
         }
         return {
