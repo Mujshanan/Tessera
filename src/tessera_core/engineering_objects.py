@@ -1,16 +1,51 @@
 """Canonical engineering-object and external-representation contracts.
 
 These records separate Tessera engineering identity from native application
-identities. They are immutable value objects; persistence and revision lifecycle
-remain owned by the project version store.
+identities. Records are deeply immutable value objects; persistence and
+revision lifecycle remain owned by the project version store.
 """
 from __future__ import annotations
 
 import json
 import math
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AwareDatetime, BaseModel, ConfigDict, Field, field_serializer,
+    field_validator, model_validator,
+)
+
+
+def _freeze_json_value(value: Any) -> Any:
+    """Recursively freeze a JSON value so nested mutation cannot bypass revisions."""
+    if isinstance(value, dict):
+        if any(not isinstance(key, str) for key in value):
+            raise ValueError("JSON object keys must be strings")
+        return MappingProxyType({
+            key: _freeze_json_value(item) for key, item in value.items()
+        })
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze_json_value(item) for item in value)
+    return value
+
+
+def _thaw_json_value(value: Any) -> Any:
+    """Return ordinary JSON containers for serialization and API responses."""
+    if isinstance(value, Mapping):
+        return {key: _thaw_json_value(item) for key, item in value.items()}
+    if isinstance(value, tuple):
+        return [_thaw_json_value(item) for item in value]
+    return value
+
+
+def _validate_and_freeze_json(value: Any) -> Any:
+    try:
+        json.dumps(value, allow_nan=False, ensure_ascii=False)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("value must be finite JSON-compatible data") from exc
+    return _freeze_json_value(value)
 
 
 class FrozenContract(BaseModel):
@@ -110,14 +145,14 @@ class PropertyRecord(FrozenContract):
         "not_checked", "valid", "invalid", "requires_review"
     ] = "not_checked"
 
-    @field_validator("value")
+    @field_validator("value", mode="before")
     @classmethod
     def value_must_be_json_compatible(cls, value: Any) -> Any:
-        try:
-            json.dumps(value, allow_nan=False, ensure_ascii=False)
-        except (TypeError, ValueError) as exc:
-            raise ValueError("property value must be finite JSON-compatible data") from exc
-        return value
+        return _validate_and_freeze_json(value)
+
+    @field_serializer("value")
+    def serialize_value(self, value: Any) -> Any:
+        return _thaw_json_value(value)
 
 
 class ModelSnapshot(FrozenContract):
