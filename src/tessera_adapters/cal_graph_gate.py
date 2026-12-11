@@ -75,7 +75,10 @@ class CALTrussGraphGate:
         admission_id = underlying.get("cal_admission_id")
         if not isinstance(admission_id, str) or not admission_id:
             return {"status": "ABSTAIN", "reason": "CAL_ADMISSION_ID_MISSING"}
-        self._admissions[admission_id] = dict(underlying)
+        self._admissions[admission_id] = {
+            "underlying": dict(underlying),
+            "graph_binding_hash": binding_hash,
+        }
         return {
             "status": "ADMITTED",
             "run_id": binding["run_id"],
@@ -94,10 +97,10 @@ class CALTrussGraphGate:
         execution: Mapping[str, Any],
     ) -> Mapping[str, Any]:
         admission_id = admission.get("cal_admission_id")
-        underlying = self._admissions.get(admission_id)
+        stored = self._admissions.get(admission_id)
         if (
-            underlying is None
-            or admission.get("cal_binding_hash") != stable_digest(binding)
+            stored is None
+            or admission.get("cal_binding_hash") != stored["graph_binding_hash"]
             or binding.get("run_id") != execution.get("run_id")
             or binding.get("graph_fingerprint") != execution.get("graph_fingerprint")
         ):
@@ -107,6 +110,7 @@ class CALTrussGraphGate:
                 "reason": "CAL_GRAPH_ADMISSION_BINDING_MISMATCH",
             }
 
+        underlying = stored["underlying"]
         outputs = execution.get("outputs", {})
         node_output = outputs.get(self.node_id, {}) if isinstance(outputs, Mapping) else {}
         result = node_output.get("result", {}) if isinstance(node_output, Mapping) else {}
