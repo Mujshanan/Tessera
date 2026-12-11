@@ -1,6 +1,6 @@
 from pathlib import Path
 import sys
-from types import ModuleType, SimpleNamespace
+from types import ModuleType
 
 import pytest
 
@@ -166,7 +166,9 @@ def test_empty_properties_and_property_extraction_failure_are_distinct(
     assert failed_batch.objects[0].property_extraction_status == "FAILED"
     assert failed_batch.objects[0].property_sets == {}
     assert failed_batch.exceptions[0].code == "PROPERTY_SET_EXTRACTION_FAILED"
-    assert failed_batch.exceptions[0].severity == "WARNING"
+    assert failed_batch.exceptions[0].severity == "BLOCKING"
+    assert failed_batch.summary.blocking_exception_count == 1
+    assert failed_batch.inventory_accepted is False
 
 
 def test_parser_consumes_the_exact_bytes_used_for_snapshot_hash(
