@@ -201,6 +201,8 @@ class WorkflowGraph:
         self.nodes: dict[str, NodeInstance] = {}
         self.edges: list[GraphEdge] = []
         self.external_input_contracts: dict[tuple[str, str], ExternalInputContract] = {}
+        self.declared_inputs: set[tuple[str, str]] = set()
+        self.declared_outputs: set[tuple[str, str]] = set()
 
     def register_type(self, node_type: NodeType) -> None:
         key = (node_type.type_id, node_type.version)
@@ -225,6 +227,12 @@ class WorkflowGraph:
         if key in self.external_input_contracts:
             raise ValueError(f"Duplicate external input contract: {key}")
         self.external_input_contracts[key] = contract
+
+    def declare_input(self, node_id: str, port: str) -> None:
+        self.declared_inputs.add((node_id, port))
+
+    def declare_output(self, node_id: str, port: str) -> None:
+        self.declared_outputs.add((node_id, port))
 
     def _ports(self, node_id: str) -> NodeType:
         node = self.nodes[node_id]
@@ -266,6 +274,13 @@ class WorkflowGraph:
                 raise ValueError(f"Input port has multiple producers: {edge.target_node}.{edge.target_port}")
             edge_sources[key] = source
             adjacency[edge.source_node].add(edge.target_node)
+
+        for node_id, port_name in self.declared_inputs:
+            if node_id not in self.nodes or port_name not in {p.name for p in self._ports(node_id).inputs}:
+                raise ValueError(f"Declared graph input references unknown input: {node_id}.{port_name}")
+        for node_id, port_name in self.declared_outputs:
+            if node_id not in self.nodes or port_name not in {p.name for p in self._ports(node_id).outputs}:
+                raise ValueError(f"Declared graph output references unknown output: {node_id}.{port_name}")
 
         for key, contract in self.external_input_contracts.items():
             node_id, port_name = key
@@ -336,6 +351,8 @@ class WorkflowGraph:
             clone.connect(edge)
         for key in sorted(self.external_input_contracts):
             clone.declare_external_input(self.external_input_contracts[key])
+        clone.declared_inputs = set(self.declared_inputs)
+        clone.declared_outputs = set(self.declared_outputs)
         clone.validate()
         return clone
 
@@ -385,6 +402,14 @@ class WorkflowGraph:
                     e.source_node, e.source_port, e.target_node, e.target_port
                 ))
             ],
+            "declared_inputs": [
+                {"node_id": node_id, "port": port}
+                for node_id, port in sorted(self.declared_inputs)
+            ],
+            "declared_outputs": [
+                {"node_id": node_id, "port": port}
+                for node_id, port in sorted(self.declared_outputs)
+            ],
             "external_input_contracts": [
                 {
                     "node_id": item.node_id, "port": item.port,
@@ -398,4 +423,8 @@ class WorkflowGraph:
 
     @property
     def fingerprint(self) -> str:
-        return sha256(_canonical_json(self.to_dict()).encode("utf-8")).hexdigest()
+        # Editor layout and viewport metadata are serialized for round-tripping,
+        # but are not part of engineering graph identity.
+        payload = self.to_dict()
+        payload.pop("metadata", None)
+        return sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
