@@ -6,7 +6,7 @@ import math
 from collections.abc import Mapping
 from typing import Any, Callable
 
-from tessera_core.graph_contract import NodeType, WorkflowGraph, _freeze_json, _thaw_json
+from tessera_core.graph_contract import NodeType, WorkflowGraph, _check_port_value, _freeze_json, _thaw_json
 from tessera_core.workflow import TaskDef, WorkflowEngine
 
 NodeHandler = Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]
@@ -16,6 +16,13 @@ def _validate_value(value: Any, data_type: str, label: str) -> None:
     from tessera_core.graph_contract import _check_value
     try:
         _check_value(value, data_type, label)
+    except ValueError as exc:
+        raise TypeError(str(exc)) from exc
+
+
+def _validate_port_value(value: Any, port: Any, label: str) -> None:
+    try:
+        _check_port_value(value, port, label)
     except ValueError as exc:
         raise TypeError(str(exc)) from exc
 
@@ -117,19 +124,22 @@ class GraphRuntime:
                     source_output = context["upstream"][edge.source_node]
                     if not isinstance(source_output, dict) or edge.source_port not in source_output:
                         raise ValueError(f"Upstream output missing: {edge.source_node}.{edge.source_port}")
-                    bound[edge.target_port] = source_output[edge.source_port]
+                    if _inputs[edge.target_port].cardinality == "many":
+                        bound.setdefault(edge.target_port, []).append(source_output[edge.source_port])
+                    else:
+                        bound[edge.target_port] = source_output[edge.source_port]
                 missing = {name for name, spec in _inputs.items() if spec.required and name not in bound}
                 unknown = set(bound) - set(_inputs)
                 if missing or unknown:
                     raise ValueError(f"Resolved input mismatch; missing={sorted(missing)}, unknown={sorted(unknown)}")
                 for name, value in bound.items():
-                    _validate_value(value, _inputs[name].data_type, f"input {name}")
+                    _validate_port_value(value, _inputs[name], f"input {name}")
                 result = _impl.handler(bound, _thaw_json(_node.config))
                 if not isinstance(result, dict) or set(result) != set(_outputs):
                     received = sorted(result) if isinstance(result, dict) else type(result).__name__
                     raise ValueError(f"{_node.node_id}: output keys must be exactly {sorted(_outputs)}; received {received}")
                 for name, value in result.items():
-                    _validate_value(value, _outputs[name].data_type, f"output {_node.node_id}.{name}")
+                    _validate_port_value(value, _outputs[name], f"output {_node.node_id}.{name}")
                 return result
 
             self.engine.add_task(TaskDef(
@@ -164,7 +174,7 @@ class GraphRuntime:
                 raise ValueError(f"External input ports mismatch for {node_id}; expected={sorted(ports)}, received={sorted(supplied[node_id])}")
             specs = {port.name: port for port in self.graph._ports(node_id).inputs}
             for port, value in supplied[node_id].items():
-                _validate_value(value, specs[port].data_type, f"external input {node_id}.{port}")
+                _validate_port_value(value, specs[port], f"external input {node_id}.{port}")
         for node_id, task in self.engine.tasks.items():
             task.static_inputs["external_inputs"] = {node_id: supplied.get(node_id, {})}
         states = self.engine.run(run_id, revision_id=revision_id)
