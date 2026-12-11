@@ -78,8 +78,7 @@ class Representation(FrozenContract):
     source_snapshot_id: str = Field(min_length=1)
     external_parent_id: str | None = None
     external_name: str | None = None
-    first_seen_revision_id: str = Field(min_length=1)
-    last_seen_revision_id: str | None = None
+    observed_against_revision_id: str = Field(min_length=1)
 
 
 class RepresentationLink(FrozenContract):
