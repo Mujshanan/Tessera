@@ -7,8 +7,26 @@ retries, cancellation and crash recovery are not implemented.
 import sqlite3, json, hashlib, time
 import networkx as nx
 
+def _canonical_json(value):
+    """Serialize workflow values deterministically or reject non-canonical data.
+
+    The workflow cache supports JSON scalars/containers plus tuples and scalar
+    mapping keys. Tuples and mappings are tagged so their types survive cache
+    round-trips. Arbitrary objects, non-finite floats, and unsupported mapping
+    keys are rejected; they are never fingerprinted through str().
+    """
+    packed = _pack_cache_value(value)
+    return json.dumps(
+        packed,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
+
+
 def stable_hash(x):
-    return hashlib.sha256(json.dumps(x, sort_keys=True, separators=(",",":"), allow_nan=False, default=str).encode()).hexdigest()
+    return hashlib.sha256(_canonical_json(x).encode("utf-8")).hexdigest()
 
 class ExecutionLedger:
     def __init__(self, connection=None):
@@ -31,13 +49,27 @@ class ExecutionLedger:
         return self.db.execute("SELECT run_id,task_id,state,cache_key,input_fingerprint,output_fingerprint FROM task_events ORDER BY event_id").fetchall()
 
 def _pack_cache_value(value):
-    """Encode Python container types without losing integer mapping keys or tuples."""
+    """Validate and encode supported workflow values deterministically."""
     if isinstance(value, dict):
-        items = [
-            [_pack_cache_value(key), _pack_cache_value(item)]
-            for key, item in sorted(value.items(), key=lambda pair: (type(pair[0]).__name__, repr(pair[0])))
-        ]
-        return {"__tessera_cache_type__": "dict", "items": items}
+        packed_items = []
+        for key, item in value.items():
+            if not (key is None or isinstance(key, (str, bool, int, float))):
+                raise TypeError(
+                    "Unsupported workflow mapping key type: "
+                    f"{type(key).__name__}"
+                )
+            if isinstance(key, float) and not math.isfinite(key):
+                raise ValueError("Workflow mapping keys must not contain NaN or infinity")
+            packed_key = _pack_cache_value(key)
+            packed_items.append((json.dumps(
+                packed_key, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            ), [packed_key, _pack_cache_value(item)]))
+        packed_items.sort(key=lambda pair: pair[0])
+        return {
+            "__tessera_cache_type__": "dict",
+            "items": [item for _, item in packed_items],
+        }
     if isinstance(value, tuple):
         return {
             "__tessera_cache_type__": "tuple",
@@ -45,9 +77,14 @@ def _pack_cache_value(value):
         }
     if isinstance(value, list):
         return [_pack_cache_value(item) for item in value]
-    if value is None or isinstance(value, (str, int, float, bool)):
+    if value is None or isinstance(value, (str, bool, int)):
         return value
-    raise TypeError(f"Unsupported persistent workflow output type: {type(value).__name__}")
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError("Workflow values must not contain NaN or infinity")
+        return value
+    raise TypeError(f"Unsupported workflow value type: {type(value).__name__}")
+
 
 
 def _unpack_cache_value(value):
