@@ -78,7 +78,7 @@ def _make_runtime(tmp_path, *, authorized=True, planner=None):
 def test_single_agent_executes_canonical_graph_and_closes_real_cal_run(tmp_path):
     result = _make_runtime(tmp_path).run(_task())
 
-    assert result["status"] == "READY_FOR_ENGINEER_REVIEW"
+    assert result["status"] == "READY_FOR_ENGINEER_REVIEW", result
     assert result["cal_verdict"] == "PASS"
     assert result["human_approval_required"] is True
     assert result["engineering_release"] is False
@@ -138,7 +138,7 @@ def test_cal_fail_verdict_is_preserved_and_blocks_release(tmp_path, monkeypatch)
     result = _make_runtime(tmp_path).run(_task())
 
     assert result["status"] == "BLOCKED"
-    assert result["cal_verdict"] == "FAIL"
+    assert result["cal_verdict"] == "FAIL", result
     assert result["human_approval_required"] is True
     assert result["engineering_release"] is False
     assert result["execution"]["cal_verification"]["cal_verdict"] == "FAIL"
