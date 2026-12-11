@@ -6,12 +6,28 @@ import hashlib
 import json
 import math
 from collections.abc import Mapping
-from typing import Any, Callable
+from typing import Any, Callable, Protocol
 
 from tessera_core.graph_contract import NodeType, WorkflowGraph, _check_port_value, _freeze_json, _thaw_json
 from tessera_core.workflow import TaskDef, WorkflowEngine
 
 NodeHandler = Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]
+
+
+class CALGraphGate(Protocol):
+    """Fail-closed CAL boundary for canonical Tessera graph executions.
+
+    Implementations must persist admission before execution and verify the
+    resulting execution/evidence closure afterwards. The runtime validates
+    response bindings; it does not treat this protocol as a CAL implementation.
+    """
+
+    def admit_graph(self, *, binding: Mapping[str, Any],
+                    binding_hash: str) -> Mapping[str, Any]: ...
+
+    def verify_graph(self, *, admission: Mapping[str, Any],
+                     binding: Mapping[str, Any],
+                     execution: Mapping[str, Any]) -> Mapping[str, Any]: ...
 
 
 def _validate_value(value: Any, data_type: str, label: str) -> None:
@@ -268,18 +284,22 @@ class GraphRuntime:
             for node_id in self._graph.nodes
             if self.engine.tasks[node_id].state == "SUCCEEDED"
         }
+        try:
+            outputs_hash = _canonical_hash(outputs)
+        except (TypeError, ValueError):
+            outputs_hash = None
         execution = {
             "run_id": run_id,
             "revision_id": revision_id,
             "graph_fingerprint": self._compiled_fingerprint,
             "cal_binding_hash": binding_hash,
             "task_states": states,
-            "outputs_hash": _canonical_hash(outputs),
+            "outputs_hash": outputs_hash,
             "all_tasks_succeeded": all(state == "SUCCEEDED" for state in states.values()),
         }
         verification = None
         cal_valid = not cal_requested
-        if cal_requested and self.cal_gate is not None:
+        if cal_requested and self.cal_gate is not None and outputs_hash is not None:
             try:
                 verification = self.cal_gate.verify_graph(
                     admission=dict(admission), binding=binding, execution=execution
@@ -295,6 +315,8 @@ class GraphRuntime:
                 and verification.get("graph_fingerprint") == self._compiled_fingerprint
                 and verification.get("cal_binding_hash") == binding_hash
             )
+        if cal_requested and self.cal_gate is not None and outputs_hash is None:
+            verification = {"status": "ABSTAIN", "reason": "OUTPUTS_NOT_CANONICAL_JSON"}
         return {
             **execution,
             "outputs": outputs,
