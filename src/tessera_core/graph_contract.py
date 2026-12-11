@@ -46,6 +46,44 @@ def _thaw_json(value: Any) -> Any:
     return value
 
 
+def _schema_type_matches(value: Any, expected: str) -> bool:
+    checks = {
+        "object": lambda v: isinstance(v, Mapping),
+        "array": lambda v: isinstance(v, (list, tuple)),
+        "string": lambda v: isinstance(v, str),
+        "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
+        "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+        "boolean": lambda v: isinstance(v, bool),
+    }
+    return checks.get(expected, lambda _: False)(value)
+
+
+def _validate_config(config: Mapping[str, Any], schema: Mapping[str, Any], node_id: str) -> None:
+    """Validate the documented JSON-schema subset used by node manifests."""
+    expected_type = schema.get("type")
+    if expected_type and not _schema_type_matches(config, expected_type):
+        raise ValueError(f"{node_id}.config must be {expected_type}")
+    for name in schema.get("required", ()):
+        if name not in config:
+            raise ValueError(f"{node_id}.config missing required setting: {name}")
+    properties = schema.get("properties", {})
+    if not isinstance(properties, Mapping):
+        raise ValueError(f"{node_id}.config schema properties must be an object")
+    for name, value in config.items():
+        if name not in properties:
+            if schema.get("additionalProperties") is False:
+                raise ValueError(f"{node_id}.config contains unknown setting: {name}")
+            continue
+        spec = properties[name]
+        if not isinstance(spec, Mapping):
+            raise ValueError(f"{node_id}.config schema for {name} must be an object")
+        prop_type = spec.get("type")
+        if prop_type and not _schema_type_matches(value, prop_type):
+            raise ValueError(f"{node_id}.config.{name} must be {prop_type}")
+        if "enum" in spec and value not in spec["enum"]:
+            raise ValueError(f"{node_id}.config.{name} is not an allowed value")
+
+
 def _canonical_json(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
@@ -296,6 +334,7 @@ class WorkflowGraph:
 
         for node_id, node in self.nodes.items():
             definition = self._ports(node_id)
+            _validate_config(node.config, definition.config_schema, node_id)
             input_ports = {p.name: p for p in definition.inputs}
             unknown_values = set(node.input_values) - set(input_ports)
             if unknown_values:
