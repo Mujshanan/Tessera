@@ -77,7 +77,6 @@ def _make_runtime(tmp_path, *, authorized=True, planner=None):
 
 def test_single_agent_executes_canonical_graph_and_closes_real_cal_run(tmp_path):
     result = _make_runtime(tmp_path).run(_task())
-    print("AGENT_PASS_DIAGNOSTIC", result["execution"])
 
     assert result["status"] == "READY_FOR_ENGINEER_REVIEW", result
     assert result["cal_verdict"] == "PASS"
@@ -137,7 +136,6 @@ def test_cal_fail_verdict_is_preserved_and_blocks_release(tmp_path, monkeypatch)
 
     monkeypatch.setattr(truss_skill_module, "compare_solvers", corrupted_solver)
     result = _make_runtime(tmp_path).run(_task())
-    print("AGENT_FAIL_DIAGNOSTIC", result["execution"])
 
     assert result["status"] == "BLOCKED"
     assert result["cal_verdict"] == "FAIL", result
