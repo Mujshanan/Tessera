@@ -180,3 +180,27 @@ def test_importer_preserves_declared_graph_inputs_and_outputs():
     assert graph.declared_inputs == {("n", "value")}
     assert graph.declared_outputs == {("n", "result")}
     assert len(graph.fingerprint) == 64
+
+
+def test_manifest_config_schema_is_enforced():
+    graph = WorkflowGraph("G-CONFIG")
+    graph.register_type(NodeType(
+        "configured", "1", "configured.impl",
+        config_schema={
+            "type": "object",
+            "required": ["factor"],
+            "properties": {"factor": {"type": "number", "enum": [1.0, 2.0]}},
+            "additionalProperties": False,
+        },
+        outputs=(PortSpec("ok", "boolean"),),
+    ))
+    graph.add_node(NodeInstance("n", "configured", "1", config={"factor": 3.0}))
+    with pytest.raises(ValueError, match="not an allowed value"):
+        graph.validate()
+
+
+def test_canonical_graph_api_is_exported_from_package():
+    from tessera_core import GraphRuntime as ExportedRuntime
+    from tessera_core import WorkflowGraph as ExportedGraph
+    assert ExportedRuntime is GraphRuntime
+    assert ExportedGraph is WorkflowGraph
