@@ -37,7 +37,7 @@ Property-set extraction has a separate status:
 - PARTIAL
 - FAILED
 
-The current adapter can produce the first, second and fourth states. PARTIAL is reserved for a future extractor that can identify and preserve partial property-set results. A failed extraction is not represented as a successful empty property set.
+The current adapter can produce the first, second and fourth states. PARTIAL is reserved for a future extractor that can identify and preserve partial property-set results. A failed extraction is not represented as a successful empty property set and is a blocking exception for staging acceptance.
 
 inventory_accepted is a convenience result that is true only when extraction accounting is complete and no blocking exceptions exist. It is not an engineering approval.
 
