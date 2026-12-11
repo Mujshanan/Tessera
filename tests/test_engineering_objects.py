@@ -82,7 +82,7 @@ def test_confidence_must_be_finite_and_between_zero_and_one():
             RepresentationLink(**base, confidence=value)
 
 
-def test_property_value_must_be_json_compatible_and_finite():
+def test_property_value_is_deeply_immutable_and_json_serializable():
     base = dict(
         id="PROP-001",
         engineering_object_id="C01",
@@ -93,8 +93,13 @@ def test_property_value_must_be_json_compatible_and_finite():
         source_snapshot_id="SNAP-014",
         valid_from_revision_id="R014",
     )
-    record = PropertyRecord(**base, value="UC356")
-    assert record.value == "UC356"
+    record = PropertyRecord(**base, value={"catalogue": {"designation": "UC356"}})
+    assert record.value["catalogue"]["designation"] == "UC356"
+    with pytest.raises(TypeError):
+        record.value["catalogue"]["designation"] = "UC305"
+    assert record.model_dump()["value"] == {
+        "catalogue": {"designation": "UC356"}
+    }
     with pytest.raises(ValidationError):
         PropertyRecord(**base, value=float("nan"))
 
