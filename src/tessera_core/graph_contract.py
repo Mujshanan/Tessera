@@ -15,7 +15,7 @@ from typing import Any
 
 GRAPH_SCHEMA = "TESSERA-WORKFLOW-GRAPH-0.2"
 _PRIMITIVES = {"number", "string", "boolean", "object", "array", "integer"}
-_CARDINALITIES = {"one", "optional-one"}
+_CARDINALITIES = {"one", "optional-one", "many"}
 
 
 def _freeze_json(value: Any, path: str = "$") -> Any:
@@ -130,6 +130,16 @@ class PortSpec:
             if any(not isinstance(item, str) or not item.strip() for item in values):
                 raise ValueError(f"{name} must contain non-empty strings")
             object.__setattr__(self, name, values)
+
+
+def _check_port_value(value: Any, port: "PortSpec", label: str) -> None:
+    if port.cardinality == "many":
+        if not isinstance(value, (list, tuple)):
+            raise ValueError(f"{label}: array of {port.data_type} values required")
+        for index, item in enumerate(value):
+            _check_value(item, port.data_type, f"{label}[{index}]")
+    else:
+        _check_value(value, port.data_type, label)
 
 
 def _port_dict(port: "PortSpec") -> dict[str, Any]:
@@ -308,7 +318,7 @@ class WorkflowGraph:
                 raise ValueError(f"Port domain requirements are not met: {edge.target_node}.{target.name}")
             key = (edge.target_node, edge.target_port)
             incoming[key] = incoming.get(key, 0) + 1
-            if incoming[key] > 1:
+            if incoming[key] > 1 and target.cardinality != "many":
                 raise ValueError(f"Input port has multiple producers: {edge.target_node}.{edge.target_port}")
             edge_sources[key] = source
             adjacency[edge.source_node].add(edge.target_node)
@@ -343,7 +353,7 @@ class WorkflowGraph:
                 key = (node_id, name)
                 if key in incoming or key in self.external_input_contracts:
                     raise ValueError(f"Input {node_id}.{name} has conflicting bindings")
-                _check_value(value, input_ports[name].data_type, f"{node_id}.{name}")
+                _check_port_value(value, input_ports[name], f"{node_id}.{name}")
             for name, port in input_ports.items():
                 key = (node_id, name)
                 bound = key in incoming or key in self.external_input_contracts or name in node.input_values
