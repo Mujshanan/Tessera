@@ -6,6 +6,7 @@ model. This module does not execute graphs or retain a second runtime.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import asdict, is_dataclass
 from typing import Any
 
 from tessera_core.graph_contract import (
@@ -29,11 +30,20 @@ def _port(value: Mapping[str, Any]) -> PortSpec:
     )
 
 
+def _as_mapping(value: Any, label: str) -> Mapping[str, Any]:
+    if isinstance(value, Mapping):
+        return value
+    if is_dataclass(value):
+        result = asdict(value)
+        if isinstance(result, Mapping):
+            return result
+    raise TypeError(f"{label} must be a mapping or dataclass")
+
+
 def _node_type(value: Any) -> NodeType:
     if isinstance(value, NodeType):
         return value
-    if not isinstance(value, Mapping):
-        raise TypeError("manifest must be a NodeType or mapping")
+    value = _as_mapping(value, "manifest")
     return NodeType(
         type_id=str(value["type_id"]),
         version=str(value["version"]),
@@ -53,14 +63,15 @@ def _node_type(value: Any) -> NodeType:
 
 
 def graph_from_envelope(
-    envelope: Mapping[str, Any],
-    manifests: Mapping[tuple[str, str], NodeType | Mapping[str, Any]],
+    envelope: Mapping[str, Any] | Any,
+    manifests: Mapping[tuple[str, str], NodeType | Mapping[str, Any]] | Any,
 ) -> WorkflowGraph:
     """Normalize the editor envelope used by the early Dify contract branch.
 
     Exact manifest versions are required. Unused manifests are intentionally
     omitted from the graph fingerprint.
     """
+    envelope = _as_mapping(envelope, "graph envelope")
     for name in ("contract_version", "graph_id", "graph_revision", "project_id", "nodes", "edges"):
         if name not in envelope:
             raise ValueError(f"graph envelope missing required field: {name}")
@@ -77,9 +88,14 @@ def graph_from_envelope(
     used = {(str(node["type_id"]), str(node["version"])) for node in envelope["nodes"]}
     normalized = {}
     for key in sorted(used):
-        if key not in manifests:
+        if isinstance(manifests, Mapping):
+            manifest = manifests.get(key)
+        else:
+            resolver = getattr(manifests, "resolve", None)
+            manifest = resolver(*key) if callable(resolver) else None
+        if manifest is None:
             raise ValueError(f"unresolved exact node manifest: {key[0]}@{key[1]}")
-        normalized[key] = _node_type(manifests[key])
+        normalized[key] = _node_type(manifest)
         if (normalized[key].type_id, normalized[key].version) != key:
             raise ValueError(f"manifest identity mismatch for {key}")
         graph.register_type(normalized[key])
