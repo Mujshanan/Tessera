@@ -87,6 +87,11 @@ def _pack_cache_value(value):
 
 
 
+def _clone_cache_value(value):
+    """Copy a validated workflow value across an ownership boundary."""
+    return _unpack_cache_value(_pack_cache_value(value))
+
+
 def _unpack_cache_value(value):
     if isinstance(value, list):
         return [_unpack_cache_value(item) for item in value]
@@ -183,18 +188,36 @@ class WorkflowEngine:
             key=stable_hash({"operation":t.operation,"version":t.version,
                              "environment":t.environment,"input_fingerprint":input_fp})
             cached = self.cache_backend.get(key) if self.cache_backend is not None else self.cache.get(key)
+            cache_hit = False
             if cached is not None:
-                t.output,t.output_fp=cached; t.state="SUCCEEDED"
-                self.ledger.record(run_id,tid,"CACHE_HIT",key,input_fp,t.output_fp,revision_details)
-            else:
+                try:
+                    cached_output, cached_fp = cached
+                    cached_snapshot = _clone_cache_value(cached_output)
+                    cache_hit = stable_hash(cached_snapshot) == cached_fp
+                except (TypeError, ValueError):
+                    cache_hit = False
+                if cache_hit:
+                    t.output = _clone_cache_value(cached_snapshot)
+                    t.output_fp = cached_fp
+                    t.state = "SUCCEEDED"
+                    self.ledger.record(run_id,tid,"CACHE_HIT",key,input_fp,t.output_fp,revision_details)
+            if not cache_hit:
                 t.state="RUNNING"; self.ledger.record(run_id,tid,"RUNNING",key,input_fp,details=revision_details)
                 try:
-                    t.output=t.handler({ "inputs":t.static_inputs, "upstream":{d:self.tasks[d].output for d in deps} })
-                    t.output_fp=stable_hash(t.output); t.state="SUCCEEDED"
+                    handler_context = {
+                        "inputs": _clone_cache_value(t.static_inputs),
+                        "upstream": {d: _clone_cache_value(self.tasks[d].output) for d in deps},
+                    }
+                    produced = t.handler(handler_context)
+                    snapshot = _clone_cache_value(produced)
+                    output_fp = stable_hash(snapshot)
+                    t.output = _clone_cache_value(snapshot)
+                    t.output_fp = output_fp
+                    t.state = "SUCCEEDED"
                     if self.cache_backend is not None:
-                        self.cache_backend.set(key,t.output,t.output_fp)
+                        self.cache_backend.set(key, _clone_cache_value(snapshot), output_fp)
                     else:
-                        self.cache[key]=(t.output,t.output_fp)
+                        self.cache[key] = (_clone_cache_value(snapshot), output_fp)
                     self.ledger.record(run_id,tid,"SUCCEEDED",key,input_fp,t.output_fp,revision_details)
                 except Exception as exc:
                     t.state="FAILED"; t.output=None; t.output_fp=None

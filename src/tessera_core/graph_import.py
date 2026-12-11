@@ -14,14 +14,27 @@ from tessera_core.graph_contract import (
 )
 
 
+def _required_string(value: Any, label: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise TypeError(f"{label} must be a non-empty string")
+    return value
+
+
+def _sequence(value: Any, label: str) -> tuple:
+    if not isinstance(value, (list, tuple)):
+        raise TypeError(f"{label} must be a list or tuple")
+    return tuple(value)
+
+
 def _port(value: Mapping[str, Any]) -> PortSpec:
+    value = _as_mapping(value, "port")
     return PortSpec(
-        name=str(value["name"]),
-        data_type=str(value["data_type"]),
+        name=_required_string(value.get("name"), "port.name"),
+        data_type=_required_string(value.get("data_type"), "port.data_type"),
         unit=value.get("unit"),
         required=value.get("required", True),
-        schema_version=str(value.get("schema_version", "1")),
-        cardinality=str(value.get("cardinality", "one")),
+        schema_version=_required_string(value.get("schema_version", "1"), "port.schema_version"),
+        cardinality=_required_string(value.get("cardinality", "one"), "port.cardinality"),
         domain=value.get("domain"),
         provenance_guarantees=tuple(value.get("provenance_guarantees", ())),
         provenance_requirements=tuple(value.get("provenance_requirements", ())),
@@ -45,19 +58,19 @@ def _node_type(value: Any) -> NodeType:
         return value
     value = _as_mapping(value, "manifest")
     return NodeType(
-        type_id=str(value["type_id"]),
-        version=str(value["version"]),
-        implementation_ref=str(value.get("implementation_ref", "unbound")),
+        type_id=_required_string(value.get("type_id"), "manifest.type_id"),
+        version=_required_string(value.get("version"), "manifest.version"),
+        implementation_ref=_required_string(value.get("implementation_ref"), "manifest.implementation_ref"),
         inputs=tuple(_port(item) for item in value.get("inputs", ())),
         outputs=tuple(_port(item) for item in value.get("outputs", ())),
         config_schema=value.get("config_schema", {}),
-        execution_class=str(value.get("execution_class", "pure")),
-        determinism_policy=str(value.get("determinism_policy", "deterministic")),
+        execution_class=_required_string(value.get("execution_class", "pure"), "manifest.execution_class"),
+        determinism_policy=_required_string(value.get("determinism_policy", "deterministic"), "manifest.determinism_policy"),
         required_capabilities=tuple(value.get("required_capabilities", ())),
-        cal_policy=str(value.get("cal_policy", "required")),
+        cal_policy=_required_string(value.get("cal_policy", "required"), "manifest.cal_policy"),
         lifecycle_status=str(value.get("lifecycle_status", "active")),
         display_name=value.get("display_name"),
-        description=str(value.get("description", "")),
+        description=value.get("description", ""),
         category=value.get("category"),
     )
 
@@ -75,17 +88,22 @@ def graph_from_envelope(
     for name in ("contract_version", "graph_id", "graph_revision", "project_id", "nodes", "edges"):
         if name not in envelope:
             raise ValueError(f"graph envelope missing required field: {name}")
-    if str(envelope["contract_version"]) != "0.1":
+    if _required_string(envelope["contract_version"], "contract_version") != "0.1":
         raise ValueError(f"unsupported editor envelope version: {envelope['contract_version']}")
+    graph_id = _required_string(envelope["graph_id"], "graph_id")
+    project_id = _required_string(envelope["project_id"], "project_id")
+    graph_revision = _required_string(envelope["graph_revision"], "graph_revision")
+    nodes = tuple(_as_mapping(item, "node") for item in _sequence(envelope["nodes"], "nodes"))
+    edges = tuple(_as_mapping(item, "edge") for item in _sequence(envelope["edges"], "edges"))
 
     graph = WorkflowGraph(
-        str(envelope["graph_id"]),
-        project_id=str(envelope["project_id"]),
-        graph_revision=str(envelope["graph_revision"]),
+        graph_id,
+        project_id=project_id,
+        graph_revision=graph_revision,
         source=envelope.get("source", {}),
         metadata=envelope.get("metadata", {}),
     )
-    used = {(str(node["type_id"]), str(node["version"])) for node in envelope["nodes"]}
+    used = {(_required_string(node.get("type_id"), "node.type_id"), _required_string(node.get("version"), "node.version")) for node in nodes}
     normalized = {}
     for key in sorted(used):
         if isinstance(manifests, Mapping):
@@ -100,29 +118,29 @@ def graph_from_envelope(
             raise ValueError(f"manifest identity mismatch for {key}")
         graph.register_type(normalized[key])
 
-    for item in envelope["nodes"]:
+    for item in nodes:
         graph.add_node(NodeInstance(
-            node_id=str(item["node_id"]),
-            type_id=str(item["type_id"]),
-            type_version=str(item["version"]),
+            node_id=_required_string(item.get("node_id"), "node.node_id"),
+            type_id=_required_string(item.get("type_id"), "node.type_id"),
+            type_version=_required_string(item.get("version"), "node.version"),
             config=item.get("config", {}),
             input_values=item.get("input_values", {}),
         ))
-    for item in envelope["edges"]:
+    for item in edges:
         source, target = item["source"], item["target"]
         graph.connect(GraphEdge(
-            str(source["node_id"]), str(source["port"]),
-            str(target["node_id"]), str(target["port"]),
+            _required_string(source.get("node_id"), "edge.source.node_id"), _required_string(source.get("port"), "edge.source.port"),
+            _required_string(target.get("node_id"), "edge.target.node_id"), _required_string(target.get("port"), "edge.target.port"),
         ))
     for item in envelope.get("declared_inputs", ()):
-        graph.declare_input(str(item["node_id"]), str(item["port"]))
+        graph.declare_input(_required_string(item.get("node_id"), "declared_input.node_id"), _required_string(item.get("port"), "declared_input.port"))
     for item in envelope.get("declared_outputs", ()):
-        graph.declare_output(str(item["node_id"]), str(item["port"]))
+        graph.declare_output(_required_string(item.get("node_id"), "declared_output.node_id"), _required_string(item.get("port"), "declared_output.port"))
     for item in envelope.get("external_input_contracts", ()):
         graph.declare_external_input(ExternalInputContract(
-            node_id=str(item["node_id"]),
-            port=str(item["port"]),
-            source_ref=str(item["source_ref"]),
+            node_id=_required_string(item.get("node_id"), "external_input.node_id"),
+            port=_required_string(item.get("port"), "external_input.port"),
+            source_ref=_required_string(item.get("source_ref"), "external_input.source_ref"),
             domain=item.get("domain"),
             provenance_guarantees=tuple(item.get("provenance_guarantees", ())),
             domain_guarantees=tuple(item.get("domain_guarantees", ())),

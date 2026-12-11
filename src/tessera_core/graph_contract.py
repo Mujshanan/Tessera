@@ -310,7 +310,7 @@ class WorkflowGraph:
                 raise ValueError(f"Port unit mismatch: {edge.source_node}.{source.name} -> {edge.target_node}.{target.name}; insert an explicit conversion node")
             if source.schema_version != target.schema_version:
                 raise ValueError(f"Port schema mismatch: {edge.source_node}.{source.name} -> {edge.target_node}.{target.name}")
-            if source.domain and target.domain and source.domain != target.domain:
+            if target.domain is not None and source.domain != target.domain:
                 raise ValueError(f"Port domain mismatch: {edge.source_node}.{source.name} -> {edge.target_node}.{target.name}")
             if not set(target.provenance_requirements).issubset(source.provenance_guarantees):
                 raise ValueError(f"Port provenance requirements are not met: {edge.target_node}.{target.name}")
@@ -342,7 +342,7 @@ class WorkflowGraph:
             if not isinstance(contract.source_ref, str) or not contract.source_ref.strip():
                 raise ValueError(f"External input source_ref is required: {node_id}.{port_name}")
             port = input_ports[port_name]
-            if port.domain and contract.domain and port.domain != contract.domain:
+            if port.domain is not None and port.domain != contract.domain:
                 raise ValueError(
                     f"External input domain mismatch: {node_id}.{port_name}; "
                     f"expected={port.domain!r}, received={contract.domain!r}"

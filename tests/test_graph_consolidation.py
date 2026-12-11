@@ -350,3 +350,86 @@ def test_external_source_identity_participates_in_shared_workflow_cache_key():
 
     assert len(calls) == 2
     assert len(shared_cache) == 2
+
+
+def test_output_ownership_blocks_downstream_mutation_and_caller_corruption():
+    from tessera_core.workflow import TaskDef, WorkflowEngine, stable_hash
+    engine = WorkflowEngine()
+    engine.add_task(TaskDef("up", "up", "1", "py", {}, lambda ctx: {"nested": {"items": [1]}}))
+    def mutate(ctx):
+        ctx["upstream"]["up"]["nested"]["items"].append(99)
+        return {"seen": list(ctx["upstream"]["up"]["nested"]["items"])}
+    engine.add_task(TaskDef("down", "down", "1", "py", {}, mutate))
+    engine.depends_on("up", "down")
+    engine.run("OWNERSHIP-1")
+    fp = engine.tasks["up"].output_fp
+    assert engine.tasks["up"].output == {"nested": {"items": [1]}}
+    assert stable_hash(engine.tasks["up"].output) == fp
+    engine.tasks["up"].output["nested"]["items"].append(7)
+    engine.run("OWNERSHIP-2")
+    assert engine.tasks["up"].output == {"nested": {"items": [1]}}
+    assert engine.tasks["up"].output_fp == fp
+
+
+def test_cache_corruption_is_not_accepted_as_a_valid_hit():
+    from tessera_core.workflow import TaskDef, WorkflowEngine
+    cache = {}
+    calls = []
+    def handler(ctx):
+        calls.append(1)
+        return {"items": [1, 2]}
+    first = WorkflowEngine()
+    first.cache = cache
+    first.add_task(TaskDef("a", "op", "1", "py", {}, handler))
+    first.run("CACHE-1")
+    cache_key = next(iter(cache))
+    cache[cache_key][0]["items"].append(999)
+    second = WorkflowEngine()
+    second.cache = cache
+    second.add_task(TaskDef("a", "op", "1", "py", {}, handler))
+    second.run("CACHE-2")
+    assert second.tasks["a"].output == {"items": [1, 2]}
+    assert calls == [1, 1]
+
+
+def test_domain_validation_rejects_missing_source_and_external_domains():
+    graph = WorkflowGraph("G-DOMAIN-MISSING")
+    graph.register_type(NodeType("src", "1", "src.impl", outputs=(PortSpec("model", "object"),)))
+    graph.register_type(NodeType("sink", "1", "sink.impl", inputs=(PortSpec("model", "object", domain="structural"),)))
+    graph.add_node(NodeInstance("a", "src", "1"))
+    graph.add_node(NodeInstance("b", "sink", "1"))
+    graph.connect(GraphEdge("a", "model", "b", "model"))
+    with pytest.raises(ValueError, match="domain mismatch"):
+        graph.validate()
+    external = WorkflowGraph("G-EXT-DOMAIN-MISSING")
+    external.register_type(NodeType("input", "1", "input.impl",
+        inputs=(PortSpec("model", "object", domain="structural"),), outputs=(PortSpec("ok", "boolean"),)))
+    external.add_node(NodeInstance("n", "input", "1"))
+    external.declare_external_input(ExternalInputContract("n", "model", "project://model"))
+    with pytest.raises(ValueError, match="domain mismatch"):
+        external.validate()
+
+
+@pytest.mark.parametrize("field,bad", [
+    ("graph_id", None), ("graph_id", 12), ("project_id", 12),
+    ("graph_revision", None), ("contract_version", 1),
+])
+def test_importer_rejects_malformed_identity_fields_without_coercion(field, bad):
+    envelope = {"contract_version": "0.1", "graph_id": "G", "graph_revision": "r1",
+        "project_id": "p1", "nodes": [{"node_id": "n", "type_id": "x", "version": "1"}], "edges": []}
+    envelope[field] = bad
+    manifest = {("x", "1"): {"type_id": "x", "version": "1", "implementation_ref": "x.impl"}}
+    with pytest.raises((TypeError, ValueError)):
+        graph_from_envelope(envelope, manifest)
+
+
+def test_importer_requires_explicit_nonempty_implementation_reference():
+    envelope = {"contract_version": "0.1", "graph_id": "G", "graph_revision": "r1",
+        "project_id": "p1", "nodes": [{"node_id": "n", "type_id": "x", "version": "1"}], "edges": []}
+    for manifest in (
+        {"type_id": "x", "version": "1"},
+        {"type_id": "x", "version": "1", "implementation_ref": None},
+        {"type_id": "x", "version": "1", "implementation_ref": 42},
+    ):
+        with pytest.raises((TypeError, ValueError), match="implementation_ref"):
+            graph_from_envelope(envelope, {("x", "1"): manifest})
