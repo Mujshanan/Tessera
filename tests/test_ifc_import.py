@@ -46,9 +46,8 @@ def test_minimal_ifc_fixture_imports_c01_into_staging_without_canonical_commit()
     assert batch.summary.excluded_count == 0
     assert batch.summary.accounting_complete is True
     assert batch.summary.inventory_accepted is True
-    assert imported.property_extraction_status in {
-        "SUCCEEDED_EMPTY", "SUCCEEDED_WITH_PROPERTIES"
-    }
+    assert imported.property_extraction_status == "SUCCEEDED_EMPTY"
+    assert imported.property_extraction_exception is None
 
 
 def test_import_rejects_non_ifc_and_missing_files(tmp_path):
