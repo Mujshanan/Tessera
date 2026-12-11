@@ -204,3 +204,24 @@ def test_canonical_graph_api_is_exported_from_package():
     from tessera_core import WorkflowGraph as ExportedGraph
     assert ExportedRuntime is GraphRuntime
     assert ExportedGraph is WorkflowGraph
+
+
+def test_many_cardinality_accepts_multiple_producers_and_passes_ordered_values():
+    graph = WorkflowGraph("G-MANY")
+    graph.register_type(NodeType("source", "1", "source.impl",
+        outputs=(PortSpec("value", "number"),)))
+    graph.register_type(NodeType("collect", "1", "collect.impl",
+        inputs=(PortSpec("values", "number", cardinality="many"),),
+        outputs=(PortSpec("total", "number"),)))
+    graph.add_node(NodeInstance("a", "source", "1", config={"value": 2.0}))
+    graph.add_node(NodeInstance("b", "source", "1", config={"value": 3.0}))
+    graph.add_node(NodeInstance("sum", "collect", "1"))
+    graph.connect(GraphEdge("a", "value", "sum", "values"))
+    graph.connect(GraphEdge("b", "value", "sum", "values"))
+    registry = NodeRegistry()
+    registry.register(NodeImplementation("source", "1", "source.impl", "py312",
+        lambda inputs, config: {"value": config["value"]}))
+    registry.register(NodeImplementation("collect", "1", "collect.impl", "py312",
+        lambda inputs, config: {"total": sum(inputs["values"])}))
+    result = GraphRuntime(graph, registry).run("RUN-MANY")
+    assert result["outputs"]["sum"] == {"total": 5.0}
