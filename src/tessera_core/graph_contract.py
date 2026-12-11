@@ -94,6 +94,18 @@ class PortSpec:
             object.__setattr__(self, name, values)
 
 
+def _port_dict(port: "PortSpec") -> dict[str, Any]:
+    return {
+        "name": port.name, "data_type": port.data_type, "unit": port.unit,
+        "required": port.required, "schema_version": port.schema_version,
+        "cardinality": port.cardinality, "domain": port.domain,
+        "provenance_guarantees": list(port.provenance_guarantees),
+        "provenance_requirements": list(port.provenance_requirements),
+        "domain_guarantees": list(port.domain_guarantees),
+        "domain_requirements": list(port.domain_requirements),
+    }
+
+
 @dataclass(frozen=True, slots=True)
 class NodeType:
     """Versioned manifest for one executable operation."""
@@ -341,8 +353,8 @@ class WorkflowGraph:
                 {
                     "type_id": item.type_id, "version": item.version,
                     "implementation_ref": item.implementation_ref,
-                    "inputs": [vars(port) for port in item.inputs],
-                    "outputs": [vars(port) for port in item.outputs],
+                    "inputs": [_port_dict(port) for port in item.inputs],
+                    "outputs": [_port_dict(port) for port in item.outputs],
                     "config_schema": _thaw_json(item.config_schema),
                     "execution_class": item.execution_class,
                     "determinism_policy": item.determinism_policy,
