@@ -147,7 +147,8 @@ class GraphRuntime:
                 operation=definition.type_id,
                 version=definition.version,
                 environment=(f"{implementation.environment}|implementation:{implementation.implementation_ref}"
-                             f"|cache_scope:{implementation.cache_scope}"),
+                             f"|cache_scope:{implementation.cache_scope}"
+                             f"|graph_contract:{self._compiled_fingerprint}"),
                 static_inputs={
                     "node_config": _thaw_json(node.config),
                     "literal_inputs": _thaw_json(node.input_values),
