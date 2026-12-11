@@ -225,3 +225,58 @@ def test_many_cardinality_accepts_multiple_producers_and_passes_ordered_values()
         lambda inputs, config: {"total": sum(inputs["values"])}))
     result = GraphRuntime(graph, registry).run("RUN-MANY")
     assert result["outputs"]["sum"] == {"total": 5.0}
+
+
+def test_importer_accepts_typed_envelope_and_manifest_registry_objects():
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class Port:
+        name: str
+        data_type: str
+        unit: str | None = None
+
+    @dataclass(frozen=True)
+    class Manifest:
+        type_id: str
+        version: str
+        implementation_ref: str
+        inputs: tuple = ()
+        outputs: tuple = ()
+
+    @dataclass(frozen=True)
+    class Node:
+        node_id: str
+        type_id: str
+        version: str
+        config: dict
+
+    @dataclass(frozen=True)
+    class Envelope:
+        contract_version: str
+        graph_id: str
+        graph_revision: str
+        project_id: str
+        nodes: tuple
+        edges: tuple
+        source: dict
+
+    class Registry:
+        def resolve(self, type_id, version):
+            return {
+                ("source", "1"): Manifest(
+                    "source", "1", "source.impl",
+                    outputs=(Port("value", "number", "kN"),),
+                )
+            }.get((type_id, version))
+
+    envelope = Envelope(
+        "0.1", "TYPED", "r1", "p1",
+        (Node("n", "source", "1", {"value": 8.0}),),
+        (),
+        {"editor": "dify", "workflow_id": "wf", "workflow_revision": "1",
+         "imported_at": "2026-12-11T00:00:00Z"},
+    )
+    graph = graph_from_envelope(envelope, Registry())
+    assert graph.graph_id == "TYPED"
+    assert graph.nodes["n"].config["value"] == 8.0
