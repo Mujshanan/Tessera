@@ -386,6 +386,13 @@ def test_manifest_policy_values_are_closed_sets():
         NodeType("x", "1", "x.impl", determinism_policy="maybe")
     with pytest.raises(ValueError, match="Unsupported CAL policy"):
         NodeType("x", "1", "x.impl", cal_policy="bypass")
+    with pytest.raises(ValueError, match="required integer input port named 'seed'"):
+        NodeType("random", "1", "random.impl", determinism_policy="seeded")
+    NodeType(
+        "random", "1", "random.impl",
+        inputs=(PortSpec("seed", "integer"),),
+        determinism_policy="seeded",
+    )
 
 
 def test_registry_enforces_execution_class_capabilities_and_determinism():
