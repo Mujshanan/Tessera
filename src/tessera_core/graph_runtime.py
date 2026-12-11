@@ -54,6 +54,8 @@ class NodeRegistry:
         implementation = self._implementations.get(key)
         if implementation is None:
             raise LookupError(f"No registered implementation for {key}")
+        if node_type.lifecycle_status != "active":
+            raise LookupError(f"Node type is not active: {key} ({node_type.lifecycle_status})")
         if implementation.implementation_ref != node_type.implementation_ref:
             raise ValueError(
                 f"Implementation reference mismatch for {key}: "
@@ -116,9 +118,9 @@ class GraphRuntime:
                     if not isinstance(source_output, dict) or edge.source_port not in source_output:
                         raise ValueError(f"Upstream output missing: {edge.source_node}.{edge.source_port}")
                     bound[edge.target_port] = source_output[edge.source_port]
-                if set(bound) != set(_inputs):
-                    missing = set(_inputs) - set(bound)
-                    unknown = set(bound) - set(_inputs)
+                missing = {name for name, spec in _inputs.items() if spec.required and name not in bound}
+                unknown = set(bound) - set(_inputs)
+                if missing or unknown:
                     raise ValueError(f"Resolved input mismatch; missing={sorted(missing)}, unknown={sorted(unknown)}")
                 for name, value in bound.items():
                     _validate_value(value, _inputs[name].data_type, f"input {name}")
