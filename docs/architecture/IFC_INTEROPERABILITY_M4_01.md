@@ -20,7 +20,7 @@ The adapter does not create EngineeringObject or RepresentationLink records. Rec
 
 Every import is anchored to base_revision_id. It does not mutate the PEG, project snapshot or branch head. A later reconciliation/approval operation must create a change proposal and commit a new immutable project revision through the existing version store.
 
-Re-imports create new source snapshots. The native IFC GlobalId can be compared across snapshots, while representation records retain the snapshot from which they were extracted.
+Re-imports create new source snapshots. The native IFC GlobalId can be compared across snapshots, while representation records retain the snapshot from which they were extracted. Their observed-against revision identifies the staging base; it does not imply that the representation has been committed into that project revision. A confirmed RepresentationLink receives its validity interval only when an approved project revision is committed.
 
 ## Initial contracts
 
