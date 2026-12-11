@@ -339,8 +339,22 @@ class WorkflowGraph:
                 raise ValueError(f"External input references unknown port: {node_id}.{port_name}")
             if key in incoming:
                 raise ValueError(f"External input cannot also have a graph producer: {node_id}.{port_name}")
-            if not contract.source_ref.strip():
+            if not isinstance(contract.source_ref, str) or not contract.source_ref.strip():
                 raise ValueError(f"External input source_ref is required: {node_id}.{port_name}")
+            port = input_ports[port_name]
+            if port.domain and contract.domain and port.domain != contract.domain:
+                raise ValueError(
+                    f"External input domain mismatch: {node_id}.{port_name}; "
+                    f"expected={port.domain!r}, received={contract.domain!r}"
+                )
+            if not set(port.provenance_requirements).issubset(contract.provenance_guarantees):
+                raise ValueError(
+                    f"External input provenance requirements are not met: {node_id}.{port_name}"
+                )
+            if not set(port.domain_requirements).issubset(contract.domain_guarantees):
+                raise ValueError(
+                    f"External input domain requirements are not met: {node_id}.{port_name}"
+                )
 
         for node_id, node in self.nodes.items():
             definition = self._ports(node_id)
