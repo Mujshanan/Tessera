@@ -125,3 +125,30 @@ def test_model_snapshot_requires_sha256_and_timezone_aware_timestamp():
         ModelSnapshot(**{
             **valid, "imported_at": datetime(2026, 12, 11),
         })
+
+
+
+def test_imported_ifc_property_sets_are_deeply_immutable():
+    from tessera_adapters.ifc_import import ImportedIfcObject
+
+    representation = Representation(
+        id="REP-PSET",
+        project_id="BUILDING-001",
+        application="IFC",
+        model_id="STRUCTURAL-MODEL",
+        native_object_id="2XQ$n5SLP5MBLyL44paFxT",
+        native_object_type="IfcColumn",
+        source_snapshot_id="SNAP-014",
+        first_seen_revision_id="R014",
+    )
+    imported = ImportedIfcObject(
+        representation=representation,
+        object_type="IfcColumn",
+        name="C01",
+        property_sets={"Pset_Column": {"Section": {"Designation": "UC356"}}},
+    )
+    with pytest.raises(TypeError):
+        imported.property_sets["Pset_Column"]["Section"]["Designation"] = "UC305"
+    assert imported.model_dump()["property_sets"] == {
+        "Pset_Column": {"Section": {"Designation": "UC356"}}
+    }
