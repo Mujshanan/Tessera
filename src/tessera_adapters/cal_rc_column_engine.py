@@ -68,6 +68,8 @@ class CALRCColumnNominalGate:
             # Tessera's complete local execution/verification chain.
             "section_kernel": core_dir / "aci318_section.py",
             "design_input_contract": core_dir / "rc_column.py",
+            "precheck_engine": core_dir / "rc_column_precheck.py",
+            "precheck_reference": core_dir / "rc_column_precheck_verifier.py",
             "independent_reference": core_dir / "aci318_section_verifier.py",
             # Pointwise candidate-phi chain and independent evidence verifier.
             "balanced_phi_inputs": core_dir / "aci318_balanced.py",
