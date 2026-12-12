@@ -290,24 +290,68 @@ def test_rc_column_cal_attests_full_local_execution_dependency_set(tmp_path):
         principal_id=principal,
     )
     try:
-        required_roles = {
-            "solver",
-            "section_kernel",
-            "design_input_contract",
-            "verifier",
-            "independent_reference",
-            "gate_adapter",
-            "shared_cal_adapter",
-            "sidecar_host",
-            "policy",
-            "configuration",
-            "dependency_manifest",
+        assert set(gate.artifact_files) == {"solver", "verifier", "policy", "configuration"}
+        required_dependencies = {
+            "section_kernel", "design_input_contract", "independent_reference",
+            "gate_adapter", "shared_cal_adapter", "sidecar_host", "dependency_manifest",
         }
-        assert set(gate.artifact_files) == required_roles
+        assert set(gate.dependency_files) == required_dependencies
         assert all(path.is_file() and not path.is_symlink()
-                   for path in gate.artifact_files.values())
-        # The pinned CAL dependency is part of the attested runtime basis.
-        manifest = (gate.adapter_dir.parent.parent / "pyproject.toml").read_text()
+                   for path in {**gate.artifact_files, **gate.dependency_files}.values())
+        # The pinned CAL dependency is part of the version-manifest fingerprint.
+        manifest = gate.dependency_files["dependency_manifest"].read_text()
         assert "cal-certified-automation-loop @ git+" in manifest
+    finally:
+        gate.close()
+
+
+def test_rc_column_cal_abstains_if_dependency_changes_after_admission(tmp_path, monkeypatch):
+    from math import pi
+    from test_aci318_section import _design, _parameters
+    import tessera_adapters.cal_rc_column_engine as cal_rc_engine
+    from tessera_adapters.cal_rc_column_engine import CALRCColumnNominalGate
+    from tessera_core.aci318_interaction import ACI318NominalInteractionGrid
+
+    principal = "tessera-rc-column-runtime"
+    authorization = AuthorizationService({
+        principal: AuthorizationGrant(
+            principal_id=principal,
+            operations=frozenset({"rc_column.nominal_cloud.reconcile"}),
+            scopes=frozenset({"execute"}),
+        )
+    })
+    gate = CALRCColumnNominalGate(
+        tmp_path / "cal-rc-dependency-change.sqlite",
+        authorization_service=authorization,
+        principal_id=principal,
+    )
+    design, parameters = _design(), _parameters()
+    grid = ACI318NominalInteractionGrid(
+        neutral_axis_depths_mm=(100.0, 300.0),
+        compression_angles_rad=(0.0, pi / 2),
+    )
+    try:
+        admission = gate.admit(
+            project_id="CC-001", revision_id="REV-A", run_id="CC-001-DEPENDENCY-CHANGE",
+            design=design.model_dump(mode="json"),
+            parameters=parameters.model_dump(mode="json"),
+            grid=grid.model_dump(mode="json"),
+        )
+        assert admission["status"] == "ADMITTED", admission
+
+        original_digest = cal_rc_engine._file_digest
+        changed_path = gate.dependency_files["section_kernel"]
+
+        def changed_digest(path):
+            digest, size = original_digest(path)
+            if path == changed_path:
+                return "0" * 64, size
+            return digest, size
+
+        monkeypatch.setattr(cal_rc_engine, "_file_digest", changed_digest)
+        result = gate.verify(admission=admission, nominal_cloud={})
+        assert result["cal_verdict"] == "ABSTAIN"
+        assert "dependency fingerprint changed" in result["cal_reason"]
+        assert result["cal_closure_valid"] is False
     finally:
         gate.close()
