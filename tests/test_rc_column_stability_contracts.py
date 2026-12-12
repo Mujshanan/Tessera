@@ -52,7 +52,7 @@ def _review(dispositions=None):
     dispositions = dispositions or {}
     return RCColumnStabilityReviewEvidence(
         code_edition="ACI-318-25-SI",
-        jurisdiction_and_amendments="JURISDICTION-UNCONFIRMED-RND",
+        jurisdiction_and_amendments="Test-only; not adopted project basis",
         code_source_record_id="ACI-SOURCE-RECORD",
         code_source_sha256="a" * 64,
         errata_review_record_id="ERRATA-REVIEW-001",
