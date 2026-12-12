@@ -11,7 +11,8 @@ from collections.abc import Callable
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 
 from tessera_core.project_records import (
-    DocumentRevisionRecord, InspectionRecord, NCRRecord, ProjectRecord,
+    CalculationRevisionRecord, ChangeRecord, DocumentRevisionRecord,
+    EngineeringDecisionRecord, InspectionRecord, NCRRecord, ProjectRecord,
     RFIRecord, SiteObservationRecord, StructuralElementRecord,
 )
 from tessera_core.project_service import ProjectLifecycleService
@@ -105,6 +106,10 @@ def create_app(
     def create_document_revision(project_id: str, record: DocumentRevisionRecord):
         return add(project_id, record, "document_revision")
 
+    @app.post("/api/v1/projects/{project_id}/calculation-revisions", status_code=status.HTTP_201_CREATED)
+    def create_calculation_revision(project_id: str, record: CalculationRevisionRecord):
+        return add(project_id, record, "calculation_revision")
+
     @app.post("/api/v1/projects/{project_id}/inspections", status_code=status.HTTP_201_CREATED)
     def create_inspection(project_id: str, record: InspectionRecord):
         return add(project_id, record, "inspection")
@@ -120,5 +125,13 @@ def create_app(
     @app.post("/api/v1/projects/{project_id}/ncrs", status_code=status.HTTP_201_CREATED)
     def create_ncr(project_id: str, record: NCRRecord):
         return add(project_id, record, "ncr")
+
+    @app.post("/api/v1/projects/{project_id}/engineering-decisions", status_code=status.HTTP_201_CREATED)
+    def create_engineering_decision(project_id: str, record: EngineeringDecisionRecord):
+        return add(project_id, record, "engineering_decision")
+
+    @app.post("/api/v1/projects/{project_id}/changes", status_code=status.HTTP_201_CREATED)
+    def create_change(project_id: str, record: ChangeRecord):
+        return add(project_id, record, "change")
 
     return app
