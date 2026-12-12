@@ -2,7 +2,9 @@
 
 **Status:** Benchmark brief recorded; not yet a complete design input contract  
 **Repository milestone:** Tessera CC-001  
-**Design basis:** BS 8110-1:1997, subject to confirmation of the applicable amendments and project jurisdiction
+**Design basis:** ACI CODE-318-25 (SI edition); project jurisdiction, legal adoption and amendments remain to be confirmed
+
+**Units:** SI (MPa, mm, kN, kN·m)
 
 ## 1. Purpose
 
@@ -19,7 +21,7 @@ This benchmark is a software-development fixture. It is not an issued design or 
 | Unsupported height | 3,300 | mm |
 | Frame classification | Braced | Assumption to substantiate |
 | End restraint | Fixed / fixed | Idealisation to substantiate |
-| Concrete strength | 30 | N/mm² characteristic cube strength, intended BS 8110 interpretation |
+| Concrete specified compressive strength f'c | 30 | MPa; synthetic placeholder only, not converted from cube strength |
 | Reinforcement grade | 460 | N/mm² characteristic yield strength |
 | Longitudinal reinforcement | 8T20 | Eight 20 mm diameter bars |
 | Nominal cover | 40 | mm; intended to outer face of links, confirm |
@@ -67,20 +69,20 @@ The initial check inventory is:
 - Input and unit validation.
 - Section and reinforcement geometry validation.
 - Longitudinal reinforcement area and ratio.
-- Short-column / slender-column classification in both principal directions.
-- Minimum eccentricity and applicable additional moment requirements.
-- Axial force and uniaxial / biaxial moment resistance under the adopted BS 8110 method.
+- Column stability, slenderness and second-order effects in both principal directions.
+- Minimum eccentricity or imperfection requirements only where required by the applicable ACI provision and analysis method; do not import BS rules.
+- Axial force and uniaxial / biaxial moment resistance under ACI CODE-318-25.
 - Shear resistance and link adequacy in both directions, including any required interaction treatment.
 - Reinforcement detailing and spacing constraints.
 - Overall disposition with governing checks and traceable calculation values.
 
-The exact equations, limits, coefficients and detailing rules must be documented against the selected code edition before implementation is treated as design-code complete.
+The exact equations, limits, strength-reduction factors and detailing rules must be documented against ACI CODE-318-25 SI and applicable adopted building-code provisions before implementation is treated as design-code complete.
 
 ## 6. Independent verification strategy
 
 Use an independently coded reinforced-concrete section analysis (strain compatibility / equilibrium) as a numerical cross-check of section axial-force and biaxial-moment response, with independently constructed geometry and reinforcement coordinates.
 
-This independent section analysis is not, by itself, an independent implementation of every prescriptive BS 8110 provision. Slenderness, minimum eccentricity, shear and detailing checks need separate independently reviewable checks and test vectors.
+This independent section analysis is not, by itself, an independent implementation of every prescriptive ACI 318 provision. Slenderness, minimum eccentricity, shear and detailing checks need separate independently reviewable checks and test vectors.
 
 Predeclare tolerances and equilibrium residual limits before evaluating the benchmark. Include asymmetric and boundary test cases, not only the supplied symmetric square section.
 
