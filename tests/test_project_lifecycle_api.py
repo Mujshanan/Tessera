@@ -281,3 +281,63 @@ def test_evidence_blob_store_detects_tampering_and_rejects_bad_digest(tmp_path):
         store.get(digest)
     with pytest.raises(ValueError):
         store.get("../not-a-digest")
+
+
+def test_document_revision_digest_must_match_uploaded_evidence(tmp_path):
+    client, _ = make_client(tmp_path)
+    create_project(client)
+    payload = b"issued drawing revision bytes"
+    uploaded = client.post(
+        "/api/v1/projects/PRJ-001/evidence",
+        headers={**headers(), "X-Filename": "S-017-R02.pdf", "Content-Type": "application/pdf"},
+        content=payload,
+    )
+    assert uploaded.status_code == 201
+    evidence = uploaded.json()["evidence"]
+
+    document = {
+        "id": "DWG-S-017-R02",
+        "project_id": "PRJ-001",
+        "created_by": "engineer-1",
+        "document_id": "DWG-S-017",
+        "revision": "R02",
+        "document_type": "drawing",
+        "title": "Column reinforcement detail R02",
+        "sha256": "0" * 64,
+        "status": "in_review",
+        "evidence_id": evidence["id"],
+    }
+    mismatch = client.post(
+        "/api/v1/projects/PRJ-001/document-revisions",
+        headers=headers(), json=document,
+    )
+    assert mismatch.status_code == 409
+    assert "does not match" in mismatch.json()["detail"]
+
+    document["sha256"] = evidence["sha256"]
+    accepted = client.post(
+        "/api/v1/projects/PRJ-001/document-revisions",
+        headers=headers(), json=document,
+    )
+    assert accepted.status_code == 201
+
+
+def test_repeated_evidence_upload_is_idempotent(tmp_path):
+    client, store = make_client(tmp_path)
+    create_project(client)
+    payload = b"same inspection photo"
+    headers_with_file = {
+        **headers(), "X-Filename": "photo.jpg", "Content-Type": "image/jpeg"
+    }
+    first = client.post(
+        "/api/v1/projects/PRJ-001/evidence",
+        headers=headers_with_file, content=payload,
+    )
+    before = len(store.history("PRJ-001"))
+    second = client.post(
+        "/api/v1/projects/PRJ-001/evidence",
+        headers=headers_with_file, content=payload,
+    )
+    assert first.status_code == second.status_code == 201
+    assert first.json()["evidence"]["id"] == second.json()["evidence"]["id"]
+    assert len(store.history("PRJ-001")) == before
