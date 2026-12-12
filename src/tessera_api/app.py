@@ -242,10 +242,14 @@ def create_app(
     @app.post("/api/v1/projects/{project_id}/review-decisions", status_code=status.HTTP_201_CREATED)
     def create_review_decision(project_id: str, record: ReviewDecisionRecord, request: Request):
         principal = request.headers.get("X-Tessera-Principal", "")
-        require_capability(principal, "review.decide")
         if record.project_id != project_id or record.created_by != principal:
             raise HTTPException(status_code=422, detail="Decision project/creator must match request context")
         try:
+            assignment = service.get_record(project_id, record.assignment_id)
+            if assignment.get("record_type") != "review_assignment":
+                raise KeyError(f"Unknown review assignment: {record.assignment_id}")
+            scope = assignment.get("review_scope")
+            require_capability(principal, f"review.decide.{scope}")
             revision_id = service.add_review_decision(record)
             return {"record": record.model_dump(mode="json"), "revision_id": revision_id}
         except KeyError as exc:
