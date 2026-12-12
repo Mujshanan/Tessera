@@ -73,13 +73,18 @@ class _FakeElement:
 
 
 def _install_fake_ifcopenshell(monkeypatch, elements, *, psets=None, pset_error=False,
-                               on_open=None):
+                               container_error=False, enumeration_error=False, on_open=None):
     package = ModuleType("ifcopenshell")
     package.__path__ = []
     util_package = ModuleType("ifcopenshell.util")
     util_package.__path__ = []
     element_module = ModuleType("ifcopenshell.util.element")
-    element_module.get_container = lambda element: None
+    def get_container(element):
+        if container_error:
+            raise RuntimeError("synthetic containment extraction failure")
+        return None
+
+    element_module.get_container = get_container
 
     def get_psets(element, should_inherit=True):
         if pset_error:
@@ -93,6 +98,8 @@ def _install_fake_ifcopenshell(monkeypatch, elements, *, psets=None, pset_error=
 
         def by_type(self, name):
             assert name == "IfcElement"
+            if enumeration_error:
+                raise RuntimeError("synthetic enumeration failure")
             return elements
 
     def fake_open(path):
@@ -194,3 +201,35 @@ def test_parser_consumes_the_exact_bytes_used_for_snapshot_hash(
     assert observed == [original]
     assert batch.snapshot.source_file_sha256 == sha256(original).hexdigest()
     assert source.read_bytes() == b"REPLACED SOURCE"
+
+
+def test_spatial_container_failure_is_warning_and_does_not_abort_staging(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "model.ifc"
+    source.write_bytes(b"IFC SOURCE")
+    _install_fake_ifcopenshell(
+        monkeypatch, [_FakeElement("GUID-1")], container_error=True
+    )
+
+    batch = import_ifc_file(**_import_kwargs(source))
+
+    assert len(batch.objects) == 1
+    assert batch.objects[0].spatial_container_global_id is None
+    assert batch.summary.extracted_count == 1
+    assert batch.summary.warning_count == 1
+    assert batch.summary.blocking_exception_count == 0
+    assert batch.inventory_accepted is True
+    assert batch.exceptions[0].code == "SPATIAL_CONTAINER_EXTRACTION_FAILED"
+    assert batch.exceptions[0].severity == "WARNING"
+
+
+def test_ifc_element_enumeration_failure_is_a_stable_import_error(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "model.ifc"
+    source.write_bytes(b"IFC SOURCE")
+    _install_fake_ifcopenshell(monkeypatch, [], enumeration_error=True)
+
+    with pytest.raises(IfcImportError, match="IFC_ELEMENT_ENUMERATION_FAILED"):
+        import_ifc_file(**_import_kwargs(source))
