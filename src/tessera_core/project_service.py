@@ -7,7 +7,8 @@ from typing import TypeVar
 
 from pydantic import BaseModel
 
-from .project_records import ProjectRecord, RecordBase, StructuralElementRecord
+from .evidence_store import EvidenceBlobStore
+from .project_records import EvidenceRecord, ProjectRecord, RecordBase, StructuralElementRecord
 from .versioning import ProjectVersionStore
 
 RecordT = TypeVar("RecordT", bound=RecordBase)
@@ -24,8 +25,9 @@ def _serialized(method):
 class ProjectLifecycleService:
     """Append-only project records committed as immutable project revisions."""
 
-    def __init__(self, store: ProjectVersionStore):
+    def __init__(self, store: ProjectVersionStore, evidence_store: EvidenceBlobStore | None = None):
         self.store = store
+        self.evidence_store = evidence_store
         self._lock = RLock()
 
     @_serialized
@@ -88,6 +90,46 @@ class ProjectLifecycleService:
         return self.add_record(element, record_type="structural_element")
 
     @_serialized
+    def add_evidence(
+        self, *, project_id: str, file_name: str, media_type: str,
+        content: bytes, created_by: str, related_record_ids: tuple[str, ...] = (),
+        evidence_id: str | None = None,
+    ) -> tuple[EvidenceRecord, str]:
+        if self.evidence_store is None:
+            raise RuntimeError("Evidence blob storage is not configured")
+        safe_name = file_name.replace("\\", "/").rsplit("/", 1)[-1].strip()
+        if not safe_name or safe_name in {".", ".."} or any(ch in safe_name for ch in "\\r\\n\\x00"):
+            raise ValueError("Invalid evidence filename")
+        digest, size = self.evidence_store.put(content)
+        record = EvidenceRecord(
+            id=evidence_id or f"EV-{digest[:24]}",
+            project_id=project_id,
+            created_by=created_by,
+            file_name=safe_name,
+            media_type=media_type or "application/octet-stream",
+            byte_size=size,
+            sha256=digest,
+            related_record_ids=related_record_ids,
+        )
+        revision_id = self.add_record(record, record_type="evidence")
+        return record, revision_id
+
+    @_serialized
+    def get_evidence(self, project_id: str, evidence_id: str) -> tuple[EvidenceRecord, bytes]:
+        if self.evidence_store is None:
+            raise RuntimeError("Evidence blob storage is not configured")
+        payload = self.get_record(project_id, evidence_id)
+        if payload.get("record_type") != "evidence":
+            raise KeyError(f"Unknown project evidence: {evidence_id}")
+        record = EvidenceRecord.model_validate({
+            key: value for key, value in payload.items() if key != "record_type"
+        })
+        content = self.evidence_store.get(record.sha256)
+        if len(content) != record.byte_size:
+            raise ValueError("Evidence byte size does not match metadata")
+        return record, content
+
+    @_serialized
     def add_record(self, record: RecordT, *, record_type: str | None = None) -> str:
         if not isinstance(record, BaseModel):
             raise TypeError("record must be a validated Pydantic model")
@@ -148,3 +190,11 @@ class ProjectLifecycleService:
         for affected_id in getattr(record, "affected_record_ids", ()):
             if affected_id not in objects:
                 raise ValueError(f"Unknown affected record: {affected_id}")
+        for evidence_id in getattr(record, "evidence_ids", ()):
+            require_record(evidence_id, "evidence", "evidence record")
+        evidence_id = getattr(record, "evidence_id", None)
+        if evidence_id is not None:
+            require_record(evidence_id, "evidence", "evidence record")
+        for related_id in getattr(record, "related_record_ids", ()):
+            if related_id not in objects:
+                raise ValueError(f"Unknown related record: {related_id}")
