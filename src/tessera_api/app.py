@@ -14,17 +14,20 @@ from tessera_core.project_records import (
     CalculationRevisionRecord, ChangeRecord, DocumentRevisionRecord,
     EngineeringDecisionRecord, InspectionRecord, NCRRecord, ProjectRecord, RecordDependencyRecord,
     RFIRecord, SiteObservationRecord, StructuralElementRecord,
+    ReviewAssignmentRecord, ReviewDecisionRecord,
 )
 from tessera_core.project_service import ProjectLifecycleService
 from tessera_core.versioning import ConcurrentUpdateError
 
 Authorizer = Callable[[str, str, str], bool]
+CapabilityAuthorizer = Callable[[str, str], bool]
 
 
 def create_app(
     service: ProjectLifecycleService,
     *,
     authorize: Authorizer,
+    authorize_capability: CapabilityAuthorizer | None = None,
 ) -> FastAPI:
     """Create the API with a mandatory host-provided authorization policy.
 
@@ -40,6 +43,11 @@ def create_app(
             raise HTTPException(status_code=401, detail="Authenticated principal required")
         if not authorize(principal, request.method, request.url.path):
             raise HTTPException(status_code=403, detail="Operation not authorized")
+
+    def require_capability(principal: str, capability: str) -> None:
+        # Fail closed unless the host supplies a trusted identity/role policy.
+        if authorize_capability is None or not authorize_capability(principal, capability):
+            raise HTTPException(status_code=403, detail=f"Capability required: {capability}")
 
     app = FastAPI(
         title="Tessera Project Lifecycle API",
@@ -199,6 +207,49 @@ def create_app(
     @app.post("/api/v1/projects/{project_id}/engineering-decisions", status_code=status.HTTP_201_CREATED)
     def create_engineering_decision(project_id: str, record: EngineeringDecisionRecord):
         return add(project_id, record, "engineering_decision")
+
+
+    @app.get("/api/v1/projects/{project_id}/records/{record_id}/fingerprint")
+    def get_record_fingerprint(project_id: str, record_id: str):
+        try:
+            record = service.get_record(project_id, record_id)
+            return {
+                "record_id": record_id,
+                "fingerprint": service.record_fingerprint(record),
+                "project_revision_id": service.store.branch_head(project_id)["revision_id"],
+            }
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/v1/projects/{project_id}/review-assignments", status_code=status.HTTP_201_CREATED)
+    def create_review_assignment(project_id: str, record: ReviewAssignmentRecord, request: Request):
+        principal = request.headers.get("X-Tessera-Principal", "")
+        require_capability(principal, "review.assign")
+        if record.project_id != project_id or record.created_by != principal:
+            raise HTTPException(status_code=422, detail="Assignment project/creator must match request context")
+        try:
+            revision_id = service.add_review_assignment(record)
+            return {"record": record.model_dump(mode="json"), "revision_id": revision_id}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.post("/api/v1/projects/{project_id}/review-decisions", status_code=status.HTTP_201_CREATED)
+    def create_review_decision(project_id: str, record: ReviewDecisionRecord, request: Request):
+        principal = request.headers.get("X-Tessera-Principal", "")
+        require_capability(principal, "review.decide")
+        if record.project_id != project_id or record.created_by != principal:
+            raise HTTPException(status_code=422, detail="Decision project/creator must match request context")
+        try:
+            revision_id = service.add_review_decision(record)
+            return {"record": record.model_dump(mode="json"), "revision_id": revision_id}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @app.post("/api/v1/projects/{project_id}/changes", status_code=status.HTTP_201_CREATED)
     def create_change(project_id: str, record: ChangeRecord):
