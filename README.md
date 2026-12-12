@@ -100,3 +100,32 @@ a prototype, not an OS sandbox or remote attestation system. The report still
 requires engineer approval.
 
 See [the CAL structural integration contract](docs/architecture/CAL_STRUCTURAL_INTEGRATION_0_1.md).
+
+
+## Project lifecycle API increment
+
+The initial project-lifecycle API builds on the existing immutable
+`ProjectVersionStore` and canonical engineering identity contracts. It adds
+versioned project, structural-element, drawing/calculation revision, inspection,
+site-observation, RFI, NCR, engineering-decision and change records. The API
+uses an injected authorization policy; the principal header is not an
+authentication mechanism. See
+[the project lifecycle API contract](docs/architecture/PROJECT_LIFECYCLE_RECORDS_API_0_1.md).
+
+
+### Project evidence attachments
+
+The lifecycle API now includes a local content-addressed evidence store for
+site photos, inspection records, issued drawings and supporting documents.
+Evidence bytes are stored outside immutable SQLite snapshots; project-scoped
+metadata and SHA-256 references are committed as immutable revisions. The API
+provides bounded raw-binary upload and hash-checked download endpoints. See
+[the project lifecycle API contract](docs/architecture/PROJECT_LIFECYCLE_RECORDS_API_0_1.md)
+for configuration, limits and production hardening requirements.
+
+The same lifecycle increment includes explicit record-to-record dependencies
+and transitive impact traversal. When a structural input changes, Tessera can
+identify downstream calculations, drawings, and other records that may require
+reassessment; it does not automatically declare them invalid or approve their
+replacement. See the lifecycle API architecture note for the dependency
+contract and endpoints.
