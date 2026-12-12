@@ -4,6 +4,7 @@ import math
 import pytest
 
 from tessera_core.aci318_balanced import derive_aci318_balanced_phi_inputs_candidate
+from tessera_core.aci318_phi_evidence import verify_pointwise_phi_candidate
 from tessera_core.aci318_design_phi import (
     ACI318PointDesignPhiInput,
     evaluate_aci318_25_cloud_phi_candidate,
@@ -261,3 +262,62 @@ def test_duplicate_directional_balanced_angles_are_rejected():
             _cloud(),
             assumptions=_assumptions(directional_balanced_inputs=(item, item)),
         )
+
+def test_pointwise_phi_evidence_independently_reconciles_and_hashes_directional_inputs():
+    design = _design()
+    params = ACI318SectionParameters(
+        alpha1=0.80, beta1=0.75, epsilon_cu=0.003,
+        steel_modulus_mpa=200000.0,
+        parameter_source="SYNTHETIC-NOT-ACI-CODE-VALUES",
+        review_status="UNREVIEWED",
+    )
+    cloud = _cloud()
+    angles = tuple(sorted({point.compression_angle_rad for point in cloud.points}))
+    directional = tuple(
+        derive_aci318_balanced_phi_inputs_candidate(
+            design, parameters=params, compression_angle_rad=angle
+        )
+        for angle in angles
+    )
+    assumptions = _assumptions(directional_balanced_inputs=directional)
+    production = evaluate_aci318_25_cloud_phi_candidate(cloud, assumptions=assumptions)
+
+    evidence = verify_pointwise_phi_candidate(
+        design, parameters=params, cloud=cloud,
+        assumptions=assumptions, production=production,
+    )
+    assert evidence.verification_status == "PASS"
+    assert evidence.point_count == 18
+    assert evidence.balanced_direction_count == 3
+    assert evidence.calculation_status == "CANDIDATE_NOT_CODE_APPROVED"
+    assert evidence.source_review_status == "LICENSED_ACI_REVIEW_REQUIRED"
+    assert all(len(getattr(evidence, field)) == 64 for field in (
+        "design_input_sha256", "section_parameters_sha256", "nominal_cloud_sha256",
+        "phi_assumptions_sha256", "balanced_inputs_sha256",
+        "production_phi_sha256", "independent_phi_sha256", "evidence_sha256",
+    ))
+
+
+def test_pointwise_phi_evidence_fails_on_tampered_production_phi():
+    design = _design()
+    params = ACI318SectionParameters(
+        alpha1=0.80, beta1=0.75, epsilon_cu=0.003,
+        steel_modulus_mpa=200000.0,
+        parameter_source="SYNTHETIC-NOT-ACI-CODE-VALUES",
+        review_status="UNREVIEWED",
+    )
+    cloud = _cloud()
+    assumptions = _assumptions()
+    production = evaluate_aci318_25_cloud_phi_candidate(cloud, assumptions=assumptions)
+    first = production.points[0]
+    tampered_first = first.model_copy(update={
+        "phi_applied_candidate": min(1.0, first.phi_applied_candidate + 0.01)
+    })
+    tampered = production.model_copy(update={
+        "points": (tampered_first,) + production.points[1:]
+    })
+    evidence = verify_pointwise_phi_candidate(
+        design, parameters=params, cloud=cloud,
+        assumptions=assumptions, production=tampered,
+    )
+    assert evidence.verification_status == "FAIL"
