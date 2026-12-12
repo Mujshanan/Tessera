@@ -167,6 +167,28 @@ def _candidate_entity_type(element: Any) -> str | None:
     return str(value) if value else None
 
 
+def _optional_metadata(
+    element: Any,
+    attribute: str,
+    *,
+    entity_type: str,
+    source_entity_id: str | None,
+    exceptions: list[ExtractionException],
+) -> Any:
+    """Read optional metadata once; preserve the object and report accessor failures."""
+    try:
+        return getattr(element, attribute, None)
+    except Exception as exc:
+        exceptions.append(ExtractionException(
+            code="OPTIONAL_METADATA_EXTRACTION_FAILED",
+            entity_type=entity_type,
+            source_entity_id=source_entity_id,
+            severity="WARNING",
+            message=f"Optional IFC metadata field {attribute} could not be read ({type(exc).__name__}).",
+        ))
+        return None
+
+
 def import_ifc_file(
     path: str | Path,
     *,
@@ -333,7 +355,22 @@ def import_ifc_file(
                 message=f"Property-set extraction failed: {type(exc).__name__}.",
             ))
 
-        predefined = getattr(element, "PredefinedType", None)
+        name = _optional_metadata(
+            element, "Name", entity_type=entity_type,
+            source_entity_id=step_id, exceptions=exceptions,
+        )
+        description = _optional_metadata(
+            element, "Description", entity_type=entity_type,
+            source_entity_id=step_id, exceptions=exceptions,
+        )
+        tag = _optional_metadata(
+            element, "Tag", entity_type=entity_type,
+            source_entity_id=step_id, exceptions=exceptions,
+        )
+        predefined = _optional_metadata(
+            element, "PredefinedType", entity_type=entity_type,
+            source_entity_id=step_id, exceptions=exceptions,
+        )
         imported.append(ImportedIfcObject(
             representation=Representation(
                 id=representation_id,
@@ -344,13 +381,13 @@ def import_ifc_file(
                 native_object_type=entity_type,
                 source_snapshot_id=snapshot_id,
                 external_parent_id=container_global_id,
-                external_name=getattr(element, "Name", None),
+                external_name=name,
                 observed_against_revision_id=base_revision_id,
             ),
             object_type=entity_type,
-            name=getattr(element, "Name", None),
-            description=getattr(element, "Description", None),
-            tag=getattr(element, "Tag", None),
+            name=name,
+            description=description,
+            tag=tag,
             predefined_type=(
                 str(predefined) if predefined not in (None, "NOTDEFINED") else None
             ),
