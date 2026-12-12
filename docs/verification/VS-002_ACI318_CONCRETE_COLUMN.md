@@ -39,7 +39,9 @@ Therefore, the RC verifier is currently an incomplete/orphaned numerical compone
 
 The first implementation task is to establish a tested, typed RC column input contract and restore the RC section calculation/reference pair, then integrate them through the existing workflow and CAL gates.
 
-The first code increment now adds `src/tessera_core/rc_column.py` with immutable typed geometry inputs (`RCColumnDesignInput`, `LongitudinalBarCoordinate`) and validation for finite/positive dimensions, bar diameter, bar-centroid bounds and duplicate coordinates. It also adds `tests/test_rc_column_input.py` to exercise the schema and import/call the existing independent section-response routine. These are geometry/input-contract checks only; they do not establish ACI detailing or strength compliance. GitHub Actions was observed running for the PR commit at the time of this update; its final result has not yet been confirmed.
+The first code increment now adds `src/tessera_core/rc_column.py` with immutable typed geometry inputs (`RCColumnDesignInput`, `LongitudinalBarCoordinate`) and validation for finite/positive dimensions, bar diameter, bar-centroid bounds and duplicate coordinates. It also adds `tests/test_rc_column_input.py` to exercise the schema and import/call the existing independent section-response routine. These are geometry/input-contract checks only; they do not establish ACI detailing or strength compliance.
+
+A second increment adds `src/tessera_core/rc_section.py`, a production midpoint-fibre mechanics kernel for prescribed plane-strain states, plus tests comparing it with the separately implemented midpoint reference and the 4x4 Gauss–Legendre reference. The kernel explicitly requires material stress-strain curves and does not prescribe ACI material laws, solve for a neutral axis, construct a strength interaction envelope, apply phi factors or perform code checks. Its tests use deliberately simplified linear curves and are numerical mechanics tests only. GitHub Actions was observed running for the PR commit at the time of this update; its final result has not yet been confirmed.
 
 ## 3. Initial engineering scope
 
