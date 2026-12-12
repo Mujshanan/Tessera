@@ -67,6 +67,12 @@ class CALRCColumnNominalGate:
             "section_kernel": core_dir / "aci318_section.py",
             "design_input_contract": core_dir / "rc_column.py",
             "independent_reference": core_dir / "aci318_section_verifier.py",
+            # Pointwise candidate-phi chain and independent evidence verifier.
+            "balanced_phi_inputs": core_dir / "aci318_balanced.py",
+            "table_phi_candidate": core_dir / "aci318_table_phi.py",
+            "axial_phi_cap_candidate": core_dir / "aci318_phi.py",
+            "pointwise_phi_composition": core_dir / "aci318_design_phi.py",
+            "pointwise_phi_independent_evidence": core_dir / "aci318_phi_evidence.py",
             "gate_adapter": self.adapter_dir / "cal_rc_column_engine.py",
             "workflow_orchestrator": self.adapter_dir / "rc_column_workflow.py",
             "shared_cal_adapter": self.adapter_dir / "cal_engine.py",
