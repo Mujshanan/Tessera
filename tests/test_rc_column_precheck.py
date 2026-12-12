@@ -145,3 +145,41 @@ def test_input_contract_rejects_duplicate_bar_coordinates():
     payload["longitudinal_bar_coordinates"][1] = dict(payload["longitudinal_bar_coordinates"][0])
     with pytest.raises(ValidationError, match="BAR_COORDINATES_DUPLICATE"):
         RCColumnDesignInput.model_validate(payload)
+
+
+
+def test_independent_reference_detects_input_fingerprint_mismatch():
+    design = RCColumnDesignInput.model_validate(_design_payload())
+    result = evaluate_rc_column_precheck(design, _complete_evidence())
+    tampered = result.model_dump(mode="json")
+    tampered["input_fingerprint"] = "0" * 64
+    reference = independently_recompute_rc_column_precheck(
+        design.model_dump(mode="json"), tampered
+    )
+    assert reference["verified"] is False
+    assert "input_fingerprint" in reference["mismatched_metrics"]
+
+
+def test_nominal_workflow_abstains_when_precheck_references_are_absent():
+    from math import pi
+    from tessera_adapters.rc_column_workflow import run_rc_column_nominal_workflow
+    from tessera_core.aci318_interaction import ACI318NominalInteractionGrid
+    from test_aci318_section import _parameters
+
+    design = RCColumnDesignInput.model_validate(_design_payload())
+    result = run_rc_column_nominal_workflow(
+        gate=None,
+        project_id="CC001-SYNTHETIC",
+        revision_id="R0",
+        run_id="PRECHECK-MISSING-REFS",
+        design=design,
+        parameters=_parameters(),
+        grid=ACI318NominalInteractionGrid(
+            neutral_axis_depths_mm=(50.0, 200.0),
+            compression_angles_rad=(0.0, pi / 4),
+        ),
+    )
+    assert result["workflow_status"] == "ABSTAINED"
+    assert result["precheck_status"] == "MISSING_EVIDENCE_REFERENCES"
+    assert result["cal"]["cal_verdict"] == "ABSTAIN"
+    assert result["calculation_status"] == "NOT_EXECUTED"
