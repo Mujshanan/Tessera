@@ -439,7 +439,7 @@ def test_end_to_end_rc_column_nominal_workflow_produces_cal_evidence(tmp_path):
                 compression_angles_rad=(0.0, pi / 4, pi / 2),
             ),
         )
-        assert result["workflow_status"] == "VERIFIED_NOMINAL_PARITY"
+        assert result["workflow_status"] == "VERIFIED_NOMINAL_PARITY", result
         assert result["cal"]["cal_verdict"] == "PASS"
         assert result["cal"]["cal_closure_valid"] is True
         assert result["nominal_evidence"]["verification_status"] == "PASS"
