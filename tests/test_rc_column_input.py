@@ -65,16 +65,16 @@ def valid_column_payload():
 def test_column_input_contract_is_strict_and_fingerprinted():
     payload = valid_column_payload()
     a = validate(payload)
-    b = RCColumnDesignInput.model_validate(payload)
+    b = validate(payload)
     assert a.fingerprint() == b.fingerprint()
     assert len(a.fingerprint()) == 64
 
 
 def test_changed_action_changes_input_fingerprint():
     payload = valid_column_payload()
-    first = RCColumnDesignInput.model_validate(payload)
+    first = validate(payload)
     payload["mx_uls_kNm"] = 91.0
-    second = RCColumnDesignInput.model_validate(payload)
+    second = validate(payload)
     assert first.fingerprint() != second.fingerprint()
 
 
@@ -82,39 +82,39 @@ def test_missing_end_moment_is_not_silently_defaulted():
     payload = valid_column_payload()
     del payload["mx_end_2_uls_kNm"]
     with pytest.raises(ValidationError):
-        RCColumnDesignInput.model_validate(payload)
+        validate(payload)
 
 
 def test_unknown_input_field_is_rejected():
     payload = valid_column_payload()
     payload["assume_effective_height_factor"] = 0.75
     with pytest.raises(ValidationError):
-        RCColumnDesignInput.model_validate(payload)
+        validate(payload)
 
 
 def test_duplicate_bar_coordinates_are_rejected():
     payload = valid_column_payload()
     payload["longitudinal_bar_coordinates"][1] = payload["longitudinal_bar_coordinates"][0]
     with pytest.raises(ValidationError, match="BAR_COORDINATES_DUPLICATE"):
-        RCColumnDesignInput.model_validate(payload)
+        validate(payload)
 
 
 def test_bar_outside_cover_geometry_is_rejected():
     payload = valid_column_payload()
     payload["longitudinal_bar_coordinates"][0] = {"x_mm": 190.0, "y_mm": 190.0}
     with pytest.raises(ValidationError, match="BAR_OUTSIDE_COVERED_SECTION"):
-        RCColumnDesignInput.model_validate(payload)
+        validate(payload)
 
 
 def test_unrestrained_longitudinal_bars_are_rejected():
     payload = valid_column_payload()
     payload["all_longitudinal_bars_laterally_restrained"] = False
     with pytest.raises(ValidationError, match="LATERAL_RESTRAINT_NOT_ESTABLISHED"):
-        RCColumnDesignInput.model_validate(payload)
+        validate(payload)
 
 
 def test_boolean_cannot_be_used_as_numeric_action():
     payload = valid_column_payload()
     payload["axial_compression_uls_kN"] = True
     with pytest.raises(ValidationError):
-        RCColumnDesignInput.model_validate(payload)
+        validate(payload)
