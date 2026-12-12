@@ -154,7 +154,7 @@ class CALRCColumnNominalGate:
               extra_inputs: Mapping[str, Any] | None = None) -> dict[str, Any]:
         task_id = f"{project_id}:{revision_id}:{run_id}:{task_suffix}"
         try:
-            if operation == _OPERATION and verifier_id != _UNIT_VERIFIER:
+            if operation == _OPERATION and task_suffix != "rc-column-slenderness-unit-boundary":
                 supplied_extra = dict(extra_inputs or {})
                 required_cc001_evidence = {
                     "precheck_result", "precheck_reference", "effective_length_evidence",
