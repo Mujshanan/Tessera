@@ -19,6 +19,7 @@ _OPERATION = "rc_column.nominal_cloud.reconcile"
 _VERIFIER = "tessera.rc-column.nominal-cloud-independent-parity"
 _PHI_OPERATION = "rc_column.pointwise_phi.reconcile"
 _PHI_VERIFIER = "tessera.rc-column.pointwise-phi-independent-parity"
+_UNIT_VERIFIER = "tessera.rc-column.slenderness-unit-boundary"
 _ADAPTER_ID = "tessera.rc-column-nominal-cloud"
 _ADAPTER_VERSION = "0.1.0"
 
@@ -72,6 +73,7 @@ class CALRCColumnNominalGate:
             "precheck_reference": core_dir / "rc_column_precheck_verifier.py",
             "geometric_slenderness_engine": core_dir / "rc_column_slenderness.py",
             "geometric_slenderness_reference": core_dir / "rc_column_slenderness_verifier.py",
+            "slenderness_unit_contract": core_dir / "rc_column_slenderness_units.py",
             "independent_reference": core_dir / "aci318_section_verifier.py",
             # Pointwise candidate-phi chain and independent evidence verifier.
             "balanced_phi_inputs": core_dir / "aci318_balanced.py",
@@ -108,6 +110,7 @@ class CALRCColumnNominalGate:
             ("tessera.truss-independent-reconciliation", self.adapter_dir / "cal_truss_verifier.py"),
             (_VERIFIER, self.artifact_files["verifier"]),
             (_PHI_VERIFIER, self.adapter_dir / "cal_aci318_phi_verifier.py"),
+            (_UNIT_VERIFIER, self.adapter_dir / "cal_aci318_column_verifier.py"),
         ):
             hashes[verifier_id] = _file_digest(path)[0]
         config = {
@@ -170,7 +173,7 @@ class CALRCColumnNominalGate:
                 raise ValueError("tolerances must be finite and non-negative")
             input_hash = _content_hash(inputs)
             policy_hash = _file_digest(self.artifact_files["policy"])[0]
-            verifier_hash = _file_digest(self.adapter_dir / "cal_aci318_phi_verifier.py")[0] if verifier_id == _PHI_VERIFIER else _file_digest(self.artifact_files["verifier"])[0]
+            verifier_hash = _file_digest(self.adapter_dir / "cal_aci318_phi_verifier.py")[0] if verifier_id == _PHI_VERIFIER else _file_digest(self.adapter_dir / "cal_aci318_column_verifier.py")[0] if verifier_id == _UNIT_VERIFIER else _file_digest(self.artifact_files["verifier"])[0]
             dependency_hashes = {
                 role: _file_digest(path)[0]
                 for role, path in sorted(self.dependency_files.items())
@@ -186,8 +189,9 @@ class CALRCColumnNominalGate:
             manifest_hash = _content_hash(manifest)
             attested_files = dict(self.artifact_files)
             if verifier_id == _PHI_VERIFIER:
-                # Keep CAL's four-role contract, but attest the verifier actually selected.
                 attested_files["verifier"] = self.adapter_dir / "cal_aci318_phi_verifier.py"
+            elif verifier_id == _UNIT_VERIFIER:
+                attested_files["verifier"] = self.adapter_dir / "cal_aci318_column_verifier.py"
             descriptors = []
             for role, path in sorted(attested_files.items()):
                 digest, size = _file_digest(path)
