@@ -208,7 +208,10 @@ def import_ifc_file(
         base_revision_id=base_revision_id,
     )
 
-    elements = list(model.by_type("IfcElement"))
+    try:
+        elements = list(model.by_type("IfcElement"))
+    except Exception as exc:
+        raise IfcImportError("IFC_ELEMENT_ENUMERATION_FAILED") from exc
     elements.sort(key=lambda element: (
         getattr(element, "GlobalId", None) or "",
         element.is_a(),
@@ -257,8 +260,18 @@ def import_ifc_file(
         representation_id = str(uuid5(
             NAMESPACE_URL, f"tessera:ifc:{snapshot_id}:{global_id}"
         ))
-        container = ifcopenshell.util.element.get_container(element)
-        container_global_id = getattr(container, "GlobalId", None) if container else None
+        try:
+            container = ifcopenshell.util.element.get_container(element)
+            container_global_id = getattr(container, "GlobalId", None) if container else None
+        except Exception as exc:
+            container_global_id = None
+            exceptions.append(ExtractionException(
+                code="SPATIAL_CONTAINER_EXTRACTION_FAILED",
+                entity_type=entity_type,
+                source_entity_id=step_id,
+                severity="WARNING",
+                message=f"Spatial-container extraction failed: {type(exc).__name__}.",
+            ))
 
         try:
             property_sets = ifcopenshell.util.element.get_psets(
