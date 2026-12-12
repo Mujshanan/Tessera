@@ -112,3 +112,37 @@ class RCColumnDesignInput(StrictModel):
             allow_nan=False,
         ).encode("utf-8")
         return sha256(encoded).hexdigest()
+
+
+def reinforcement_geometry_summary(design: RCColumnDesignInput) -> dict[str, float | int]:
+    """Return geometric reinforcement quantities; no code resistance is implied.
+
+    Coordinates are measured from the gross concrete-section centroid. The
+    returned second moments are discrete bar-area contributions only; they
+    are not transformed-section properties and do not subtract displaced
+    concrete.
+    """
+    import math
+
+    bar_area_mm2 = math.pi * design.longitudinal_bar_diameter_mm**2 / 4.0
+    bar_count = len(design.longitudinal_bar_coordinates)
+    steel_area_mm2 = bar_count * bar_area_mm2
+    gross_area_mm2 = design.width_mm * design.depth_mm
+    x_bar_centroid_mm = sum(bar.x_mm for bar in design.longitudinal_bar_coordinates) / bar_count
+    y_bar_centroid_mm = sum(bar.y_mm for bar in design.longitudinal_bar_coordinates) / bar_count
+
+    # Bar-area contributions about the gross section centroidal axes.
+    steel_ix_mm4 = sum(bar_area_mm2 * bar.y_mm**2 for bar in design.longitudinal_bar_coordinates)
+    steel_iy_mm4 = sum(bar_area_mm2 * bar.x_mm**2 for bar in design.longitudinal_bar_coordinates)
+
+    return {
+        "bar_count": bar_count,
+        "bar_area_mm2": bar_area_mm2,
+        "longitudinal_steel_area_mm2": steel_area_mm2,
+        "gross_concrete_section_area_mm2": gross_area_mm2,
+        "longitudinal_reinforcement_ratio_percent": 100.0 * steel_area_mm2 / gross_area_mm2,
+        "bar_group_centroid_x_mm": x_bar_centroid_mm,
+        "bar_group_centroid_y_mm": y_bar_centroid_mm,
+        "steel_area_second_moment_x_mm4": steel_ix_mm4,
+        "steel_area_second_moment_y_mm4": steel_iy_mm4,
+    }
