@@ -16,7 +16,7 @@ def make_client(tmp_path):
         authorize=lambda principal, method, path: principal in {"engineer-1", "checker-1", "agent-1"},
         authorize_capability=lambda principal, capability: (
             (principal == "engineer-1" and capability == "review.assign")
-            or (principal == "checker-1" and capability == "review.decide")
+            or (principal == "checker-1" and capability == "review.decide.engineering_approval")
         ),
     )
     return TestClient(app), store
