@@ -26,7 +26,7 @@ from tessera_core.engineering_objects import (
 )
 
 
-ADAPTER_VERSION = "0.3.0"
+ADAPTER_VERSION = "0.4.0"
 MAX_IFC_FILE_BYTES = 256 * 1024 * 1024
 
 
@@ -65,6 +65,37 @@ class ExtractionSummary(BaseModel):
         return self
 
 
+class GeometryBoundsM(BaseModel):
+    """Global axis-aligned bounds of the world-coordinate mesh, in metres."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    min_x_m: float
+    min_y_m: float
+    min_z_m: float
+    max_x_m: float
+    max_y_m: float
+    max_z_m: float
+    dx_m: float = Field(ge=0)
+    dy_m: float = Field(ge=0)
+    dz_m: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> "GeometryBoundsM":
+        values = (self.min_x_m, self.min_y_m, self.min_z_m, self.max_x_m, self.max_y_m, self.max_z_m, self.dx_m, self.dy_m, self.dz_m)
+        if any(not math.isfinite(v) for v in values):
+            raise ValueError("geometry bounds must be finite")
+        if self.max_x_m < self.min_x_m or self.max_y_m < self.min_y_m or self.max_z_m < self.min_z_m:
+            raise ValueError("geometry maxima must not be below minima")
+        if not math.isclose(self.dx_m, self.max_x_m - self.min_x_m, abs_tol=1e-9):
+            raise ValueError("invalid dx_m")
+        if not math.isclose(self.dy_m, self.max_y_m - self.min_y_m, abs_tol=1e-9):
+            raise ValueError("invalid dy_m")
+        if not math.isclose(self.dz_m, self.max_z_m - self.min_z_m, abs_tol=1e-9):
+            raise ValueError("invalid dz_m")
+        return self
+
+
 class ImportedIfcObject(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -86,6 +117,14 @@ class ImportedIfcObject(BaseModel):
     placement_status: Literal["EXTRACTED", "NOT_PRESENT", "FAILED", "WITHHELD_UNKNOWN_UNITS"] = "NOT_PRESENT"
     geometry_fingerprint: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     geometry_status: Literal["EXTRACTED", "NO_REPRESENTATION", "FAILED", "WITHHELD_UNKNOWN_UNITS"] = "NO_REPRESENTATION"
+    geometry_bounds_m: GeometryBoundsM | None = None
+    geometry_bounds_status: Literal["EXTRACTED", "NO_REPRESENTATION", "FAILED", "WITHHELD_UNKNOWN_UNITS"] = "NO_REPRESENTATION"
+    representation_identifiers: tuple[str, ...] = ()
+    representation_provenance_status: Literal["EXTRACTED", "NOT_PRESENT", "FAILED"] = "NOT_PRESENT"
+    mesh_vertex_count: int | None = Field(default=None, ge=0)
+    mesh_triangle_count: int | None = Field(default=None, ge=0)
+    mesh_degenerate_triangle_count: int | None = Field(default=None, ge=0)
+    mesh_validation_status: Literal["VALID", "VALID_WITH_DEGENERATE_TRIANGLES", "FAILED", "NOT_PRESENT", "WITHHELD_UNKNOWN_UNITS"] = "NOT_PRESENT"
 
     @field_validator("property_sets", mode="before")
     @classmethod
@@ -236,41 +275,79 @@ def _extract_placement(element: Any, length_scale: float) -> tuple[Any, str, boo
         return None, "FAILED", True
 
 
-def _extract_geometry_fingerprint(element: Any, ifcopenshell: Any, length_scale: float) -> tuple[str | None, str, bool]:
-    """Hash a canonical world-coordinate triangle mesh normalized to metres."""
+def _extract_representation_identifiers(element: Any) -> tuple[tuple[str, ...], str, bool]:
+    """Preserve IFC representation identifiers without assigning engineering meaning."""
+    try:
+        product_representation = getattr(element, "Representation", None)
+        if product_representation is None:
+            return (), "NOT_PRESENT", False
+        representations = getattr(product_representation, "Representations", ())
+        if representations is None:
+            representations = ()
+        identifiers = []
+        for representation in representations:
+            identifier = getattr(representation, "RepresentationIdentifier", None)
+            if identifier is not None and str(identifier).strip():
+                identifiers.append(str(identifier).strip())
+        return tuple(identifiers), "EXTRACTED", False
+    except Exception:
+        return (), "FAILED", True
+
+
+def _extract_geometry_metadata(element: Any, ifcopenshell: Any):
+    """Extract fingerprint, global SI bounds and descriptive mesh diagnostics."""
     try:
         if getattr(element, "Representation", None) is None:
-            return None, "NO_REPRESENTATION", False
+            return None, "NO_REPRESENTATION", False, None, None, None, None, "NOT_PRESENT"
         import ifcopenshell.geom as ifc_geom
         settings = ifc_geom.settings()
         settings.set(settings.USE_WORLD_COORDS, True)
-        # IfcOpenShell geometry output is SI metres by default. Keep
-        # convert-back-units disabled to avoid applying the project scale twice.
+        # IfcOpenShell geometry output is SI metres by default.
         settings.set(settings.CONVERT_BACK_UNITS, False)
         shape = ifc_geom.create_shape(settings, element)
         geometry = shape.geometry
         vertices, faces = list(geometry.verts), list(geometry.faces)
         if len(vertices) % 3 or len(faces) % 3 or not vertices or not faces:
             raise ValueError("invalid or empty tessellation")
-        points = [
-            tuple(round(float(vertices[i + axis]), 9) for axis in range(3))
-            for i in range(0, len(vertices), 3)
-        ]
-        if any(not math.isfinite(value) for point in points for value in point):
+        points = [tuple(float(vertices[i + j]) for j in range(3)) for i in range(0, len(vertices), 3)]
+        if any(not math.isfinite(v) for point in points for v in point):
             raise ValueError("non-finite geometry coordinate")
+
         triangles = []
+        degenerate_count = 0
         for i in range(0, len(faces), 3):
-            indices = [int(faces[i + j]) for j in range(3)]
+            indices = []
+            for raw_index in faces[i:i + 3]:
+                numeric_index = float(raw_index)
+                if not math.isfinite(numeric_index) or not numeric_index.is_integer():
+                    raise ValueError("non-integer mesh index")
+                indices.append(int(numeric_index))
             if any(index < 0 or index >= len(points) for index in indices):
                 raise ValueError("invalid mesh index")
-            triangles.append(tuple(sorted(points[index] for index in indices)))
-        canonical = {"vertices": sorted(points), "triangles": sorted(triangles), "length_unit": "m"}
-        digest = sha256(json.dumps(
-            canonical, sort_keys=True, separators=(",", ":"), allow_nan=False
-        ).encode("utf-8")).hexdigest()
-        return digest, "EXTRACTED", False
+            a, b, c = (points[index] for index in indices)
+            ab = tuple(b[j] - a[j] for j in range(3))
+            ac = tuple(c[j] - a[j] for j in range(3))
+            cross = (ab[1]*ac[2]-ab[2]*ac[1], ab[2]*ac[0]-ab[0]*ac[2], ab[0]*ac[1]-ab[1]*ac[0])
+            if sum(v*v for v in cross) <= 1e-24:
+                degenerate_count += 1
+            triangles.append(tuple(sorted(tuple(round(v, 9) for v in p) for p in (a, b, c))))
+
+        minima = tuple(min(point[axis] for point in points) for axis in range(3))
+        maxima = tuple(max(point[axis] for point in points) for axis in range(3))
+        bounds = GeometryBoundsM(
+            min_x_m=minima[0], min_y_m=minima[1], min_z_m=minima[2],
+            max_x_m=maxima[0], max_y_m=maxima[1], max_z_m=maxima[2],
+            dx_m=maxima[0]-minima[0], dy_m=maxima[1]-minima[1], dz_m=maxima[2]-minima[2],
+        )
+        canonical = {
+            "vertices": sorted(tuple(round(v, 9) for v in p) for p in points),
+            "triangles": sorted(triangles), "length_unit": "m",
+        }
+        digest = sha256(json.dumps(canonical, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+        status = "VALID_WITH_DEGENERATE_TRIANGLES" if degenerate_count else "VALID"
+        return digest, "EXTRACTED", False, bounds, len(points), len(faces)//3, degenerate_count, status
     except Exception:
-        return None, "FAILED", True
+        return None, "FAILED", True, None, None, None, None, "FAILED"
 
 
 def import_ifc_file(
@@ -497,17 +574,37 @@ def import_ifc_file(
                 source_entity_id=step_id, severity="WARNING",
                 message="Object placement could not be resolved; no normalized placement was recorded.",
             ))
+        representation_identifiers, representation_provenance_status, provenance_failed = (
+            _extract_representation_identifiers(element)
+        )
+        if provenance_failed:
+            exceptions.append(ExtractionException(
+                code="REPRESENTATION_PROVENANCE_EXTRACTION_FAILED",
+                entity_type=entity_type, source_entity_id=step_id,
+                severity="WARNING",
+                message="IFC representation identifiers could not be extracted.",
+            ))
         if unit_error:
-            geometry_fingerprint, geometry_status, geometry_failed = None, "WITHHELD_UNKNOWN_UNITS", False
+            has_representation = representation_provenance_status != "NOT_PRESENT"
+            geometry_fingerprint = None
+            geometry_status = "WITHHELD_UNKNOWN_UNITS" if has_representation else "NO_REPRESENTATION"
+            geometry_bounds = None
+            geometry_bounds_status = geometry_status
+            mesh_vertex_count = mesh_triangle_count = mesh_degenerate_triangle_count = None
+            mesh_validation_status = "WITHHELD_UNKNOWN_UNITS" if has_representation else "NOT_PRESENT"
+            geometry_failed = False
         else:
-            geometry_fingerprint, geometry_status, geometry_failed = _extract_geometry_fingerprint(
-                element, ifcopenshell, length_scale
-            )
+            (
+                geometry_fingerprint, geometry_status, geometry_failed,
+                geometry_bounds, mesh_vertex_count, mesh_triangle_count,
+                mesh_degenerate_triangle_count, mesh_validation_status,
+            ) = _extract_geometry_metadata(element, ifcopenshell)
+            geometry_bounds_status = geometry_status
         if geometry_failed:
             exceptions.append(ExtractionException(
                 code="GEOMETRY_EXTRACTION_FAILED", entity_type=entity_type,
                 source_entity_id=step_id, severity="WARNING",
-                message="Geometry tessellation or canonicalization failed; fingerprint withheld.",
+                message="Geometry tessellation, validation or canonicalization failed; geometry metadata withheld.",
             ))
 
         imported.append(ImportedIfcObject(
@@ -540,6 +637,14 @@ def import_ifc_file(
             placement_status=placement_status,
             geometry_fingerprint=geometry_fingerprint,
             geometry_status=geometry_status,
+            geometry_bounds_m=geometry_bounds,
+            geometry_bounds_status=geometry_bounds_status,
+            representation_identifiers=representation_identifiers,
+            representation_provenance_status=representation_provenance_status,
+            mesh_vertex_count=mesh_vertex_count,
+            mesh_triangle_count=mesh_triangle_count,
+            mesh_degenerate_triangle_count=mesh_degenerate_triangle_count,
+            mesh_validation_status=mesh_validation_status,
         ))
 
     blocking_count = sum(item.severity == "BLOCKING" for item in exceptions)
