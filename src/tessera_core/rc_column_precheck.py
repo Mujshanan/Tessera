@@ -128,13 +128,11 @@ def evaluate_rc_column_precheck(
         _predicate(
             "CC001.PRECHECK.INPUT_SCHEMA", passed=True,
             metric_name="strict_input_schema_valid",
-            source_record_id=frozen_design.fingerprint(),
             failure_reason="PRECHECK_INPUT_SCHEMA_INVALID",
         ),
         _predicate(
             "CC001.PRECHECK.SECTION_GEOMETRY", passed=geometry_ok,
             metric_name="reinforcement_centres_inside_cover_envelope",
-            source_record_id=frozen_design.fingerprint(),
             failure_reason="PRECHECK_SECTION_GEOMETRY_INVALID",
         ),
     ]
