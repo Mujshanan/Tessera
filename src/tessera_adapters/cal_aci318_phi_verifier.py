@@ -26,12 +26,12 @@ class ACI318PointwisePhiVerifier:
         scope = "INDEPENDENT_POINTWISE_CANDIDATE_PHI_PARITY"
         try:
             inputs = task.inputs
-            design = RCColumnDesignInput.model_validate(inputs["design"])
-            parameters = ACI318SectionParameters.model_validate(inputs["parameters"])
-            cloud = ACI318NominalInteractionCloud.model_validate(inputs["nominal_cloud"])
-            assumptions = ACI318PointDesignPhiInput.model_validate(inputs["phi_assumptions"])
-            production = ACI318CloudDesignPhiResult.model_validate(inputs["production_phi"])
-            supplied = ACI318PhiCloudEvidence.model_validate(output["phi_evidence"])
+            design = RCColumnDesignInput.model_validate_json(json.dumps(inputs["design"], allow_nan=False))
+            parameters = ACI318SectionParameters.model_validate_json(json.dumps(inputs["parameters"], allow_nan=False))
+            cloud = ACI318NominalInteractionCloud.model_validate_json(json.dumps(inputs["nominal_cloud"], allow_nan=False))
+            assumptions = ACI318PointDesignPhiInput.model_validate_json(json.dumps(inputs["phi_assumptions"], allow_nan=False))
+            production = ACI318CloudDesignPhiResult.model_validate_json(json.dumps(inputs["production_phi"], allow_nan=False))
+            supplied = ACI318PhiCloudEvidence.model_validate_json(json.dumps(output["phi_evidence"], allow_nan=False))
             absolute = float(inputs["absolute_tolerance"])
             relative = float(inputs["relative_tolerance"])
             expected = verify_pointwise_phi_candidate(
