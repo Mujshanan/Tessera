@@ -1,0 +1,9 @@
+{
+  "schema": "TESSERA-CAL-RC-COLUMN-INTEGRATION-0.1",
+  "operation": "rc_column.nominal_cloud.reconcile",
+  "adapter": "tessera_adapters.cal_rc_column_engine.CALRCColumnNominalGate",
+  "verifier": "tessera.rc-column.nominal-cloud-independent-parity",
+  "verification_scope": "INDEPENDENT_NOMINAL_POINT_CLOUD_NUMERICAL_PARITY",
+  "calculation_status": "NOMINAL_ONLY_NOT_CODE_APPROVED",
+  "engineer_approval": "REQUIRED"
+}
