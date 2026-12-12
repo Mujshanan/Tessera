@@ -9,6 +9,7 @@ from cal import AuthorizationGrant, AuthorizationService, EvidenceLedger
 from cal.external_assurance import ExternalAssuranceService, serve_stdio
 
 from tessera_adapters.cal_truss_verifier import TrussVerifier
+from tessera_adapters.cal_aci318_column_verifier import ACI318NominalCloudVerifier
 
 
 def main() -> None:
@@ -25,15 +26,19 @@ def main() -> None:
         for item in config["grants"]
     }
     authorization = AuthorizationService(grants)
-    verifier = TrussVerifier()
-    verifier.verifier_sha256 = config["verifier_sha256"]
+    truss = TrussVerifier()
+    column = ACI318NominalCloudVerifier()
+    digests = config.get("verifier_sha256_by_id", {})
+    truss.verifier_sha256 = digests.get(truss.verifier_id, config.get("verifier_sha256", ""))
+    column.verifier_sha256 = digests.get(column.verifier_id, "")
+    verifiers = {truss.verifier_id: truss, column.verifier_id: column}
     ledger = EvidenceLedger(config["ledger_path"])
     service = ExternalAssuranceService(
         ledger=ledger,
         authorization=authorization,
         principal_id=config["principal_id"],
         artifact_roots=tuple(config["artifact_roots"]),
-        verifiers={verifier.verifier_id: verifier},
+        verifiers=verifiers,
     )
     try:
         serve_stdio(service)
