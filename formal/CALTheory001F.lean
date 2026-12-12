@@ -14,10 +14,12 @@ inductive DepStatus where
   | stale
   deriving DecidableEq, Repr
 
+/-- Guard inputs are explicit dependencies even when the guarded edge is inactive. -/
 structure Edge (Node State : Type) where
   src : Node
   dst : Node
   active : State → Prop
+  guardDeps : List Node
 
 inductive Reachable {Node State : Type}
     (edges : List (Edge Node State)) (s : State) :
@@ -26,6 +28,11 @@ inductive Reachable {Node State : Type}
   | step {x y z : Node} (e : Edge Node State)
       (he : e ∈ edges) (ha : e.active s)
       (hs : e.src = x) (hd : e.dst = y)
+      (tail : Reachable edges s y z) :
+      Reachable edges s x z
+  | guard {x y z : Node} (e : Edge Node State)
+      (he : e ∈ edges) (hg : y ∈ e.guardDeps)
+      (hs : e.src = x)
       (tail : Reachable edges s y z) :
       Reachable edges s x z
 
@@ -45,6 +52,53 @@ def ClosureEqual {Node State : Type}
   ∀ d, EffectiveDep edges s₀ cert d ↔
        EffectiveDep edges s₁ cert d
 
+def ActiveEdgesAgree {Node State : Type}
+    (edges : List (Edge Node State)) (s₀ s₁ : State) : Prop :=
+  ∀ e, e ∈ edges → (e.active s₀ ↔ e.active s₁)
+
+/-- If all edge activation decisions agree, state-indexed reachability agrees. -/
+theorem reachable_iff_of_active_edges_agree
+    {Node State : Type}
+    (edges : List (Edge Node State))
+    (s₀ s₁ : State)
+    (hActive : ActiveEdgesAgree edges s₀ s₁)
+    (x y : Node) :
+    Reachable edges s₀ x y ↔ Reachable edges s₁ x y := by
+  constructor
+  · intro h
+    induction h with
+    | refl n =>
+        exact Reachable.refl n
+    | @step x y z e he ha hs hd tail ih =>
+        exact Reachable.step e he ((hActive e he).mp ha) hs hd ih
+    | @guard x y z e he hg hs tail ih =>
+        exact Reachable.guard e he hg hs ih
+  · intro h
+    induction h with
+    | refl n =>
+        exact Reachable.refl n
+    | @step x y z e he ha hs hd tail ih =>
+        exact Reachable.step e he ((hActive e he).mpr ha) hs hd ih
+    | @guard x y z e he hg hs tail ih =>
+        exact Reachable.guard e he hg hs ih
+
+theorem closure_equal_of_active_edges_agree
+    {Node State : Type}
+    (edges : List (Edge Node State))
+    (s₀ s₁ : State)
+    (hActive : ActiveEdgesAgree edges s₀ s₁)
+    (cert : Node) :
+    ClosureEqual edges s₀ s₁ cert := by
+  intro d
+  simp only [EffectiveDep]
+  constructor
+  · rintro ⟨hne, hreach⟩
+    exact ⟨hne, (reachable_iff_of_active_edges_agree
+      edges s₀ s₁ hActive cert d).mp hreach⟩
+  · rintro ⟨hne, hreach⟩
+    exact ⟨hne, (reachable_iff_of_active_edges_agree
+      edges s₀ s₁ hActive cert d).mpr hreach⟩
+
 theorem missing_dependency_blocks_resolved
     {Node State : Type}
     (edges : List (Edge Node State))
@@ -57,6 +111,12 @@ theorem missing_dependency_blocks_resolved
   intro hAll
   exact hBad (hAll bad hReach)
 
+/-- Include the certificate's own version/metadata in the observed state. -/
+def ObservedNode {Node State : Type}
+    (edges : List (Edge Node State)) (s : State)
+    (cert n : Node) : Prop :=
+  n = cert ∨ EffectiveDep edges s cert n
+
 def EvalNoninterference {Node Val State Cert : Type}
     (edges : List (Edge Node State))
     (valueOf : State → Node → Val)
@@ -65,7 +125,7 @@ def EvalNoninterference {Node Val State Cert : Type}
   ∀ s₀ s₁ c,
     ClosureEqual edges s₀ s₁ (certNode c) →
     ValuesEqualOn valueOf s₀ s₁
-      (EffectiveDep edges s₀ (certNode c)) →
+      (ObservedNode edges s₀ (certNode c)) →
     eval s₀ c = eval s₁ c
 
 theorem verdict_preserved
@@ -79,7 +139,7 @@ theorem verdict_preserved
     (s₀ s₁ : State) (c : Cert)
     (hClosure : ClosureEqual edges s₀ s₁ (certNode c))
     (hValues : ValuesEqualOn valueOf s₀ s₁
-      (EffectiveDep edges s₀ (certNode c))) :
+      (ObservedNode edges s₀ (certNode c))) :
     eval s₀ c = eval s₁ c :=
   hNoninterference s₀ s₁ c hClosure hValues
 
