@@ -37,6 +37,8 @@ def test_minimal_ifc_fixture_imports_c01_into_staging_without_canonical_commit()
 
     imported = batch.objects[0]
     assert imported.object_type == "IfcColumn"
+    assert imported.is_ifc_column is True
+    assert imported.step_entity_id == "#1"
     assert imported.name == "C01"
     assert imported.representation.native_object_id == "2XQ$n5SLP5MBLyL44paFxT"
     assert imported.representation.source_snapshot_id == batch.snapshot.id
