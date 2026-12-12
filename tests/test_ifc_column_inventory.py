@@ -62,7 +62,7 @@ def test_inventory_uses_ifc_schema_inheritance_and_excludes_beams(tmp_path, monk
     storey_01 = FakeIfcEntity("STOREY-01", "IfcBuildingStorey", 101, name="Level 01")
     storey_02 = FakeIfcEntity("STOREY-02", "IfcBuildingStorey", 102, name="Level 02")
     elements = [
-        FakeIfcEntity("COL-02", "IfcColumnStandardCase", 2, name="Column B", tag="C02", container=storey_02),
+        FakeIfcEntity("COL-02", "IfcColumnStandardCase", 2, name="Column B", tag="C01", container=storey_02),
         FakeIfcEntity("BEAM-01", "IfcBeam", 3, name="Beam", tag="B01", container=storey_01),
         FakeIfcEntity("COL-01", "IfcColumn", 1, name="Column A", tag="C01", container=storey_01),
     ]
@@ -81,6 +81,7 @@ def test_inventory_uses_ifc_schema_inheritance_and_excludes_beams(tmp_path, monk
     assert [row.ifc_entity_type for row in inventory.records] == [
         "IfcColumn", "IfcColumnStandardCase"
     ]
+    assert [row.tag for row in inventory.records] == ["C01", "C01"]
     assert [row.storey_global_id for row in inventory.records] == [
         "STOREY-01", "STOREY-02"
     ]
@@ -136,3 +137,25 @@ def test_multi_storey_ifc4_fixture_extracts_columns_and_excludes_beam():
         "2CCCCCCCCCCCCCCCCCCCCC",
         "3DDDDDDDDDDDDDDDDDDDDD",
     ]
+
+
+def test_unknown_schema_classification_is_not_silently_excluded(tmp_path, monkeypatch):
+    source = tmp_path / "unknown.ifc"
+    source.write_bytes(b"UNKNOWN IFC CLASSIFICATION")
+
+    class UnknownColumnClassification(FakeIfcEntity):
+        def is_a(self, type_name=None):
+            if type_name is None:
+                return self._entity_type
+            raise RuntimeError("synthetic schema query failure")
+
+    _install_fake_ifcopenshell(
+        monkeypatch,
+        [UnknownColumnClassification("UNKNOWN-01", "IfcElement", 11)],
+    )
+    inventory = build_structural_column_inventory(_import(source))
+
+    assert inventory.summary.candidate_count == 1
+    assert inventory.summary.column_count == 0
+    assert inventory.summary.unknown_classification_count == 1
+    assert inventory.inventory_accepted is False
