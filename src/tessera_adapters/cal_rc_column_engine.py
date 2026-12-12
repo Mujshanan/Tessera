@@ -39,11 +39,23 @@ class CALRCColumnNominalGate:
         if not math.isfinite(self.timeout) or self.timeout <= 0:
             raise ValueError("sidecar timeout must be positive and finite")
         self.adapter_dir = Path(__file__).resolve().parent
+        core_dir = self.adapter_dir.parent / "tessera_core"
         self.artifact_files = {
-            "solver": self.adapter_dir.parent / "tessera_core" / "aci318_interaction.py",
+            # Executed calculation and its constitutive/input dependencies.
+            "solver": core_dir / "aci318_interaction.py",
+            "section_kernel": core_dir / "aci318_section.py",
+            "design_input_contract": core_dir / "rc_column.py",
+            # Independent verifier and every local module it imports for recomputation.
             "verifier": self.adapter_dir / "cal_aci318_column_verifier.py",
+            "independent_reference": core_dir / "aci318_section_verifier.py",
+            # Admission/dispatch/sidecar implementation is part of the trusted basis.
+            "gate_adapter": self.adapter_dir / "cal_rc_column_engine.py",
+            "shared_cal_adapter": self.adapter_dir / "cal_engine.py",
+            "sidecar_host": self.adapter_dir / "cal_sidecar_host.py",
+            # Policy, operation declaration, and pinned external CAL dependency.
             "policy": self.adapter_dir / "cal_rc_column_policy.json",
             "configuration": self.adapter_dir / "cal_rc_column_integration.json",
+            "dependency_manifest": self.adapter_dir.parent.parent / "pyproject.toml",
         }
         for role, path in self.artifact_files.items():
             if not path.is_file() or path.is_symlink():
