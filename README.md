@@ -100,3 +100,14 @@ a prototype, not an OS sandbox or remote attestation system. The report still
 requires engineer approval.
 
 See [the CAL structural integration contract](docs/architecture/CAL_STRUCTURAL_INTEGRATION_0_1.md).
+
+
+## Project lifecycle API increment
+
+The initial project-lifecycle API builds on the existing immutable
+`ProjectVersionStore` and canonical engineering identity contracts. It adds
+versioned project, structural-element, drawing/calculation revision, inspection,
+site-observation, RFI, NCR, engineering-decision and change records. The API
+uses an injected authorization policy; the principal header is not an
+authentication mechanism. See
+[the project lifecycle API contract](docs/architecture/PROJECT_LIFECYCLE_RECORDS_API_0_1.md).
