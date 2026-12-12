@@ -17,6 +17,8 @@ from tessera_adapters.cal_engine import _canonical_json, _content_hash, _file_di
 
 _OPERATION = "rc_column.nominal_cloud.reconcile"
 _VERIFIER = "tessera.rc-column.nominal-cloud-independent-parity"
+_PHI_OPERATION = "rc_column.pointwise_phi.reconcile"
+_PHI_VERIFIER = "tessera.rc-column.pointwise-phi-independent-parity"
 _ADAPTER_ID = "tessera.rc-column-nominal-cloud"
 _ADAPTER_VERSION = "0.1.0"
 
@@ -73,6 +75,7 @@ class CALRCColumnNominalGate:
             "axial_phi_cap_candidate": core_dir / "aci318_phi.py",
             "pointwise_phi_composition": core_dir / "aci318_design_phi.py",
             "pointwise_phi_independent_evidence": core_dir / "aci318_phi_evidence.py",
+            "pointwise_phi_cal_verifier": self.adapter_dir / "cal_aci318_phi_verifier.py",
             "gate_adapter": self.adapter_dir / "cal_rc_column_engine.py",
             "workflow_orchestrator": self.adapter_dir / "rc_column_workflow.py",
             "shared_cal_adapter": self.adapter_dir / "cal_engine.py",
@@ -100,6 +103,7 @@ class CALRCColumnNominalGate:
         for verifier_id, path in (
             ("tessera.truss-independent-reconciliation", self.adapter_dir / "cal_truss_verifier.py"),
             (_VERIFIER, self.artifact_files["verifier"]),
+            (_PHI_VERIFIER, self.adapter_dir / "cal_aci318_phi_verifier.py"),
         ):
             hashes[verifier_id] = _file_digest(path)[0]
         config = {
@@ -136,13 +140,16 @@ class CALRCColumnNominalGate:
     def admit(self, *, project_id: str, revision_id: str, run_id: str,
               design: Mapping[str, Any], parameters: Mapping[str, Any],
               grid: Mapping[str, Any], absolute_tolerance: float = 1e-8,
-              relative_tolerance: float = 1e-9) -> dict[str, Any]:
-        task_id = f"{project_id}:{revision_id}:{run_id}:rc-column-nominal-cloud"
+              relative_tolerance: float = 1e-9, operation: str = _OPERATION,
+              verifier_id: str = _VERIFIER, task_suffix: str = "rc-column-nominal-cloud",
+              extra_inputs: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        task_id = f"{project_id}:{revision_id}:{run_id}:{task_suffix}"
         try:
             inputs = _json_value({
                 "design": design, "parameters": parameters, "grid": grid,
                 "absolute_tolerance": absolute_tolerance,
                 "relative_tolerance": relative_tolerance,
+                **dict(extra_inputs or {}),
             })
             if any(not isinstance(x, str) or not x.strip() for x in (project_id, revision_id, run_id)):
                 raise ValueError("project, revision and run identities are required")
@@ -159,7 +166,7 @@ class CALRCColumnNominalGate:
             dependency_fingerprint = _content_hash(dependency_hashes)
             manifest = {
                 "contract_version": "tessera-cal-rc-column-0.1",
-                "task_version": "nominal-cloud-parity-0.1",
+                "task_version": task_suffix + "-0.1",
                 "model_version": _content_hash(design),
                 "software_version": dependency_fingerprint,
                 "policy_version": policy_hash, "verifier_version": verifier_hash,
@@ -176,7 +183,7 @@ class CALRCColumnNominalGate:
                                "size_bytes": x["size_bytes"]} for x in descriptors],
             }
             attestation_hash = _content_hash(attestation_payload)
-            task = TaskSpec(task_id, _OPERATION, inputs)
+            task = TaskSpec(task_id, operation, inputs)
             if task.input_hash != input_hash:
                 raise ValueError("CAL task input hash mismatch")
         except (TypeError, ValueError, OverflowError) as exc:
@@ -190,12 +197,12 @@ class CALRCColumnNominalGate:
                 "execution": {
                     "project_id": project_id, "revision_id": revision_id, "run_id": run_id,
                     "external_system": "Tessera", "adapter_id": _ADAPTER_ID,
-                    "adapter_version": _ADAPTER_VERSION, "operation": _OPERATION,
+                    "adapter_version": _ADAPTER_VERSION, "operation": operation,
                     "input": inputs, "input_hash": input_hash,
                     "model_fingerprint": _content_hash(design),
                 },
                 "cal_binding": {
-                    "task": {"task_id": task_id, "operation": _OPERATION,
+                    "task": {"task_id": task_id, "operation": operation,
                              "inputs": inputs, "input_hash": input_hash},
                     "version_manifest": manifest,
                     "artifact_attestation": {
@@ -203,8 +210,9 @@ class CALRCColumnNominalGate:
                         "artifacts": descriptors,
                     },
                 },
-                "verifier": {"verifier_id": _VERIFIER, "verifier_version": verifier_hash,
-                             "verifier_sha256": verifier_hash},
+                "verifier": {"verifier_id": verifier_id,
+                             "verifier_version": _file_digest(self.adapter_dir / "cal_aci318_phi_verifier.py")[0] if verifier_id == _PHI_VERIFIER else verifier_hash,
+                             "verifier_sha256": _file_digest(self.adapter_dir / "cal_aci318_phi_verifier.py")[0] if verifier_id == _PHI_VERIFIER else verifier_hash},
             },
         }
         response = self._request(request)
@@ -216,10 +224,12 @@ class CALRCColumnNominalGate:
                 "cal_task_id": task_id, "cal_admission_id": response["admission_id"],
                 "cal_binding_hash": response["binding_hash"], "run_id": run_id,
                 "cal_dependency_fingerprint": dependency_fingerprint,
+                "task_suffix": task_suffix,
                 "cal_ledger_valid": True}
 
-    def verify(self, *, admission: Mapping[str, Any], nominal_cloud: Mapping[str, Any],
-               solver_succeeded: bool = True) -> dict[str, Any]:
+    def verify(self, *, admission: Mapping[str, Any], nominal_cloud: Mapping[str, Any] | None = None,
+               solver_succeeded: bool = True, result_key: str = "nominal_cloud",
+               result_payload: Mapping[str, Any] | None = None) -> dict[str, Any]:
         current_dependency_fingerprint = _content_hash({
             role: _file_digest(path)[0]
             for role, path in sorted(self.dependency_files.items())
@@ -237,7 +247,7 @@ class CALRCColumnNominalGate:
                 "aci_code_compliance": "NOT_ASSESSED",
                 "engineer_approval": "REQUIRED",
             }
-        output = _json_value({"nominal_cloud": nominal_cloud})
+        output = _json_value(dict(result_payload) if result_payload is not None else {result_key: nominal_cloud})
         request = {
             "protocol": "cal.external-assurance/1", "request_id": str(uuid.uuid4()),
             "operation": "verify_external_result",
@@ -267,7 +277,7 @@ class CALRCColumnNominalGate:
             "cal_ledger_valid": ledger.get("closure_valid", ledger.get("integrity_valid", False)),
             "cal_closure_valid": ledger.get("closure_valid", False),
             "evidence": verdict.get("evidence", {}),
-            "calculation_status": "NOMINAL_ONLY_NOT_CODE_APPROVED",
+            "calculation_status": ("CANDIDATE_NOT_CODE_APPROVED" if admission.get("task_suffix") == "rc-column-pointwise-phi" else "NOMINAL_ONLY_NOT_CODE_APPROVED"),
             "aci_code_compliance": "NOT_ASSESSED",
             "engineer_approval": "REQUIRED",
         }
