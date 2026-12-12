@@ -205,7 +205,11 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.post("/api/v1/projects/{project_id}/engineering-decisions", status_code=status.HTTP_201_CREATED)
-    def create_engineering_decision(project_id: str, record: EngineeringDecisionRecord):
+    def create_engineering_decision(project_id: str, record: EngineeringDecisionRecord, request: Request):
+        principal = request.headers.get("X-Tessera-Principal", "")
+        require_capability(principal, "engineering.decision")
+        if record.approved_by != principal or record.created_by != principal:
+            raise HTTPException(status_code=403, detail="Decision author must match authenticated principal")
         return add(project_id, record, "engineering_decision")
 
 
