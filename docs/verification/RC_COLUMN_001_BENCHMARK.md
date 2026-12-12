@@ -80,7 +80,17 @@ The exact equations, limits, strength-reduction factors and detailing rules must
 
 ## 5.1 ACI CODE-318-25 chapter map
 
-The official ACI table of contents identifies the following primary locations for this column workflow:
+The official ACI CODE-318-25 table of contents identifies these primary locations for this column workflow:
+
+- 5.3 — load factors and combinations.
+- 6.3 — modeling assumptions; 6.6 — linear elastic first-order analysis; 6.7 — linear elastic second-order analysis.
+- 10.1–10.7 — columns: scope, general requirements, design limits, required strength, design strength, reinforcement limits and detailing.
+- 18.7 — columns of special moment frames, only if that seismic system is selected; other Chapter 18 provisions may apply depending on the system.
+- 19.2 and 19.3 — concrete design properties and durability.
+- 20.2 and 20.5 — nonprestressed reinforcement properties and reinforcement durability.
+- 21.2 — strength-reduction factors.
+- 22.2 — design assumptions for moment and axial strength; 22.4 — axial or combined flexural and axial strength; 22.5 — one-way shear strength.
+- 25.2 — minimum reinforcement spacing; 25.3 — hooks/crossties; 25.7 — transverse reinforcement.
 
 - Chapter 5 — load factors and combinations.
 - Chapter 6 — structural analysis, including first-order and second-order analysis.
