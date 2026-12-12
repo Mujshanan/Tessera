@@ -8,13 +8,13 @@
 
 CC-001 is the first end-to-end reinforced-concrete column verification workflow. The reference checker will produce traceable clause-level results for a declared design snapshot. It must not infer missing design inputs, silently choose code parameters, or treat numerical agreement as proof of code compliance.
 
-The initial implementation establishes result contracts and deterministic aggregation only. It does not yet calculate slenderness, axial strength, biaxial interaction, shear, or detailing.
+The initial implementation establishes result contracts, deterministic aggregation, and an executable input-readiness precheck with an independently coded geometric/arithmetic reference. It does not yet calculate slenderness, axial strength, biaxial interaction, shear, or detailing.
 
 ## 2. Required execution groups
 
 The planned sequence is:
 
-1. **PRECHECK** — input completeness, finite values, solver convergence, residual/conditioning evidence and load-combination identity.
+1. **PRECHECK** — input schema and geometry, source-reference presence, restraint/effective-height provenance, load-combination identity, and computational convergence/residual/conditioning evidence before downstream checks.
 2. **SLENDERNESS** — axis-specific slenderness classification, applicability of second-order analysis, magnification and stability evidence.
 3. **AXIAL_CAP** — nominal axial strength and applicable design-strength upper bound.
 4. **BIAXIAL_PM** — axial-flexural resistance for the declared section, reinforcement and load combination.
@@ -23,7 +23,27 @@ The planned sequence is:
 
 This is an execution plan, not a claim that every listed item maps one-to-one to a single ACI clause. Exact applicability and source references must be resolved from the licensed SI edition before implementing the mechanics.
 
-## 3. Clause result contract
+## 3. Implemented input-readiness precheck (v0.1)
+
+Files:
+- `tessera_core/rc_column_precheck.py`
+- `tessera_core/rc_column_precheck_verifier.py`
+- `tests/test_rc_column_precheck.py`
+
+The precheck currently evaluates:
+- strict `RCColumnDesignInput` schema validity (invalid payloads raise validation errors and the workflow converts them to ABSTAIN);
+- reinforcement bar-centre positions against the declared cover/link/bar envelope;
+- presence of references for code basis, load combination, restraint model, effective height, reinforcement layout, cover basis and both material specifications;
+- the declaration that all longitudinal bars are laterally restrained;
+- bar count, individual bar area, total longitudinal steel area, gross section area, steel ratio and geometric clearance limits.
+
+The independent reference recomputes the geometric envelope and reinforcement metrics without importing production precheck helpers, and checks the canonical input fingerprint. Tests cover complete references, missing-reference ABSTAIN, invalid/missing input, geometry rejection, independent parity and tampered metrics.
+
+**Interpretation limit:** a record ID means only that a reference was supplied. The precheck does not authenticate or review the referenced document, establish that an effective-height assumption is correct, verify the load combination, or decide whether a code requirement is satisfied. Its PASS means `READY_FOR_ENGINEERING_CHECKS` only. The main nominal workflow now requires precheck evidence references, runs the independent precheck reference, and binds the precheck result/reference into the CAL admission input. It remains a nominal parity workflow and cannot issue a design-compliance PASS.
+
+Binary PRECHECK predicates may have no numerical ratio or margin. They must identify the tested predicate in `metric_name`; no artificial demand/capacity ratio is permitted.
+
+## 4. Clause result contract
 
 Each result records:
 - clause identifier, category, optional axis and load-combination ID;
@@ -45,7 +65,7 @@ For comparable checks:
 
 Positive margin is on the satisfying side; zero is at the limit; negative is a violation. Checks with a different mathematical form must define a reviewed normalization before they can use this margin convention. PASS and FAIL require a finite, internally consistent ratio and margin. A non-comparable observation must not be forced into this schema as a fabricated margin.
 
-## 4. Applicability, verification and aggregation
+## 5. Applicability, verification and aggregation
 
 - A documented NOT_APPLICABLE result is acceptable; an undocumented one is unresolved.
 - A required ABSTAIN blocks an overall PASS.
@@ -59,7 +79,7 @@ Positive margin is on the satisfying side; zero is at the limit; negative is a v
 
 The required-clause set is supplied by the versioned verification contract. A calculation module cannot make its own check optional by setting a local flag.
 
-## 5. Slenderness interpretation guard
+## 6. Slenderness interpretation guard
 
 A slenderness threshold used to decide whether second-order effects may be neglected is a classification/applicability decision. Exceeding that threshold does not, by itself, establish structural failure. The workflow must distinguish:
 - classification of the member;
@@ -67,7 +87,7 @@ A slenderness threshold used to decide whether second-order effects may be negle
 - whether the selected magnification/analysis method is valid;
 - final strength and stability acceptance.
 
-## 6. Golden-vector acceptance criteria
+## 7. Golden-vector acceptance criteria
 
 The initial contract tests cover:
 1. five synthetic CAL-GV-ACI318-25-COL golden vectors: clean PASS, multiple FAIL, exact-limit PASS, ABSTAIN-over-FAIL, and equal-margin deterministic tie-break;
@@ -89,7 +109,7 @@ Subsequent engineering golden vectors must additionally demonstrate:
 - production and independent implementations agree within predeclared tolerances;
 - no unreviewed formula or source record can support final compliance PASS.
 
-## 7. Source and release gate
+## 8. Source and release gate
 
 No ACI equation is approved by this specification. Before a check is implemented, record the exact edition and SI/US version, clause/table/equation, page, applicability, permitted source digest, units, assumptions, production function, independent implementation and regression vectors. Verify errata for the selected edition. Do not store copied copyrighted code text in the repository.
 
