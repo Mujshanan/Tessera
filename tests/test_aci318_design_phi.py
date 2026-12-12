@@ -3,6 +3,7 @@ import math
 
 import pytest
 
+from tessera_core.aci318_balanced import derive_aci318_balanced_phi_inputs_candidate
 from tessera_core.aci318_design_phi import (
     ACI318PointDesignPhiInput,
     evaluate_aci318_25_cloud_phi_candidate,
@@ -180,3 +181,42 @@ def test_empty_cloud_is_rejected():
     )
     with pytest.raises(ValueError, match="MUST_NOT_BE_EMPTY"):
         evaluate_aci318_25_cloud_phi_candidate(empty, assumptions=_assumptions())
+
+def test_directional_balanced_inputs_are_used_for_each_cloud_angle():
+    design = _design()
+    params = ACI318SectionParameters(
+        alpha1=0.80,
+        beta1=0.75,
+        epsilon_cu=0.003,
+        steel_modulus_mpa=200000.0,
+        parameter_source="SYNTHETIC-NOT-ACI-CODE-VALUES",
+        review_status="UNREVIEWED",
+    )
+    angles = (0.0, math.pi / 4, math.pi / 2)
+    directional = tuple(
+        derive_aci318_balanced_phi_inputs_candidate(
+            design, parameters=params, compression_angle_rad=angle
+        )
+        for angle in angles
+    )
+    cloud = _cloud()
+    result = evaluate_aci318_25_cloud_phi_candidate(
+        cloud,
+        assumptions=_assumptions(directional_balanced_inputs=directional),
+    )
+    by_angle = {item.compression_angle_rad: item for item in directional}
+
+    for point, actual in zip(cloud.points, result.points, strict=True):
+        expected = by_angle[point.compression_angle_rad]
+        assert actual.table_phi.yield_strain_limit == pytest.approx(
+            expected.yield_strain_limit_candidate
+        )
+        if actual.axial_cap.phi_axial_cap is not None:
+            pn = actual.nominal_axial_strength_kN
+            threshold = expected.one_tenth_fc_ag_kN_candidate
+            balanced_pn = expected.balanced_nominal_axial_strength_kN_candidate
+            phi_cc = actual.table_phi.compression_controlled_phi
+            expected_cap = 0.90 + (phi_cc - 0.90) * (
+                (pn - threshold) / (balanced_pn - threshold)
+            )
+            assert actual.axial_cap.phi_axial_cap == pytest.approx(expected_cap)
