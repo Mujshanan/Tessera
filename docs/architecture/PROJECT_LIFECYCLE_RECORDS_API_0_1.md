@@ -164,3 +164,22 @@ python -m pytest -q
 This increment is an API and record-contract foundation. It is not yet a
 production multi-tenant service, a mobile offline synchronization engine, a
 complete permission system, or a normalized enterprise project database.
+
+
+## Engineering review and decision boundary
+
+Review is represented by immutable ReviewAssignmentRecord and ReviewDecisionRecord objects.
+
+- An assignment names one reviewer, one review scope, one subject record ID, and the SHA-256 fingerprint of that exact immutable record payload.
+- The fingerprint endpoint exposes the canonical record fingerprint; clients cannot substitute a different payload without a mismatch.
+- A decision must be authored by the assigned reviewer and repeat the exact subject ID and fingerprint.
+- Only one decision may be recorded for an assignment. A new subject revision requires a new assignment and a new decision.
+- Outcomes are accepted, rejected, or revision_requested; the decision and rationale remain append-only project history.
+- Self-review is rejected at assignment time.
+- The older engineering-decision endpoint is separately capability-gated and requires approved_by and created_by to equal the authenticated principal.
+
+The API has two authorization layers: the existing request authorizer and an optional host-provided capability authorizer. Review assignment requires review.assign; review decisions require review.decide; legacy engineering decisions require engineering.decision. Capability checks fail closed when no capability authorizer is configured. The host policy must derive these capabilities from its trusted identity provider and must grant decision capabilities only to appropriately qualified human accounts; agent/service principals must not receive them. Client-provided role labels are not accepted.
+
+This is an authorization integration contract, not a built-in credential system or professional registration database. A deployment must supply and test its identity, qualification, project-scope, separation-of-duties, and audit policies. The prototype enforces assignment-to-reviewer separation but does not claim to validate professional licensure or organizational delegation.
+
+A review decision records a human disposition; it does not make CAL a design approver. CAL results and solver evidence may be attached as review inputs, but a CAL PASS alone cannot create an engineering decision or approval. site_acceptance is a distinct review scope and must not be interpreted as engineering design approval.
