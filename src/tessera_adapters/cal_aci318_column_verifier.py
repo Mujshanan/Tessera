@@ -34,7 +34,9 @@ class ACI318NominalCloudVerifier:
             if (not math.isfinite(absolute) or absolute < 0
                     or not math.isfinite(relative) or relative < 0):
                 raise ValueError("invalid finite non-negative tolerances")
-            precheck = RCColumnPrecheckResult.model_validate(inputs["precheck_result"])
+            precheck = RCColumnPrecheckResult.model_validate_json(
+                json.dumps(inputs["precheck_result"], allow_nan=False)
+            )
             if precheck.summary.verdict != "PASS":
                 raise ValueError("CC-001 input-readiness precheck is not PASS")
             precheck_reference = independently_recompute_rc_column_precheck(
