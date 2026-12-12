@@ -520,6 +520,7 @@ def test_end_to_end_rc_column_workflow_closes_failed_calculation(tmp_path, monke
             run_id="CC-001-E2E-FAIL-001",
             design=_design(),
             parameters=_parameters(),
+            effective_length_evidence=rc_column_effective_length_evidence(),
             precheck_evidence={
                 "code_basis_record_id": "SYNTHETIC-CODE-BASIS",
                 "load_combination_record_id": "SYNTHETIC-LOAD-COMBINATION",
