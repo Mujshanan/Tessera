@@ -38,17 +38,23 @@ class Predicate:
     key: str
     operator: str
     expected: Any
+    expected_key: str | None = None
 
     def evaluate(self, values: Mapping[str, Any]) -> bool:
         if self.key not in values:
             raise KeyError(f"UNRESOLVED_GUARD_INPUT:{self.key}")
         actual = values[self.key]
+        expected = self.expected
+        if self.expected_key is not None:
+            if self.expected_key not in values:
+                raise KeyError(f"UNRESOLVED_GUARD_INPUT:{self.expected_key}")
+            expected = values[self.expected_key]
         if self.operator == "equals":
-            return actual == self.expected
+            return actual == expected
         if self.operator == "not_equals":
-            return actual != self.expected
+            return actual != expected
         if self.operator == "numeric_gte":
-            return float(actual) >= float(self.expected)
+            return float(actual) >= float(expected)
         raise ValueError(f"UNSUPPORTED_GUARD_OPERATOR:{self.operator}")
 
 
@@ -70,6 +76,12 @@ class DependencyGraph:
             raise ValueError("CONDITIONAL_EDGE_REQUIRES_GUARD")
         if edge.kind != DepKind.CONDITIONAL and edge.guard is not None:
             raise ValueError("GUARD_ONLY_VALID_ON_CONDITIONAL_EDGE")
+        if edge.kind == DepKind.CONDITIONAL:
+            required = {edge.guard.key}
+            if edge.guard.expected_key is not None:
+                required.add(edge.guard.expected_key)
+            if not required.issubset(set(edge.guard_deps)):
+                raise ValueError("CONDITIONAL_GUARD_INPUTS_MUST_BE_EXPLICIT_DEPENDENCIES")
         self.edges.append(edge)
 
     def active(self, edge: DepEdge, values: Mapping[str, Any]) -> bool:
