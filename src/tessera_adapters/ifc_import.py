@@ -574,17 +574,37 @@ def import_ifc_file(
                 source_entity_id=step_id, severity="WARNING",
                 message="Object placement could not be resolved; no normalized placement was recorded.",
             ))
+        representation_identifiers, representation_provenance_status, provenance_failed = (
+            _extract_representation_identifiers(element)
+        )
+        if provenance_failed:
+            exceptions.append(ExtractionException(
+                code="REPRESENTATION_PROVENANCE_EXTRACTION_FAILED",
+                entity_type=entity_type, source_entity_id=step_id,
+                severity="WARNING",
+                message="IFC representation identifiers could not be extracted.",
+            ))
         if unit_error:
-            geometry_fingerprint, geometry_status, geometry_failed = None, "WITHHELD_UNKNOWN_UNITS", False
+            has_representation = getattr(element, "Representation", None) is not None
+            geometry_fingerprint = None
+            geometry_status = "WITHHELD_UNKNOWN_UNITS" if has_representation else "NO_REPRESENTATION"
+            geometry_bounds = None
+            geometry_bounds_status = geometry_status
+            mesh_vertex_count = mesh_triangle_count = mesh_degenerate_triangle_count = None
+            mesh_validation_status = "WITHHELD_UNKNOWN_UNITS" if has_representation else "NOT_PRESENT"
+            geometry_failed = False
         else:
-            geometry_fingerprint, geometry_status, geometry_failed = _extract_geometry_fingerprint(
-                element, ifcopenshell, length_scale
-            )
+            (
+                geometry_fingerprint, geometry_status, geometry_failed,
+                geometry_bounds, mesh_vertex_count, mesh_triangle_count,
+                mesh_degenerate_triangle_count, mesh_validation_status,
+            ) = _extract_geometry_metadata(element, ifcopenshell)
+            geometry_bounds_status = geometry_status
         if geometry_failed:
             exceptions.append(ExtractionException(
                 code="GEOMETRY_EXTRACTION_FAILED", entity_type=entity_type,
                 source_entity_id=step_id, severity="WARNING",
-                message="Geometry tessellation or canonicalization failed; fingerprint withheld.",
+                message="Geometry tessellation, validation or canonicalization failed; geometry metadata withheld.",
             ))
 
         imported.append(ImportedIfcObject(
@@ -617,6 +637,14 @@ def import_ifc_file(
             placement_status=placement_status,
             geometry_fingerprint=geometry_fingerprint,
             geometry_status=geometry_status,
+            geometry_bounds_m=geometry_bounds,
+            geometry_bounds_status=geometry_bounds_status,
+            representation_identifiers=representation_identifiers,
+            representation_provenance_status=representation_provenance_status,
+            mesh_vertex_count=mesh_vertex_count,
+            mesh_triangle_count=mesh_triangle_count,
+            mesh_degenerate_triangle_count=mesh_degenerate_triangle_count,
+            mesh_validation_status=mesh_validation_status,
         ))
 
     blocking_count = sum(item.severity == "BLOCKING" for item in exceptions)
