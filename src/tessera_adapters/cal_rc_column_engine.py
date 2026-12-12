@@ -74,6 +74,8 @@ class CALRCColumnNominalGate:
             "geometric_slenderness_engine": core_dir / "rc_column_slenderness.py",
             "geometric_slenderness_reference": core_dir / "rc_column_slenderness_verifier.py",
             "slenderness_unit_contract": core_dir / "rc_column_slenderness_units.py",
+            "slenderness_unit_cal_verifier": self.adapter_dir / "cal_rc_column_slenderness_unit_verifier.py",
+            "slenderness_unit_workflow": self.adapter_dir / "rc_column_slenderness_unit_workflow.py",
             "independent_reference": core_dir / "aci318_section_verifier.py",
             # Pointwise candidate-phi chain and independent evidence verifier.
             "balanced_phi_inputs": core_dir / "aci318_balanced.py",
@@ -175,7 +177,7 @@ class CALRCColumnNominalGate:
                 raise ValueError("tolerances must be finite and non-negative")
             input_hash = _content_hash(inputs)
             policy_hash = _file_digest(self.artifact_files["policy"])[0]
-            verifier_hash = _file_digest(self.adapter_dir / "cal_aci318_phi_verifier.py")[0] if verifier_id == _PHI_VERIFIER else _file_digest(self.adapter_dir / "cal_aci318_column_verifier.py")[0] if verifier_id == _UNIT_VERIFIER else _file_digest(self.artifact_files["verifier"])[0]
+            verifier_hash = _file_digest(self.adapter_dir / "cal_aci318_phi_verifier.py")[0] if verifier_id == _PHI_VERIFIER else _file_digest(self.adapter_dir / "cal_rc_column_slenderness_unit_verifier.py")[0] if verifier_id == _UNIT_VERIFIER else _file_digest(self.artifact_files["verifier"])[0]
             dependency_hashes = {
                 role: _file_digest(path)[0]
                 for role, path in sorted(self.dependency_files.items())
@@ -233,7 +235,7 @@ class CALRCColumnNominalGate:
                     },
                 },
                 "verifier": {"verifier_id": verifier_id,
-                             "verifier_version": _file_digest(self.adapter_dir / "cal_aci318_phi_verifier.py")[0] if verifier_id == _PHI_VERIFIER else verifier_hash,
+                             "verifier_version": verifier_hash,
                              "verifier_sha256": _file_digest(self.adapter_dir / "cal_aci318_phi_verifier.py")[0] if verifier_id == _PHI_VERIFIER else verifier_hash},
             },
         }
