@@ -13,5 +13,19 @@
     "no phi factors, axial caps, design envelope, slenderness, second-order effects, shear, detailing, or seismic checks",
     "no physical validation",
     "engineer review and approval remain mandatory"
-  ]
+  ],
+  "operations": [
+    "rc_column.nominal_cloud.reconcile",
+    "rc_column.slenderness.screen.reconcile"
+  ],
+  "slenderness_screen": {
+    "pass_condition": "independent arithmetic parity for the declared axis-specific screening inputs and output",
+    "engineering_dispositions": [
+      "SCREENED_NEGLECT",
+      "SECOND_ORDER_REQUIRED",
+      "ABSTAIN"
+    ],
+    "source_review": "ACI 318-25 interpretation remains unconfirmed; parity does not establish code compliance",
+    "downstream_release": "always blocked; screening output is not a design certificate"
+  }
 }
