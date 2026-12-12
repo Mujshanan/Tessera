@@ -32,7 +32,7 @@ class StructuralColumnCandidate(BaseModel):
         "SUCCEEDED_WITH_PROPERTIES", "SUCCEEDED_EMPTY", "PARTIAL", "FAILED"
     ]
     classification_method: Literal["IFC_SCHEMA_IS_A"] = "IFC_SCHEMA_IS_A"
-    review_status: Literal["UNREVIEWED", "REVIEWED"] = "UNREVIEWED"
+    review_status: Literal["UNREVIEWED"] = "UNREVIEWED"
 
 
 class StructuralColumnInventorySummary(BaseModel):
