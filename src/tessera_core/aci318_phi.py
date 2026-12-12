@@ -19,7 +19,7 @@ class ACI318PhiCapInput(BaseModel):
 
     phi_from_table: float = Field(gt=0.0, le=1.0, allow_inf_nan=False)
     phi_compression_controlled: float = Field(gt=0.0, le=1.0, allow_inf_nan=False)
-    nominal_axial_strength_kN: float = Field(gt=0.0, allow_inf_nan=False)
+    nominal_axial_strength_kN: float = Field(allow_inf_nan=False)
     balanced_nominal_axial_strength_kN: float = Field(gt=0.0, allow_inf_nan=False)
     one_tenth_fc_ag_kN: float = Field(gt=0.0, allow_inf_nan=False)
     nonprestressed_member: bool
