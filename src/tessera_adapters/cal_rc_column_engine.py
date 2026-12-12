@@ -20,6 +20,8 @@ _VERIFIER = "tessera.rc-column.nominal-cloud-independent-parity"
 _PHI_OPERATION = "rc_column.pointwise_phi.reconcile"
 _PHI_VERIFIER = "tessera.rc-column.pointwise-phi-independent-parity"
 _UNIT_VERIFIER = "tessera.rc-column.slenderness-unit-boundary"
+_SLENDERNESS_OPERATION = "rc_column.slenderness.screen.reconcile"
+_SLENDERNESS_VERIFIER = "tessera.rc-column.slenderness-screen-independent-parity"
 _ADAPTER_ID = "tessera.rc-column-nominal-cloud"
 _ADAPTER_VERSION = "0.1.0"
 
@@ -76,6 +78,10 @@ class CALRCColumnNominalGate:
             "slenderness_unit_contract": core_dir / "rc_column_slenderness_units.py",
             "slenderness_unit_cal_verifier": self.adapter_dir / "cal_rc_column_slenderness_unit_verifier.py",
             "slenderness_unit_workflow": self.adapter_dir / "rc_column_slenderness_unit_workflow.py",
+            "slenderness_screen_engine": core_dir / "rc_column_slenderness_screen.py",
+            "slenderness_screen_reference": core_dir / "rc_column_slenderness_screen_verifier.py",
+            "slenderness_screen_workflow": self.adapter_dir / "rc_column_slenderness_screen_workflow.py",
+            "slenderness_screen_cal_verifier": self.adapter_dir / "cal_rc_column_slenderness_screen_verifier.py",
             "independent_reference": core_dir / "aci318_section_verifier.py",
             # Pointwise candidate-phi chain and independent evidence verifier.
             "balanced_phi_inputs": core_dir / "aci318_balanced.py",
@@ -113,6 +119,7 @@ class CALRCColumnNominalGate:
             (_VERIFIER, self.artifact_files["verifier"]),
             (_PHI_VERIFIER, self.adapter_dir / "cal_aci318_phi_verifier.py"),
             (_UNIT_VERIFIER, self.adapter_dir / "cal_rc_column_slenderness_unit_verifier.py"),
+            (_SLENDERNESS_VERIFIER, self.adapter_dir / "cal_rc_column_slenderness_screen_verifier.py"),
         ):
             hashes[verifier_id] = _file_digest(path)[0]
         config = {
@@ -177,7 +184,8 @@ class CALRCColumnNominalGate:
                 raise ValueError("tolerances must be finite and non-negative")
             input_hash = _content_hash(inputs)
             policy_hash = _file_digest(self.artifact_files["policy"])[0]
-            verifier_hash = _file_digest(self.adapter_dir / "cal_aci318_phi_verifier.py")[0] if verifier_id == _PHI_VERIFIER else _file_digest(self.adapter_dir / "cal_rc_column_slenderness_unit_verifier.py")[0] if verifier_id == _UNIT_VERIFIER else _file_digest(self.artifact_files["verifier"])[0]
+            verifier_path = ({_PHI_VERIFIER: self.adapter_dir / "cal_aci318_phi_verifier.py", _UNIT_VERIFIER: self.adapter_dir / "cal_rc_column_slenderness_unit_verifier.py", _SLENDERNESS_VERIFIER: self.adapter_dir / "cal_rc_column_slenderness_screen_verifier.py"}.get(verifier_id, self.artifact_files["verifier"]))
+            verifier_hash = _file_digest(verifier_path)[0]
             dependency_hashes = {
                 role: _file_digest(path)[0]
                 for role, path in sorted(self.dependency_files.items())
@@ -196,6 +204,8 @@ class CALRCColumnNominalGate:
                 attested_files["verifier"] = self.adapter_dir / "cal_aci318_phi_verifier.py"
             elif verifier_id == _UNIT_VERIFIER:
                 attested_files["verifier"] = self.adapter_dir / "cal_rc_column_slenderness_unit_verifier.py"
+            elif verifier_id == _SLENDERNESS_VERIFIER:
+                attested_files["verifier"] = self.adapter_dir / "cal_rc_column_slenderness_screen_verifier.py"
             descriptors = []
             for role, path in sorted(attested_files.items()):
                 digest, size = _file_digest(path)
@@ -236,7 +246,7 @@ class CALRCColumnNominalGate:
                 },
                 "verifier": {"verifier_id": verifier_id,
                              "verifier_version": verifier_hash,
-                             "verifier_sha256": _file_digest(self.adapter_dir / "cal_aci318_phi_verifier.py")[0] if verifier_id == _PHI_VERIFIER else verifier_hash},
+                             "verifier_sha256": verifier_hash},
             },
         }
         response = self._request(request)
