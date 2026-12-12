@@ -68,8 +68,13 @@ class ClauseCheckResult(StrictModel):
         if self.status == "ABSTAIN" and not self.reason_code:
             raise ValueError("ABSTAIN_REQUIRES_REASON_CODE")
 
-        if self.status in {"PASS", "FAIL"} and self.ratio is None:
+        # PRECHECK rows may be binary evidence-presence/schema checks rather
+        # than demand-capacity comparisons. Their metric_name identifies the
+        # predicate; they intentionally carry no fabricated numerical ratio.
+        if self.status in {"PASS", "FAIL"} and self.ratio is None and self.category != "PRECHECK":
             raise ValueError("PASS_FAIL_REQUIRE_COMPARABLE_RATIO_AND_MARGIN")
+        if self.status == "FAIL" and self.category == "PRECHECK" and not self.reason_code:
+            raise ValueError("PRECHECK_FAILURE_REQUIRES_REASON_CODE")
 
         if self.ratio is None:
             if self.margin is not None or self.ratio_definition is not None:
