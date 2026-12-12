@@ -757,9 +757,9 @@ def test_slenderness_screen_abstention_is_preserved_even_when_parity_verifies(tm
         )
         assert result["cal"]["cal_verdict"] == "PASS"
         assert result["engineering_screen_status"] == "ABSTAIN"
-        assert result["screen_result"]["reason_codes"] == (
+        assert result["screen_result"]["reason_codes"] == [
             "SLENDERNESS_MOMENT_RATIO_LOWER_BOUND_REQUIRES_REVIEW",
-        )
+        ]
         assert result["design_release"] == "BLOCKED"
     finally:
         gate.close()
