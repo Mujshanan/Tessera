@@ -65,8 +65,12 @@ class _FakeElement:
         self._entity_type = entity_type
         self._step_id = step_id
 
-    def is_a(self):
-        return self._entity_type
+    def is_a(self, type_name=None):
+        if type_name is None:
+            return self._entity_type
+        if type_name == "IfcColumn":
+            return self._entity_type in {"IfcColumn", "IfcColumnStandardCase"}
+        return False
 
     def id(self):
         return self._step_id
@@ -82,7 +86,7 @@ def _install_fake_ifcopenshell(monkeypatch, elements, *, psets=None, pset_error=
     def get_container(element):
         if container_error:
             raise RuntimeError("synthetic containment extraction failure")
-        return None
+        return getattr(element, "_container", None)
 
     element_module.get_container = get_container
 
