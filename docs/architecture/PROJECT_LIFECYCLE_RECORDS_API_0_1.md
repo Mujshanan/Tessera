@@ -38,6 +38,7 @@ contracts.
 - EngineeringDecisionRecord
 - ChangeRecord
 - EvidenceRecord
+- RecordDependencyRecord
 
 The existing `EngineeringObject`, `Representation`, `RepresentationLink`,
 and `PropertyRecord` contracts remain the canonical cross-application
@@ -80,6 +81,26 @@ Endpoints:
 - `POST /api/v1/projects/{project_id}/engineering-decisions`
 - `POST /api/v1/projects/{project_id}/changes`
 
+
+
+## Revision dependency tracking
+
+`RecordDependencyRecord` stores a directed relationship in which the downstream
+record depends on the upstream record. Supported relationship types are
+`derived_from`, `references`, `verified_against`, and `supersedes`.
+Both endpoints must already exist in the same project. Duplicate edges and
+cycles are rejected.
+
+- `POST /api/v1/projects/{project_id}/dependencies` creates an immutable edge.
+- `GET /api/v1/projects/{project_id}/dependencies/impact/{record_id}` traverses
+  downstream dependencies and returns direct and transitive potentially
+  affected records, dependency paths, and impact depth.
+
+Impact results are advisory invalidation candidates, not automatic stale-state
+decisions. A changed structural input may affect calculations and drawings;
+the responsible workflow must still determine whether recomputation,
+re-verification, drawing revision, and human approval are required. No record
+is silently withdrawn or re-certified by this traversal.
 
 ## Evidence storage
 
@@ -131,7 +152,7 @@ injected policy.
 `tests/test_project_lifecycle_api.py` covers project creation, structural
 element registration, drawing revision linkage, inspection linkage, immutable
 revision history, duplicate IDs, mismatched project IDs, missing relationships,
-and authorization denial. Evidence tests cover bounded uploads, content-addressed retrieval, hash integrity, idempotent retries, project scoping, and document-to-blob digest matching.
+and authorization denial. Evidence tests cover bounded uploads, content-addressed retrieval, hash integrity, idempotent retries, project scoping, document-to-blob digest matching, and dependency traversal/cycle rejection.
 
 Install the API extra with the test extra:
 
