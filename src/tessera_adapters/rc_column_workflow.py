@@ -5,6 +5,7 @@ ACI design check and cannot authorize design release.
 """
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from tessera_adapters.cal_rc_column_engine import CALRCColumnNominalGate
@@ -44,9 +45,10 @@ def run_rc_column_nominal_workflow(
 ) -> dict[str, Any]:
     """Precheck, admit, calculate, independently compare, and close one CAL run.
 
-    Precheck evidence references are mandatory for execution. A missing
-    reference or a failed independent precheck comparison blocks admission.
-    The precheck establishes input readiness only, not ACI compliance.
+    Precheck references and axis-specific effective-length evidence are
+    mandatory. Both production calculations are independently recomputed
+    before admission. Geometric slenderness remains a ratio-only metric: it
+    does not classify the member or assess second-order requirements.
     """
     if precheck_evidence is None or effective_length_evidence is None:
         return {
@@ -71,7 +73,7 @@ def run_rc_column_nominal_workflow(
         lengths = (effective_length_evidence
                    if isinstance(effective_length_evidence, RCColumnEffectiveLengthEvidence)
                    else RCColumnEffectiveLengthEvidence.model_validate_json(
-                       __import__("json").dumps(effective_length_evidence, allow_nan=False)
+                       json.dumps(effective_length_evidence, allow_nan=False)
                    ))
         slenderness = evaluate_rc_column_geometric_slenderness(design, lengths)
         slenderness_reference = independently_verify_rc_column_geometric_slenderness(
