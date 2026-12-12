@@ -19,6 +19,13 @@ from tessera_core.rc_column_precheck import (
 from tessera_core.rc_column_precheck_verifier import (
     independently_recompute_rc_column_precheck,
 )
+from tessera_core.rc_column_slenderness import (
+    RCColumnEffectiveLengthEvidence,
+    evaluate_rc_column_geometric_slenderness,
+)
+from tessera_core.rc_column_slenderness_verifier import (
+    independently_verify_rc_column_geometric_slenderness,
+)
 
 
 def run_rc_column_nominal_workflow(
@@ -31,6 +38,7 @@ def run_rc_column_nominal_workflow(
     parameters: ACI318SectionParameters,
     grid: ACI318NominalInteractionGrid,
     precheck_evidence: RCColumnPrecheckEvidence | dict[str, Any] | None = None,
+    effective_length_evidence: RCColumnEffectiveLengthEvidence | dict[str, Any] | None = None,
     absolute_tolerance: float = 1e-8,
     relative_tolerance: float = 1e-9,
 ) -> dict[str, Any]:
@@ -40,12 +48,13 @@ def run_rc_column_nominal_workflow(
     reference or a failed independent precheck comparison blocks admission.
     The precheck establishes input readiness only, not ACI compliance.
     """
-    if precheck_evidence is None:
+    if precheck_evidence is None or effective_length_evidence is None:
         return {
             "workflow_status": "ABSTAINED",
             "precheck_status": "MISSING_EVIDENCE_REFERENCES",
+            "slenderness_status": "MISSING_AXIS_SPECIFIC_EFFECTIVE_LENGTH_EVIDENCE",
             "cal": {"cal_verdict": "ABSTAIN", "cal_closure_valid": False,
-                    "cal_reason": "CC-001 precheck evidence references are required"},
+                    "cal_reason": "CC-001 precheck and axis-specific effective-length evidence are required"},
             "calculation_status": "NOT_EXECUTED",
             "aci_code_compliance": "NOT_ASSESSED",
             "design_release": "BLOCKED",
@@ -56,6 +65,18 @@ def run_rc_column_nominal_workflow(
         precheck = evaluate_rc_column_precheck(design, precheck_evidence)
         reference = independently_recompute_rc_column_precheck(
             design.model_dump(mode="json"), precheck.model_dump(mode="json"),
+            absolute_tolerance=absolute_tolerance,
+            relative_tolerance=relative_tolerance,
+        )
+        lengths = (effective_length_evidence
+                   if isinstance(effective_length_evidence, RCColumnEffectiveLengthEvidence)
+                   else RCColumnEffectiveLengthEvidence.model_validate_json(
+                       __import__("json").dumps(effective_length_evidence, allow_nan=False)
+                   ))
+        slenderness = evaluate_rc_column_geometric_slenderness(design, lengths)
+        slenderness_reference = independently_verify_rc_column_geometric_slenderness(
+            design.model_dump(mode="json"), lengths.model_dump(mode="json"),
+            slenderness.model_dump(mode="json"),
             absolute_tolerance=absolute_tolerance,
             relative_tolerance=relative_tolerance,
         )
@@ -71,12 +92,15 @@ def run_rc_column_nominal_workflow(
             "engineer_approval": "REQUIRED",
         }
 
-    if precheck.summary.verdict != "PASS" or not reference["verified"]:
+    if (precheck.summary.verdict != "PASS" or not reference["verified"]
+            or not slenderness_reference["verified"]):
         return {
             "workflow_status": "ABSTAINED",
             "precheck_status": "BLOCKED",
             "precheck": precheck.model_dump(mode="json"),
             "precheck_reference": reference,
+            "slenderness": slenderness.model_dump(mode="json"),
+            "slenderness_reference": slenderness_reference,
             "cal": {"cal_verdict": "ABSTAIN", "cal_closure_valid": False,
                     "cal_reason": "CC-001 input-readiness precheck did not pass"},
             "calculation_status": "NOT_EXECUTED",
@@ -95,6 +119,9 @@ def run_rc_column_nominal_workflow(
         extra_inputs={
             "precheck_result": precheck.model_dump(mode="json"),
             "precheck_reference": reference,
+            "effective_length_evidence": lengths.model_dump(mode="json"),
+            "geometric_slenderness": slenderness.model_dump(mode="json"),
+            "geometric_slenderness_reference": slenderness_reference,
         },
         absolute_tolerance=absolute_tolerance,
         relative_tolerance=relative_tolerance,
@@ -105,6 +132,8 @@ def run_rc_column_nominal_workflow(
             "admission": admission,
             "precheck": precheck.model_dump(mode="json"),
             "precheck_reference": reference,
+            "slenderness": slenderness.model_dump(mode="json"),
+            "slenderness_reference": slenderness_reference,
             "cal": {
                 "cal_verdict": admission.get("cal_verdict", "ABSTAIN"),
                 "cal_reason": admission.get("cal_reason", "CAL admission did not succeed"),
@@ -137,6 +166,8 @@ def run_rc_column_nominal_workflow(
             "admission": admission,
             "precheck": precheck.model_dump(mode="json"),
             "precheck_reference": reference,
+            "slenderness": slenderness.model_dump(mode="json"),
+            "slenderness_reference": slenderness_reference,
             "cal": cal_result,
             "calculation_error": f"{type(exc).__name__}: {exc}",
             "calculation_status": "CALCULATION_FAILED",
@@ -161,6 +192,8 @@ def run_rc_column_nominal_workflow(
         "admission": admission,
         "precheck": precheck.model_dump(mode="json"),
         "precheck_reference": reference,
+        "slenderness": slenderness.model_dump(mode="json"),
+        "slenderness_reference": slenderness_reference,
         "nominal_cloud": cloud.model_dump(mode="json"),
         "nominal_evidence": evidence.model_dump(mode="json"),
         "cal": cal_result,
