@@ -363,6 +363,9 @@ def test_rc_column_cal_attests_full_local_execution_dependency_set(tmp_path):
             "balanced_phi_inputs", "table_phi_candidate", "axial_phi_cap_candidate",
             "pointwise_phi_composition", "pointwise_phi_independent_evidence", "pointwise_phi_cal_verifier",
             "gate_adapter", "workflow_orchestrator", "shared_cal_adapter", "sidecar_host",
+            "slenderness_unit_contract", "slenderness_unit_cal_verifier", "slenderness_unit_workflow",
+            "slenderness_screen_engine", "slenderness_screen_reference",
+            "slenderness_screen_workflow", "slenderness_screen_cal_verifier",
             "cal_package", "cal_attestation", "cal_contracts",
             "cal_external_assurance", "cal_governance", "cal_ledger",
             "dependency_manifest",
@@ -660,5 +663,102 @@ def test_slenderness_unit_boundary_is_verified_through_existing_cal_operation(tm
         assert integrity.valid
         assert [e.payload["verdict"] for e in events
                 if e.event_type == "cal.external.verified"] == ["PASS"]
+    finally:
+        gate.close()
+
+
+def test_axis_slenderness_screen_is_separately_admitted_and_independently_verified(tmp_path):
+    from tessera_adapters.cal_rc_column_engine import CALRCColumnNominalGate
+    from tessera_adapters.rc_column_slenderness_screen_workflow import (
+        run_rc_column_slenderness_screen_workflow,
+    )
+    principal = "tessera-rc-column-runtime"
+    authorization = AuthorizationService({
+        principal: AuthorizationGrant(
+            principal_id=principal,
+            operations=frozenset({
+                "rc_column.nominal_cloud.reconcile",
+                "rc_column.slenderness.screen.reconcile",
+            }),
+            scopes=frozenset({"execute"}),
+        )
+    })
+    ledger_path = tmp_path / "cal-slenderness-screen.sqlite"
+    gate = CALRCColumnNominalGate(
+        ledger_path, authorization_service=authorization, principal_id=principal,
+    )
+    try:
+        result = run_rc_column_slenderness_screen_workflow(
+            gate=gate, project_id="CC-001", revision_id="REV-A",
+            run_id="CC-001-SLENDERNESS-SCREEN-001",
+            axis_input={
+                "axis":"X", "frame_classification":"BRACED",
+                "unsupported_length_mm":3000.0, "effective_length_factor":1.0,
+                "radius_method":"RECTANGULAR_030H",
+                "dimension_in_axis_direction_mm":400.0,
+                "end_moment_1_kNm":-10.0, "end_moment_2_kNm":20.0,
+                "transverse_load_between_supports":False,
+                "source_record_id":"MODEL-X", "review_record_id":"REVIEW-X",
+            },
+        )
+        assert result["workflow_status"] == "VERIFIED_SCREEN_PARITY", result
+        assert result["admission"]["operation"] == "rc_column.slenderness.screen.reconcile"
+        assert result["admission"]["verifier_id"] == "tessera.rc-column.slenderness-screen-independent-parity"
+        assert result["screen_result"]["slenderness_ratio"] == pytest.approx(25.0)
+        assert result["screen_result"]["governing_limit"] == pytest.approx(28.0)
+        assert result["engineering_screen_status"] == "SCREENED_NEGLECT"
+        assert result["cal"]["cal_verdict"] == "PASS"
+        assert result["cal"]["cal_closure_valid"] is True
+        assert result["cal"]["evidence"]["verification_scope"] == (
+            "INDEPENDENT_SLENDERNESS_SCREEN_ARITHMETIC_PARITY"
+        )
+        assert result["aci_code_compliance"] == "NOT_ASSESSED"
+        assert result["aci_rule_source_review"] == "NOT_CONFIRMED"
+        assert result["design_release"] == "BLOCKED"
+        events, integrity = read_cal_events(ledger_path)
+        assert integrity.valid
+        assert [e.payload["verdict"] for e in events
+                if e.event_type == "cal.external.verified"] == ["PASS"]
+    finally:
+        gate.close()
+
+
+def test_slenderness_screen_abstention_is_preserved_even_when_parity_verifies(tmp_path):
+    from tessera_adapters.cal_rc_column_engine import CALRCColumnNominalGate
+    from tessera_adapters.rc_column_slenderness_screen_workflow import (
+        run_rc_column_slenderness_screen_workflow,
+    )
+    principal = "tessera-rc-column-runtime"
+    authorization = AuthorizationService({
+        principal: AuthorizationGrant(
+            principal_id=principal,
+            operations=frozenset({"rc_column.slenderness.screen.reconcile"}),
+            scopes=frozenset({"execute"}),
+        )
+    })
+    gate = CALRCColumnNominalGate(
+        tmp_path / "cal-slenderness-screen-abstain.sqlite",
+        authorization_service=authorization, principal_id=principal,
+    )
+    try:
+        result = run_rc_column_slenderness_screen_workflow(
+            gate=gate, project_id="CC-001", revision_id="REV-A",
+            run_id="CC-001-SLENDERNESS-ABSTAIN-001",
+            axis_input={
+                "axis":"X", "frame_classification":"BRACED",
+                "unsupported_length_mm":3000.0, "effective_length_factor":1.0,
+                "radius_method":"RECTANGULAR_030H",
+                "dimension_in_axis_direction_mm":400.0,
+                "end_moment_1_kNm":-20.0, "end_moment_2_kNm":20.0,
+                "transverse_load_between_supports":False,
+                "source_record_id":"MODEL-X", "review_record_id":"REVIEW-X",
+            },
+        )
+        assert result["cal"]["cal_verdict"] == "PASS"
+        assert result["engineering_screen_status"] == "ABSTAIN"
+        assert result["screen_result"]["reason_codes"] == (
+            "SLENDERNESS_MOMENT_RATIO_LOWER_BOUND_REQUIRES_REVIEW",
+        )
+        assert result["design_release"] == "BLOCKED"
     finally:
         gate.close()
