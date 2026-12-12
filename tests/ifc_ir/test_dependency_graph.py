@@ -89,3 +89,18 @@ def test_unresolved_guard_abstains():
     assert graph.inheritance_disposition(
         "L1", {}, {}, {}, {}
     ) == Disposition.ABSTAIN
+
+
+def test_unrelated_unresolved_conditional_edge_does_not_block_inheritance():
+    graph = DependencyGraph()
+    graph.add(DepEdge("L1", "geometry"))
+    graph.add(DepEdge(
+        "UNRELATED", "second_order", DepKind.CONDITIONAL,
+        Predicate("missing_guard", "numeric_gte", 0),
+        guard_deps=("missing_guard",),
+    ))
+    values = {"geometry": "g1"}
+    statuses = {"geometry": DepState.RESOLVED}
+    assert graph.inheritance_disposition(
+        "L1", values, values, statuses, statuses
+    ) == Disposition.INHERITED
