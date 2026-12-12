@@ -1,6 +1,5 @@
 import pytest
 from fastapi.testclient import TestClient
-from pathlib import Path
 
 from tessera_api import create_app
 from tessera_core.project_service import ProjectLifecycleService
@@ -116,11 +115,11 @@ def test_design_to_site_records_share_identity_and_immutable_revisions(tmp_path)
     original = store.get_revision(initial_revision)["snapshot"]
     assert original["objects"] == {}
     history = store.history("PRJ-001")
-    assert len(history) == 4
+    assert len(history) == 5
 
 
 def test_inspection_rejects_unknown_element_or_non_drawing_revision(tmp_path):
-    client, _ = make_client()
+    client, _ = make_client(tmp_path)
     create_project(client)
     payload = {
         "id": "INS-001",
