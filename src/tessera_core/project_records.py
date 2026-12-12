@@ -5,11 +5,40 @@ or project revisions; this module deliberately contains no persistence logic.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime, timezone
-from typing import Literal
+import json
+from types import MappingProxyType
+from typing import Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import (
+    AwareDatetime, BaseModel, ConfigDict, Field, field_serializer,
+    field_validator,
+)
 
+
+
+def _freeze_json(value: Any) -> Any:
+    """Validate and recursively freeze a JSON object."""
+    try:
+        json.dumps(value, allow_nan=False, ensure_ascii=False)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("value must be finite JSON-compatible data") from exc
+    if isinstance(value, dict):
+        if any(not isinstance(key, str) for key in value):
+            raise ValueError("JSON object keys must be strings")
+        return MappingProxyType({key: _freeze_json(item) for key, item in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze_json(item) for item in value)
+    return value
+
+
+def _thaw_json(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {key: _thaw_json(item) for key, item in value.items()}
+    if isinstance(value, tuple):
+        return [_thaw_json(item) for item in value]
+    return value
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
@@ -45,6 +74,15 @@ class StructuralElementRecord(RecordBase):
     grid_reference: str | None = None
     attributes: dict[str, object] = Field(default_factory=dict)
     lifecycle_status: Literal["active", "replaced", "retired"] = "active"
+
+    @field_validator("attributes", mode="before")
+    @classmethod
+    def attributes_are_frozen_json(cls, value: Any) -> Any:
+        return _freeze_json(value)
+
+    @field_serializer("attributes")
+    def serialize_attributes(self, value: Any) -> Any:
+        return _thaw_json(value)
 
 
 class DocumentRevisionRecord(RecordBase):
@@ -86,6 +124,15 @@ class InspectionRecord(RecordBase):
     ] = "planned"
     measurements: dict[str, object] = Field(default_factory=dict)
     evidence_ids: tuple[str, ...] = ()
+
+    @field_validator("measurements", mode="before")
+    @classmethod
+    def measurements_are_frozen_json(cls, value: Any) -> Any:
+        return _freeze_json(value)
+
+    @field_serializer("measurements")
+    def serialize_measurements(self, value: Any) -> Any:
+        return _thaw_json(value)
 
 
 class SiteObservationRecord(RecordBase):
