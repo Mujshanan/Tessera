@@ -178,3 +178,82 @@ def test_invalid_neutral_axis_state_fails_closed(depth, angle):
             _design(), parameters=_parameters(),
             neutral_axis_depth_mm=depth, compression_angle_rad=angle,
         )
+
+
+
+def test_nominal_interaction_cloud_matches_independent_grid_reference():
+    from tessera_core.aci318_interaction import (
+        ACI318NominalInteractionGrid,
+        generate_nominal_interaction_cloud,
+    )
+    from tessera_core.aci318_section_verifier import (
+        independently_sample_nominal_interaction_cloud,
+    )
+
+    design = _design()
+    params = _parameters()
+    depths = (50.0, 200.0, 500.0)
+    angles = (0.0, math.pi / 4, math.pi / 2)
+    grid = ACI318NominalInteractionGrid(
+        neutral_axis_depths_mm=depths,
+        compression_angles_rad=angles,
+    )
+    cloud = generate_nominal_interaction_cloud(
+        design, parameters=params, grid=grid
+    )
+    reference = independently_sample_nominal_interaction_cloud(
+        design,
+        alpha1=params.alpha1,
+        beta1=params.beta1,
+        epsilon_cu=params.epsilon_cu,
+        steel_modulus_mpa=params.steel_modulus_mpa,
+        neutral_axis_depths_mm=depths,
+        compression_angles_rad=angles,
+    )
+
+    assert cloud.status == "NOMINAL_POINT_CLOUD_NOT_DESIGN_ENVELOPE"
+    assert cloud.parameter_review_status == "UNREVIEWED"
+    assert len(cloud.points) == len(depths) * len(angles)
+    for actual, expected in zip(cloud.points, reference, strict=True):
+        assert actual.neutral_axis_depth_mm == expected["neutral_axis_depth_mm"]
+        assert actual.compression_angle_rad == expected["compression_angle_rad"]
+        for field in (
+            "pn_kN", "mnx_kNm", "mny_kNm", "concrete_pn_kN",
+            "steel_pn_kN", "compression_block_area_mm2",
+            "compression_block_centroid_x_mm",
+            "compression_block_centroid_y_mm",
+            "maximum_steel_strain", "minimum_steel_strain",
+            "maximum_tensile_steel_strain",
+        ):
+            assert getattr(actual.result, field) == pytest.approx(
+                expected[field], rel=1e-9, abs=1e-8
+            )
+
+
+def test_nominal_interaction_grid_rejects_duplicate_and_nonfinite_coordinates():
+    from pydantic import ValidationError
+
+    from tessera_core.aci318_interaction import ACI318NominalInteractionGrid
+
+    with pytest.raises(ValidationError):
+        ACI318NominalInteractionGrid(
+            neutral_axis_depths_mm=(100.0, 100.0),
+            compression_angles_rad=(0.0,),
+        )
+    with pytest.raises(ValidationError):
+        ACI318NominalInteractionGrid(
+            neutral_axis_depths_mm=(100.0,),
+            compression_angles_rad=(math.nan,),
+        )
+
+
+def test_nominal_interaction_grid_rejects_excessive_point_count():
+    from pydantic import ValidationError
+
+    from tessera_core.aci318_interaction import ACI318NominalInteractionGrid
+
+    with pytest.raises(ValidationError):
+        ACI318NominalInteractionGrid(
+            neutral_axis_depths_mm=tuple(float(i + 1) for i in range(101)),
+            compression_angles_rad=tuple(float(i) for i in range(100)),
+        )
