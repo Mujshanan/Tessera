@@ -1,0 +1,120 @@
+# RC-COLUMN-001 — Benchmark definition
+
+**Status:** Benchmark brief recorded; not yet a complete design input contract  
+**Repository milestone:** Tessera CC-001  
+**Design basis:** BS 8110-1:1997, subject to confirmation of the applicable amendments and project jurisdiction
+
+## 1. Purpose
+
+Create the first end-to-end reinforced-concrete column workflow in Tessera. The workflow must separate deterministic design calculations, an independently implemented verification path, CAL evidence integrity, and professional engineering approval.
+
+This benchmark is a software-development fixture. It is not an issued design or a statement that the column is adequate.
+
+## 2. Baseline data supplied
+
+| Parameter | Value | Unit / interpretation |
+|---|---:|---|
+| Section width | 400 | mm |
+| Section depth | 400 | mm |
+| Unsupported height | 3,300 | mm |
+| Frame classification | Braced | Assumption to substantiate |
+| End restraint | Fixed / fixed | Idealisation to substantiate |
+| Concrete strength | 30 | N/mm² characteristic cube strength, intended BS 8110 interpretation |
+| Reinforcement grade | 460 | N/mm² characteristic yield strength |
+| Longitudinal reinforcement | 8T20 | Eight 20 mm diameter bars |
+| Nominal cover | 40 | mm; intended to outer face of links, confirm |
+| Links | 8 mm at 200 | mm spacing |
+| Ultimate axial action | 1,200 | kN compression |
+| Ultimate moment about x | 90 | kNm |
+| Ultimate moment about y | 45 | kNm |
+| Ultimate shear in x | 45 | kN |
+| Ultimate shear in y | 25 | kN |
+
+The five ULS actions are intended to act simultaneously in one declared load combination. The combination identifier, action sign convention, and whether these are already factored design actions must be recorded in the frozen input.
+
+## 3. Proposed assumptions — not yet accepted as verified facts
+
+The initial brief proposes:
+
+- Effective height: 0.75 × 3,300 = 2,475 mm.
+- Braced member with both ends held in position and restrained against rotation.
+- Eight longitudinal bars arranged symmetrically: four corner bars and one bar at the midpoint of each face.
+- Nominal cover measured to the outside of the link cage.
+
+These assumptions must be explicit fields in the input contract and must be checked against the selected code provisions and actual structural restraint conditions. The effective-height factor must not be silently hard-coded.
+
+## 4. Missing information to resolve before claiming a complete design check
+
+1. Exact code edition, amendments, National Annex or jurisdictional requirements, and project design-basis identifier.
+2. End moments at both ends about both axes, or an explicitly justified moment-gradient representation, for slenderness and moment amplification checks.
+3. Confirmation of effective-height conditions and whether the stated 0.75 factor is applicable.
+4. Exact bar coordinates, orientation of the x/y axes, and link/crosstie arrangement restraining all longitudinal bars.
+5. Whether 40 mm cover is nominal cover to links, and the applicable durability, fire and execution requirements.
+6. Whether the supplied N, Mx, My, Vx and Vy are already factored ULS design actions and their load-combination identity.
+7. Any additional eccentricity, imperfections, minimum moment or construction-tolerance rules required by the selected design method.
+8. Whether shear actions are design values at the column critical section and whether biaxial shear interaction is required by the adopted method.
+9. Concrete density / aggregate assumptions or other material inputs if required by the selected provisions.
+10. Any project-specific restrictions on reinforcement ratio, spacing, confinement, lap zones or seismic detailing.
+
+A missing value must be marked as required, explicitly assumed with provenance, or shown as not applicable with justification. It must not be silently defaulted.
+
+## 5. Required computational scope
+
+The design engine and independent verifier must have separately implemented calculation paths for the declared checks. The independent verifier must not import or call the production calculation functions.
+
+The initial check inventory is:
+
+- Input and unit validation.
+- Section and reinforcement geometry validation.
+- Longitudinal reinforcement area and ratio.
+- Short-column / slender-column classification in both principal directions.
+- Minimum eccentricity and applicable additional moment requirements.
+- Axial force and uniaxial / biaxial moment resistance under the adopted BS 8110 method.
+- Shear resistance and link adequacy in both directions, including any required interaction treatment.
+- Reinforcement detailing and spacing constraints.
+- Overall disposition with governing checks and traceable calculation values.
+
+The exact equations, limits, coefficients and detailing rules must be documented against the selected code edition before implementation is treated as design-code complete.
+
+## 6. Independent verification strategy
+
+Use an independently coded reinforced-concrete section analysis (strain compatibility / equilibrium) as a numerical cross-check of section axial-force and biaxial-moment response, with independently constructed geometry and reinforcement coordinates.
+
+This independent section analysis is not, by itself, an independent implementation of every prescriptive BS 8110 provision. Slenderness, minimum eccentricity, shear and detailing checks need separate independently reviewable checks and test vectors.
+
+Predeclare tolerances and equilibrium residual limits before evaluating the benchmark. Include asymmetric and boundary test cases, not only the supplied symmetric square section.
+
+## 7. CAL evidence requirements
+
+Evidence must bind at minimum:
+
+- canonical input snapshot and units;
+- code basis and assumptions;
+- production implementation version;
+- independent verifier identity and version;
+- policy and tolerance versions;
+- calculation output and verifier output digests;
+- run, project and revision identifiers;
+- test / execution status;
+- engineer review and approval status.
+
+A changed load, geometry, material, reinforcement layout, code basis or governing assumption must invalidate affected evidence.
+
+CAL PASS means only that the registered computational verification obligations passed. It does not by itself establish code compliance, physical model adequacy or professional approval.
+
+## 8. Acceptance gates
+
+- [ ] Complete input contract; no silent defaults.
+- [ ] Code basis and equation/limit references reviewed.
+- [ ] Deterministic design engine implemented.
+- [ ] Independent section-response verifier implemented separately.
+- [ ] Separate checks for slenderness, shear and detailing.
+- [ ] Positive, negative, boundary and corrupted-output tests.
+- [ ] Evidence hash and revision invalidation tests.
+- [ ] CI passes on supported Python versions.
+- [ ] Reproducible report generated with assumptions, governing checks and explicit approval state.
+- [ ] Qualified engineer reviews the calculation method and benchmark result before any design-compliance claim.
+
+## 9. Explicit non-goals
+
+No new agent framework, UI redesign, IFC integration, optimization feature or broad architecture refactor is part of CC-001. The immediate deliverable is a headless, testable engineering workflow and its evidence package.
