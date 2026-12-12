@@ -172,8 +172,12 @@ class CALRCColumnNominalGate:
                 "policy_version": policy_hash, "verifier_version": verifier_hash,
             }
             manifest_hash = _content_hash(manifest)
+            attested_files = dict(self.artifact_files)
+            if verifier_id == _PHI_VERIFIER:
+                # Keep CAL's four-role contract, but attest the verifier actually selected.
+                attested_files["verifier"] = self.adapter_dir / "cal_aci318_phi_verifier.py"
             descriptors = []
-            for role, path in sorted(self.artifact_files.items()):
+            for role, path in sorted(attested_files.items()):
                 digest, size = _file_digest(path)
                 descriptors.append({"role": role, "path": str(path.resolve()),
                                     "sha256": digest, "size_bytes": size})
