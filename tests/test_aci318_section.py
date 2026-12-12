@@ -257,3 +257,89 @@ def test_nominal_interaction_grid_rejects_excessive_point_count():
             neutral_axis_depths_mm=tuple(float(i + 1) for i in range(101)),
             compression_angles_rad=tuple(float(i) for i in range(100)),
         )
+
+
+
+def test_nominal_cloud_evidence_is_hash_bound_and_deterministic():
+    from tessera_core.aci318_evidence import verify_nominal_interaction_cloud
+    from tessera_core.aci318_interaction import ACI318NominalInteractionGrid
+
+    design = _design()
+    params = _parameters()
+    grid = ACI318NominalInteractionGrid(
+        neutral_axis_depths_mm=(50.0, 200.0, 500.0),
+        compression_angles_rad=(0.0, math.pi / 4, math.pi / 2),
+    )
+    _, evidence_a = verify_nominal_interaction_cloud(
+        design, parameters=params, grid=grid
+    )
+    _, evidence_b = verify_nominal_interaction_cloud(
+        design, parameters=params, grid=grid
+    )
+
+    assert evidence_a == evidence_b
+    assert evidence_a.verification_status == "PASS"
+    assert evidence_a.point_count == 9
+    assert evidence_a.design_input_sha256 == design.fingerprint()
+    assert evidence_a.parameter_review_status == "UNREVIEWED"
+    assert evidence_a.calculation_status == "NOMINAL_ONLY_NOT_CODE_APPROVED"
+    assert len(evidence_a.evidence_sha256) == 64
+    assert all(len(value) == 64 for value in (
+        evidence_a.parameter_sha256,
+        evidence_a.grid_sha256,
+        evidence_a.production_output_sha256,
+        evidence_a.independent_output_sha256,
+    ))
+
+
+def test_nominal_cloud_evidence_invalidates_when_input_parameters_or_grid_change():
+    from tessera_core.aci318_evidence import verify_nominal_interaction_cloud
+    from tessera_core.aci318_interaction import ACI318NominalInteractionGrid
+
+    design = _design()
+    params = _parameters()
+    grid = ACI318NominalInteractionGrid(
+        neutral_axis_depths_mm=(100.0, 300.0),
+        compression_angles_rad=(0.0, math.pi / 2),
+    )
+    _, baseline = verify_nominal_interaction_cloud(
+        design, parameters=params, grid=grid
+    )
+
+    changed_design = design.model_copy(update={"revision_id": "CC-001-REV-B"})
+    _, changed_input_evidence = verify_nominal_interaction_cloud(
+        changed_design, parameters=params, grid=grid
+    )
+    changed_params = params.model_copy(update={"steel_modulus_mpa": 199000.0})
+    _, changed_parameter_evidence = verify_nominal_interaction_cloud(
+        design, parameters=changed_params, grid=grid
+    )
+    changed_grid = ACI318NominalInteractionGrid(
+        neutral_axis_depths_mm=(100.0, 301.0),
+        compression_angles_rad=(0.0, math.pi / 2),
+    )
+    _, changed_grid_evidence = verify_nominal_interaction_cloud(
+        design, parameters=params, grid=changed_grid
+    )
+
+    assert changed_input_evidence.design_input_sha256 != baseline.design_input_sha256
+    assert changed_input_evidence.evidence_sha256 != baseline.evidence_sha256
+    assert changed_parameter_evidence.parameter_sha256 != baseline.parameter_sha256
+    assert changed_parameter_evidence.evidence_sha256 != baseline.evidence_sha256
+    assert changed_grid_evidence.grid_sha256 != baseline.grid_sha256
+    assert changed_grid_evidence.evidence_sha256 != baseline.evidence_sha256
+
+
+def test_nominal_cloud_evidence_rejects_invalid_tolerances():
+    from tessera_core.aci318_evidence import verify_nominal_interaction_cloud
+    from tessera_core.aci318_interaction import ACI318NominalInteractionGrid
+
+    grid = ACI318NominalInteractionGrid(
+        neutral_axis_depths_mm=(100.0,),
+        compression_angles_rad=(0.0,),
+    )
+    with pytest.raises(ValueError, match="EVIDENCE_TOLERANCES"):
+        verify_nominal_interaction_cloud(
+            _design(), parameters=_parameters(), grid=grid,
+            absolute_tolerance=-1.0,
+        )
