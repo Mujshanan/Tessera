@@ -72,6 +72,42 @@ def independently_recompute_rc_column_precheck(
     mismatches = []
     if precheck_payload.get("input_fingerprint") != fingerprint:
         mismatches.append("input_fingerprint")
+    if precheck_payload.get("readiness") != "READY_FOR_ENGINEERING_CHECKS":
+        mismatches.append("precheck_readiness")
+    summary = precheck_payload.get("summary", {})
+    if summary.get("verdict") != "PASS":
+        mismatches.append("precheck_summary_verdict")
+    required_ids = {
+        "CC001.PRECHECK.INPUT_SCHEMA",
+        "CC001.PRECHECK.SECTION_GEOMETRY",
+        "CC001.PRECHECK.CODE_BASIS_REFERENCE",
+        "CC001.PRECHECK.LOAD_COMBINATION_REFERENCE",
+        "CC001.PRECHECK.RESTRAINT_MODEL_REFERENCE",
+        "CC001.PRECHECK.EFFECTIVE_HEIGHT_REFERENCE",
+        "CC001.PRECHECK.REINFORCEMENT_LAYOUT_REFERENCE",
+        "CC001.PRECHECK.COVER_BASIS_REFERENCE",
+        "CC001.PRECHECK.CONCRETE_MATERIAL_REFERENCE",
+        "CC001.PRECHECK.REINFORCEMENT_MATERIAL_REFERENCE",
+        "CC001.PRECHECK.LATERAL_RESTRAINT_DECLARATION",
+    }
+    clause_rows = precheck_payload.get("clause_results", [])
+    clause_map = {row.get("clause_id"): row for row in clause_rows}
+    if set(clause_map) != required_ids or any(
+        clause_map[item].get("status") != "PASS" for item in required_ids
+    ):
+        mismatches.append("precheck_required_clause_results")
+    for item in (
+        "CC001.PRECHECK.CODE_BASIS_REFERENCE",
+        "CC001.PRECHECK.LOAD_COMBINATION_REFERENCE",
+        "CC001.PRECHECK.RESTRAINT_MODEL_REFERENCE",
+        "CC001.PRECHECK.EFFECTIVE_HEIGHT_REFERENCE",
+        "CC001.PRECHECK.REINFORCEMENT_LAYOUT_REFERENCE",
+        "CC001.PRECHECK.COVER_BASIS_REFERENCE",
+        "CC001.PRECHECK.CONCRETE_MATERIAL_REFERENCE",
+        "CC001.PRECHECK.REINFORCEMENT_MATERIAL_REFERENCE",
+    ):
+        if not clause_map.get(item, {}).get("source_record_id"):
+            mismatches.append("precheck_source_reference:" + item)
     supplied = precheck_payload["metrics"]
     for key, expected in computed.items():
         actual = supplied.get(key)
