@@ -368,3 +368,71 @@ def test_midpoint_mesh_refinement_converges_to_gauss_reference_for_smooth_curve(
     assert errors[2] <= errors[1] + 1e-10
     assert errors[1] <= errors[0] + 1e-10
     assert errors[2] < 0.05
+
+
+def test_nonlinear_material_response_and_equilibrium_solver_recovers_state():
+    from tessera_core.rc_section_response import (
+        PiecewiseLinearCurve,
+        evaluate_section_response,
+    )
+    from tessera_core.rc_section_equilibrium import solve_section_equilibrium
+
+    design = validate(valid_column_payload())
+    concrete = PiecewiseLinearCurve((
+        (-0.002, -20.0), (0.0, 0.0), (0.001, 20.0), (0.002, 25.0)
+    ))
+    steel = PiecewiseLinearCurve((
+        (-0.02, -460.0), (-0.002, -460.0), (0.0, 0.0),
+        (0.002, 460.0), (0.02, 460.0)
+    ))
+    expected_state = (0.00035, 7.0e-7, -4.0e-7)
+    target = evaluate_section_response(
+        design,
+        concrete_curve=concrete,
+        steel_curve=steel,
+        axial_strain=expected_state[0],
+        curvature_x_per_mm=expected_state[1],
+        curvature_y_per_mm=expected_state[2],
+        fibres_x=60,
+        fibres_y=60,
+    )
+    solved = solve_section_equilibrium(
+        design,
+        concrete_curve=concrete,
+        steel_curve=steel,
+        target_axial_kN=target.axial_kN,
+        target_mx_kNm=target.mx_kNm,
+        target_my_kNm=target.my_kNm,
+        initial_state=(0.00030, 5.0e-7, -2.0e-7),
+        fibres_x=60,
+        fibres_y=60,
+    )
+    assert solved.residual_axial_kN == pytest.approx(0.0, abs=0.05)
+    assert solved.residual_mx_kNm == pytest.approx(0.0, abs=0.01)
+    assert solved.residual_my_kNm == pytest.approx(0.0, abs=0.01)
+    assert solved.iterations <= 40
+
+
+def test_equilibrium_solver_fails_closed_on_nonconvergence():
+    from tessera_core.rc_section_response import PiecewiseLinearCurve
+    from tessera_core.rc_section_equilibrium import (
+        SectionEquilibriumError,
+        solve_section_equilibrium,
+    )
+
+    design = validate(valid_column_payload())
+    concrete = PiecewiseLinearCurve(((-0.001, -20.0), (0.001, 20.0)))
+    steel = PiecewiseLinearCurve(((-0.01, -460.0), (0.01, 460.0)))
+    with pytest.raises(SectionEquilibriumError):
+        solve_section_equilibrium(
+            design,
+            concrete_curve=concrete,
+            steel_curve=steel,
+            target_axial_kN=1.0e9,
+            target_mx_kNm=1.0e9,
+            target_my_kNm=-1.0e9,
+            initial_state=(0.0001, 0.0, 0.0),
+            max_iterations=2,
+            fibres_x=12,
+            fibres_y=12,
+        )
