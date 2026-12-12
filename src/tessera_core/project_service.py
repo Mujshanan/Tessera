@@ -6,7 +6,7 @@ from typing import TypeVar
 from pydantic import BaseModel
 
 from .project_records import ProjectRecord, RecordBase, StructuralElementRecord
-from .versioning import ConcurrentUpdateError, ProjectVersionStore
+from .versioning import ProjectVersionStore
 
 RecordT = TypeVar("RecordT", bound=RecordBase)
 
@@ -20,6 +20,12 @@ class ProjectLifecycleService:
     def create_project(self, project: ProjectRecord) -> str:
         if project.id != project.project_id:
             raise ValueError("Project record id must equal project_id")
+        try:
+            self.store.branch_head(project.id)
+        except KeyError:
+            pass
+        else:
+            raise ValueError(f"Project already exists: {project.id}")
         snapshot = {
             "schema": "TESSERA-PROJECT-1.0",
             "project": project.model_dump(mode="json"),
@@ -39,13 +45,12 @@ class ProjectLifecycleService:
         return revision["snapshot"]
 
     def get_project(self, project_id: str) -> dict:
-        snapshot = self.project_snapshot(project_id)
+        head = self.store.branch_head(project_id)
+        revision = self.store.get_revision(head["revision_id"])
         return {
-            "project": snapshot["project"],
-            "revision_id": self.store.branch_head(project_id)["revision_id"],
-            "snapshot_fingerprint": self.store.get_revision(
-                self.store.branch_head(project_id)["revision_id"]
-            )["snapshot_fingerprint"],
+            "project": revision["snapshot"]["project"],
+            "revision_id": head["revision_id"],
+            "snapshot_fingerprint": revision["snapshot_fingerprint"],
         }
 
     def list_records(self, project_id: str, record_type: str | None = None) -> list[dict]:
@@ -89,19 +94,30 @@ class ProjectLifecycleService:
 
     @staticmethod
     def _validate_relationships(record: RecordBase, objects: dict) -> None:
+        def require_record(record_id: str, expected_type: str, label: str) -> dict:
+            found = objects.get(record_id)
+            if found is None or found.get("record_type") != expected_type:
+                raise ValueError(f"Unknown {label}: {record_id}")
+            return found
+
         element_id = getattr(record, "element_id", None)
         if element_id is not None:
-            element = objects.get(element_id)
-            if element is None or element.get("record_type") != "structural_element":
-                raise ValueError(f"Unknown structural element: {element_id}")
-        for element_id in getattr(record, "related_element_ids", ()):
-            element = objects.get(element_id)
-            if element is None or element.get("record_type") != "structural_element":
-                raise ValueError(f"Unknown structural element: {element_id}")
+            require_record(element_id, "structural_element", "structural element")
+        for related_id in getattr(record, "related_element_ids", ()):
+            require_record(related_id, "structural_element", "structural element")
+        for related_id in getattr(record, "related_document_revision_ids", ()):
+            require_record(related_id, "document_revision", "document revision")
         drawing_id = getattr(record, "drawing_revision_id", None)
         if drawing_id is not None:
-            drawing = objects.get(drawing_id)
-            if drawing is None or drawing.get("record_type") != "document_revision":
-                raise ValueError(f"Unknown drawing revision: {drawing_id}")
+            drawing = require_record(drawing_id, "document_revision", "drawing revision")
             if drawing.get("document_type") != "drawing":
                 raise ValueError("Inspection must reference a drawing revision")
+        inspection_id = getattr(record, "inspection_id", None)
+        if inspection_id is not None:
+            require_record(inspection_id, "inspection", "inspection")
+        observation_id = getattr(record, "observation_id", None)
+        if observation_id is not None:
+            require_record(observation_id, "site_observation", "site observation")
+        supersedes_id = getattr(record, "supersedes_revision_id", None)
+        if supersedes_id is not None:
+            require_record(supersedes_id, "document_revision", "superseded document revision")
