@@ -1,6 +1,6 @@
 # VS-002 — ACI 318 Reinforced-Concrete Column Verification
 
-**Status:** Scope specification; ACI 318-25 frozen as the initial code target; implementation not yet started  
+**Status:** Repository audit in progress; ACI 318-25 frozen as the initial code target; no ACI-compliant implementation exists yet  
 **Repository:** Tessera  
 **Branch:** `feature/vs-002-aci318-column`  
 **Parent baseline:** M1–M3 on `main`, including the governed three-member truss workflow  
@@ -28,6 +28,16 @@ Reuse the existing Tessera foundations wherever their interfaces are suitable:
 Do not rebuild the project store, workflow engine, evidence ledger, or user interface for this milestone. Do not change the CAL kernel or introduce another orchestration framework merely to support this workflow.
 
 Before coding, inspect the existing production workflow and tests, then record the exact reusable interfaces in the implementation plan.
+
+### Initial repository audit (2026-12-12)
+
+The default `main` branch contains reusable Tessera workflow, revision, evidence and CAL sidecar components. It also contains `src/tessera_core/rc_section_verifier.py`, which implements independent midpoint-fibre and 4x4 Gauss–Legendre section-resultant calculations.
+
+However, the audit found that this file imports `RCColumnDesignInput` from `tessera_core.rc_column`, while `src/tessera_core/rc_column.py` is absent from the default-branch tree. No RC-column test module or RC-column workflow integration is present in the default-branch test inventory. The existing production workflow is the governed truss workflow, not a concrete-column workflow.
+
+Therefore, the RC verifier is currently an incomplete/orphaned numerical component, not a demonstrated working column engine. Its quadrature routine is a useful candidate reference method, but it must not be treated as validated until its missing input contract is implemented, it can be imported, and independent tests pass. Do not duplicate it or claim it is already integrated with CAL.
+
+The first implementation task is to establish a tested, typed RC column input contract and restore the RC section calculation/reference pair, then integrate them through the existing workflow and CAL gates.
 
 ## 3. Initial engineering scope
 
