@@ -209,7 +209,10 @@ class ProjectLifecycleService:
             require_record(evidence_id, "evidence", "evidence record")
         evidence_id = getattr(record, "evidence_id", None)
         if evidence_id is not None:
-            require_record(evidence_id, "evidence", "evidence record")
+            evidence = require_record(evidence_id, "evidence", "evidence record")
+            document_digest = getattr(record, "sha256", None)
+            if document_digest is not None and evidence.get("sha256") != document_digest:
+                raise ValueError("Document SHA-256 does not match attached evidence")
         for related_id in getattr(record, "related_record_ids", ()):
             if related_id not in objects:
                 raise ValueError(f"Unknown related record: {related_id}")
