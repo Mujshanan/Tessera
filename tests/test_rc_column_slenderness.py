@@ -84,3 +84,46 @@ def test_square_section_has_equal_gross_section_radii():
     assert result.x_axis.radius_of_gyration_mm == pytest.approx(
         result.y_axis.radius_of_gyration_mm
     )
+
+from tessera_core.rc_column_slenderness_verifier import (
+    independently_verify_rc_column_geometric_slenderness,
+)
+
+
+def test_independent_reference_reproduces_axis_metrics():
+    design = _design()
+    evidence = _evidence(x=2300.0, y=2600.0)
+    result = evaluate_rc_column_geometric_slenderness(design, evidence)
+    reference = independently_verify_rc_column_geometric_slenderness(
+        design.model_dump(mode="json"),
+        evidence.model_dump(mode="json"),
+        result.model_dump(mode="json"),
+    )
+    assert reference["verified"] is True
+    assert reference["aci_code_compliance"] == "NOT_ASSESSED"
+
+
+def test_independent_reference_detects_tampered_slenderness_ratio():
+    design = _design()
+    evidence = _evidence()
+    result = evaluate_rc_column_geometric_slenderness(design, evidence).model_dump(mode="json")
+    result["x_axis"]["effective_length_over_radius"] += 1.0
+    reference = independently_verify_rc_column_geometric_slenderness(
+        design.model_dump(mode="json"), evidence.model_dump(mode="json"), result
+    )
+    assert reference["verified"] is False
+    assert "x_axis.effective_length_over_radius" in reference["mismatches"]
+
+
+def test_independent_reference_rejects_missing_effective_length_provenance():
+    design = _design()
+    evidence = _evidence().model_dump(mode="json")
+    evidence["x_effective_length_basis_record_id"] = ""
+    result = evaluate_rc_column_geometric_slenderness(
+        design, _evidence()
+    ).model_dump(mode="json")
+    reference = independently_verify_rc_column_geometric_slenderness(
+        design.model_dump(mode="json"), evidence, result
+    )
+    assert reference["verified"] is False
+    assert "missing_provenance:x_effective_length_basis_record_id" in reference["mismatches"]
