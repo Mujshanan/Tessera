@@ -359,3 +359,98 @@ def test_rc_column_cal_abstains_if_dependency_changes_after_admission(tmp_path, 
         assert result["cal_closure_valid"] is False
     finally:
         gate.close()
+
+
+def test_end_to_end_rc_column_nominal_workflow_produces_cal_evidence(tmp_path):
+    from math import pi
+    from test_aci318_section import _design, _parameters
+    from tessera_adapters.cal_rc_column_engine import CALRCColumnNominalGate
+    from tessera_adapters.rc_column_workflow import run_rc_column_nominal_workflow
+    from tessera_core.aci318_interaction import ACI318NominalInteractionGrid
+
+    principal = "tessera-rc-column-runtime"
+    authorization = AuthorizationService({
+        principal: AuthorizationGrant(
+            principal_id=principal,
+            operations=frozenset({"rc_column.nominal_cloud.reconcile"}),
+            scopes=frozenset({"execute"}),
+        )
+    })
+    ledger_path = tmp_path / "cc001-end-to-end.sqlite"
+    gate = CALRCColumnNominalGate(
+        ledger_path, authorization_service=authorization, principal_id=principal
+    )
+    try:
+        result = run_rc_column_nominal_workflow(
+            gate=gate,
+            project_id="CC-001",
+            revision_id="REV-A",
+            run_id="CC-001-E2E-001",
+            design=_design(),
+            parameters=_parameters(),
+            grid=ACI318NominalInteractionGrid(
+                neutral_axis_depths_mm=(50.0, 200.0, 500.0),
+                compression_angles_rad=(0.0, pi / 4, pi / 2),
+            ),
+        )
+        assert result["workflow_status"] == "VERIFIED_NOMINAL_PARITY"
+        assert result["cal"]["cal_verdict"] == "PASS"
+        assert result["cal"]["cal_closure_valid"] is True
+        assert result["nominal_evidence"]["verification_status"] == "PASS"
+        assert result["calculation_status"] == "NOMINAL_ONLY_NOT_CODE_APPROVED"
+        assert result["aci_code_compliance"] == "NOT_ASSESSED"
+        assert result["design_release"] == "BLOCKED_NOT_CODE_APPROVED"
+        events, integrity = read_cal_events(ledger_path)
+        assert integrity.valid
+        assert [e.payload["verdict"] for e in events
+                if e.event_type == "cal.external.verified"] == ["PASS"]
+    finally:
+        gate.close()
+
+
+def test_end_to_end_rc_column_workflow_closes_failed_calculation(tmp_path, monkeypatch):
+    from test_aci318_section import _design, _parameters
+    from tessera_adapters.cal_rc_column_engine import CALRCColumnNominalGate
+    import tessera_adapters.rc_column_workflow as workflow_module
+    from tessera_adapters.rc_column_workflow import run_rc_column_nominal_workflow
+    from tessera_core.aci318_interaction import ACI318NominalInteractionGrid
+
+    principal = "tessera-rc-column-runtime"
+    authorization = AuthorizationService({
+        principal: AuthorizationGrant(
+            principal_id=principal,
+            operations=frozenset({"rc_column.nominal_cloud.reconcile"}),
+            scopes=frozenset({"execute"}),
+        )
+    })
+    ledger_path = tmp_path / "cc001-failed-calculation.sqlite"
+    gate = CALRCColumnNominalGate(
+        ledger_path, authorization_service=authorization, principal_id=principal
+    )
+
+    def fail_calculation(*args, **kwargs):
+        raise RuntimeError("synthetic calculation failure")
+
+    monkeypatch.setattr(workflow_module, "verify_nominal_interaction_cloud", fail_calculation)
+    try:
+        result = run_rc_column_nominal_workflow(
+            gate=gate,
+            project_id="CC-001",
+            revision_id="REV-A",
+            run_id="CC-001-E2E-FAIL-001",
+            design=_design(),
+            parameters=_parameters(),
+            grid=ACI318NominalInteractionGrid(
+                neutral_axis_depths_mm=(100.0,),
+                compression_angles_rad=(0.0,),
+            ),
+        )
+        assert result["workflow_status"] == "FAILED"
+        assert result["cal"]["cal_verdict"] == "FAIL"
+        assert result["cal"]["cal_closure_valid"] is True
+        events, integrity = read_cal_events(ledger_path)
+        assert integrity.valid
+        assert [e.payload["verdict"] for e in events
+                if e.event_type == "cal.external.verified"] == ["FAIL"]
+    finally:
+        gate.close()
