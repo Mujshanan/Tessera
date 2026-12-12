@@ -173,7 +173,10 @@ Review is represented by immutable ReviewAssignmentRecord and ReviewDecisionReco
 - An assignment names one reviewer, one review scope, one subject record ID, and the SHA-256 fingerprint of that exact immutable record payload.
 - The fingerprint endpoint exposes the canonical record fingerprint; clients cannot substitute a different payload without a mismatch.
 - A decision must be authored by the assigned reviewer and repeat the exact subject ID and fingerprint.
+- Document and calculation revisions may explicitly supersede an earlier revision using `supersedes_revision_id`; the superseded record must belong to the same logical document/calculation.
+- Assignments and decisions are rejected for a revision with an explicit superseding descendant. The reviewer must be assigned to the current revision instead.
 - Only one decision may be recorded for an assignment. A new subject revision requires a new assignment and a new decision.
+- The system does not infer supersession from arbitrary revision labels. Producers must create the explicit supersession link when issuing a replacement revision.
 - Outcomes are accepted, rejected, or revision_requested; the decision and rationale remain append-only project history.
 - Self-review is rejected at assignment time.
 - The older engineering-decision endpoint is separately capability-gated and requires approved_by and created_by to equal the authenticated principal.
