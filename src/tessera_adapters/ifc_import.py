@@ -141,11 +141,30 @@ def _source_bytes(path: Path) -> bytes:
 
 
 def _step_entity_id(element: Any) -> str | None:
+    """Return a file-local diagnostic identifier without trusting entity access."""
     try:
         instance_id = element.id()
     except Exception:
         return None
     return f"#{instance_id}" if instance_id else None
+
+
+def _candidate_global_id(element: Any) -> tuple[str | None, bool]:
+    """Read GlobalId once; the boolean distinguishes access failure from absence."""
+    try:
+        value = getattr(element, "GlobalId", None)
+    except Exception:
+        return None, True
+    return (str(value) if value else None), False
+
+
+def _candidate_entity_type(element: Any) -> str | None:
+    """Resolve the IFC schema entity name once, returning None on parser failure."""
+    try:
+        value = element.is_a()
+    except Exception:
+        return None
+    return str(value) if value else None
 
 
 def import_ifc_file(
@@ -212,18 +231,20 @@ def import_ifc_file(
         elements = list(model.by_type("IfcElement"))
     except Exception as exc:
         raise IfcImportError("IFC_ELEMENT_ENUMERATION_FAILED") from exc
-    elements.sort(key=lambda element: (
-        getattr(element, "GlobalId", None) or "",
-        element.is_a(),
-        _step_entity_id(element) or "",
-    ))
+    # Read fragile IfcOpenShell entity attributes once and normalize failures.
+    candidates: list[tuple[Any, str | None, bool, str | None, str | None]] = []
+    for element in elements:
+        global_id, global_id_read_failed = _candidate_global_id(element)
+        entity_type = _candidate_entity_type(element)
+        candidates.append((
+            element, global_id, global_id_read_failed,
+            entity_type, _step_entity_id(element),
+        ))
+    candidates.sort(key=lambda row: (row[1] or "", row[4] or ""))
 
     # Do not choose an arbitrary winner when duplicate native identities exist.
-    ids_by_element: list[str | None] = [
-        getattr(element, "GlobalId", None) or None for element in elements
-    ]
     id_counts: dict[str, int] = {}
-    for global_id in ids_by_element:
+    for _, global_id, _, _, _ in candidates:
         if global_id:
             id_counts[global_id] = id_counts.get(global_id, 0) + 1
 
@@ -231,15 +252,25 @@ def import_ifc_file(
     exceptions: list[ExtractionException] = []
     excluded_count = 0
 
-    for element, global_id in zip(elements, ids_by_element):
-        entity_type = element.is_a()
-        step_id = _step_entity_id(element)
+    for element, global_id, global_id_read_failed, entity_type, step_id in candidates:
+        safe_entity_type = entity_type or "IfcElement"
+
+        if global_id_read_failed:
+            excluded_count += 1
+            exceptions.append(ExtractionException(
+                code="GLOBAL_ID_EXTRACTION_FAILED",
+                entity_type=safe_entity_type,
+                source_entity_id=step_id,
+                severity="BLOCKING",
+                message="IfcOpenShell could not read the entity GlobalId; no representation was created.",
+            ))
+            continue
 
         if not global_id:
             excluded_count += 1
             exceptions.append(ExtractionException(
                 code="MISSING_GLOBAL_ID",
-                entity_type=entity_type,
+                entity_type=safe_entity_type,
                 source_entity_id=step_id,
                 severity="BLOCKING",
                 message="IfcElement has no usable GlobalId; no representation was created.",
@@ -250,10 +281,21 @@ def import_ifc_file(
             excluded_count += 1
             exceptions.append(ExtractionException(
                 code="DUPLICATE_GLOBAL_ID",
-                entity_type=entity_type,
+                entity_type=safe_entity_type,
                 source_entity_id=step_id,
                 severity="BLOCKING",
                 message=f"GlobalId {global_id!r} occurs more than once; all occurrences were excluded.",
+            ))
+            continue
+
+        if entity_type is None:
+            excluded_count += 1
+            exceptions.append(ExtractionException(
+                code="ENTITY_TYPE_EXTRACTION_FAILED",
+                entity_type="IfcElement",
+                source_entity_id=step_id,
+                severity="BLOCKING",
+                message="IfcOpenShell could not resolve the IFC schema entity type; no representation was created.",
             ))
             continue
 
@@ -332,5 +374,5 @@ def import_ifc_file(
         objects=tuple(imported),
         exceptions=tuple(exceptions),
         summary=summary,
-        warnings=tuple(item.code for item in exceptions),
+        warnings=tuple(item.code for item in exceptions if item.severity == "WARNING"),
     )
