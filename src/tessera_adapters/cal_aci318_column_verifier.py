@@ -13,6 +13,14 @@ from tessera_core.rc_column_precheck import RCColumnPrecheckResult
 from tessera_core.rc_column_precheck_verifier import (
     independently_recompute_rc_column_precheck,
 )
+from tessera_core.rc_column_slenderness import (
+    RCColumnEffectiveLengthEvidence,
+    RCColumnGeometricSlendernessResult,
+    evaluate_rc_column_geometric_slenderness,
+)
+from tessera_core.rc_column_slenderness_verifier import (
+    independently_verify_rc_column_geometric_slenderness,
+)
 from tessera_core.aci318_section_verifier import independently_sample_nominal_interaction_cloud
 
 
@@ -47,6 +55,24 @@ class ACI318NominalCloudVerifier:
                 raise ValueError("independent CC-001 precheck reference failed")
             if precheck_reference != inputs["precheck_reference"]:
                 raise ValueError("CC-001 precheck reference payload mismatch")
+            lengths = RCColumnEffectiveLengthEvidence.model_validate_json(
+                json.dumps(inputs["effective_length_evidence"], allow_nan=False)
+            )
+            supplied_slenderness = RCColumnGeometricSlendernessResult.model_validate_json(
+                json.dumps(inputs["geometric_slenderness"], allow_nan=False)
+            )
+            rebuilt_slenderness = evaluate_rc_column_geometric_slenderness(design, lengths)
+            if rebuilt_slenderness != supplied_slenderness:
+                raise ValueError("CC-001 geometric slenderness production result mismatch")
+            slenderness_reference = independently_verify_rc_column_geometric_slenderness(
+                inputs["design"], inputs["effective_length_evidence"],
+                inputs["geometric_slenderness"],
+                absolute_tolerance=absolute, relative_tolerance=relative,
+            )
+            if not slenderness_reference["verified"]:
+                raise ValueError("independent CC-001 geometric slenderness reference failed")
+            if slenderness_reference != inputs["geometric_slenderness_reference"]:
+                raise ValueError("CC-001 geometric slenderness reference payload mismatch")
             cloud = output["nominal_cloud"]
             if cloud.get("status") != "NOMINAL_POINT_CLOUD_NOT_DESIGN_ENVELOPE":
                 raise ValueError("unexpected nominal cloud status")
@@ -88,6 +114,9 @@ class ACI318NominalCloudVerifier:
                 "point_count": len(points),
                 "precheck_reference_verified": True,
                 "precheck_scope": "INPUT_READINESS_ONLY_NOT_CODE_COMPLIANCE",
+                "geometric_slenderness_reference_verified": True,
+                "geometric_slenderness_scope": "GEOMETRIC_RATIO_ONLY_NOT_ACI_COMPLIANCE",
+                "second_order_requirement": "NOT_ASSESSED",
                 "absolute_tolerance": absolute,
                 "relative_tolerance": relative,
                 "input_hash": task.input_hash,
