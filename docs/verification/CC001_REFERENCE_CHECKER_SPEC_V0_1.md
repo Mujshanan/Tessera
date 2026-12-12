@@ -70,7 +70,9 @@ A slenderness threshold used to decide whether second-order effects may be negle
 ## 6. Golden-vector acceptance criteria
 
 The initial contract tests cover:
-1. explicit units and rejection of non-finite quantities;
+1. five synthetic CAL-GV-ACI318-25-COL golden vectors: clean PASS, multiple FAIL, exact-limit PASS, ABSTAIN-over-FAIL, and equal-margin deterministic tie-break;
+2. order-invariance for the multiple-failure and equal-margin vectors;
+3. explicit units and rejection of non-finite quantities;
 2. ratio/margin consistency and compatible demand/capacity units;
 3. deterministic governing-failure and tightest-pass selection;
 4. required ABSTAIN overriding FAIL without erasing the failure finding;
