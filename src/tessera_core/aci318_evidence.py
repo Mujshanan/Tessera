@@ -104,7 +104,7 @@ def verify_nominal_interaction_cloud(
             reference_value = float(reference[name])
             if not math.isfinite(actual_value) or not math.isfinite(reference_value):
                 passed = False
-                error = math.inf
+                error = 1e308
             else:
                 error = abs(actual_value - reference_value)
                 allowance = absolute_tolerance + relative_tolerance * max(
