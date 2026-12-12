@@ -11,7 +11,6 @@ from cal.external_assurance import ExternalAssuranceService, serve_stdio
 from tessera_adapters.cal_truss_verifier import TrussVerifier
 from tessera_adapters.cal_aci318_column_verifier import ACI318NominalCloudVerifier
 from tessera_adapters.cal_aci318_phi_verifier import ACI318PointwisePhiVerifier
-from tessera_adapters.cal_rc_column_slenderness_unit_verifier import RCColumnSlendernessUnitVerifier
 
 
 def main() -> None:
@@ -31,15 +30,12 @@ def main() -> None:
     truss = TrussVerifier()
     column = ACI318NominalCloudVerifier()
     pointwise_phi = ACI318PointwisePhiVerifier()
-    slenderness_units = RCColumnSlendernessUnitVerifier()
     digests = config.get("verifier_sha256_by_id", {})
     truss.verifier_sha256 = digests.get(truss.verifier_id, config.get("verifier_sha256", ""))
     column.verifier_sha256 = digests.get(column.verifier_id, "")
     pointwise_phi.verifier_sha256 = digests.get(pointwise_phi.verifier_id, "")
-    slenderness_units.verifier_sha256 = digests.get(slenderness_units.verifier_id, "")
     verifiers = {truss.verifier_id: truss, column.verifier_id: column,
-                 pointwise_phi.verifier_id: pointwise_phi,
-                 slenderness_units.verifier_id: slenderness_units}
+                 pointwise_phi.verifier_id: pointwise_phi}
     ledger = EvidenceLedger(config["ledger_path"])
     service = ExternalAssuranceService(
         ledger=ledger,
