@@ -91,6 +91,11 @@ def _install_fake_ifcopenshell(monkeypatch, elements, *, psets=None, pset_error=
         return getattr(element, "_container", None)
 
     element_module.get_container = get_container
+    unit_module = ModuleType("ifcopenshell.util.unit")
+    unit_module.calculate_unit_scale = lambda model: 0.001
+    unit_module.get_project_unit = lambda model, unit_type: type("Unit", (), {"Name": "METRE", "Prefix": "MILLI"})()
+    placement_module = ModuleType("ifcopenshell.util.placement")
+    placement_module.get_local_placement = lambda placement: placement
 
     def get_psets(element, should_inherit=True):
         if pset_error:
@@ -117,9 +122,13 @@ def _install_fake_ifcopenshell(monkeypatch, elements, *, psets=None, pset_error=
     package.open = fake_open
     package.util = util_package
     util_package.element = element_module
+    util_package.unit = unit_module
+    util_package.placement = placement_module
     monkeypatch.setitem(sys.modules, "ifcopenshell", package)
     monkeypatch.setitem(sys.modules, "ifcopenshell.util", util_package)
     monkeypatch.setitem(sys.modules, "ifcopenshell.util.element", element_module)
+    monkeypatch.setitem(sys.modules, "ifcopenshell.util.unit", unit_module)
+    monkeypatch.setitem(sys.modules, "ifcopenshell.util.placement", placement_module)
 
 
 def test_missing_global_id_is_blocking_and_accounted_for(tmp_path, monkeypatch):
