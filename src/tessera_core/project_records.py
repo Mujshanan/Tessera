@@ -8,17 +8,11 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import AwareDatetime, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, ConfigDict, Field
 
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-class ImmutableRecord:
-    """Shared immutable, closed-world Pydantic configuration."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
 
 
 from pydantic import BaseModel
