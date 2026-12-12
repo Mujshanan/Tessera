@@ -557,3 +557,109 @@ def test_review_assignment_rejects_self_review_and_wrong_fingerprint(tmp_path):
         headers=headers(), json={**base, "assigned_reviewer": "engineer-1"},
     )
     assert self_review.status_code == 409
+
+
+def test_review_decision_is_rejected_after_document_revision_is_superseded(tmp_path):
+    client, _ = make_client(tmp_path)
+    create_project(client)
+
+    first_revision = {
+        "id": "DWG-REV-STALE-R01",
+        "project_id": "PRJ-001",
+        "created_by": "engineer-1",
+        "document_id": "DWG-REV-STALE",
+        "revision": "R01",
+        "document_type": "drawing",
+        "title": "Column reinforcement detail",
+        "sha256": "1" * 64,
+        "status": "in_review",
+    }
+    created = client.post(
+        "/api/v1/projects/PRJ-001/document-revisions",
+        headers=headers(), json=first_revision,
+    )
+    assert created.status_code == 201, created.text
+
+    fingerprint = client.get(
+        "/api/v1/projects/PRJ-001/records/DWG-REV-STALE-R01/fingerprint",
+        headers=headers(),
+    ).json()["fingerprint"]
+    assignment = {
+        "id": "REV-STALE-ASSIGN",
+        "project_id": "PRJ-001",
+        "created_by": "engineer-1",
+        "subject_record_id": "DWG-REV-STALE-R01",
+        "subject_fingerprint": fingerprint,
+        "assigned_reviewer": "checker-1",
+        "review_scope": "engineering_approval",
+    }
+    assigned = client.post(
+        "/api/v1/projects/PRJ-001/review-assignments",
+        headers=headers(), json=assignment,
+    )
+    assert assigned.status_code == 201, assigned.text
+
+    second_revision = {
+        **first_revision,
+        "id": "DWG-REV-STALE-R02",
+        "revision": "R02",
+        "supersedes_revision_id": "DWG-REV-STALE-R01",
+        "sha256": "2" * 64,
+    }
+    superseded = client.post(
+        "/api/v1/projects/PRJ-001/document-revisions",
+        headers=headers(), json=second_revision,
+    )
+    assert superseded.status_code == 201, superseded.text
+
+    decision = {
+        "id": "REV-STALE-DECISION",
+        "project_id": "PRJ-001",
+        "created_by": "checker-1",
+        "assignment_id": "REV-STALE-ASSIGN",
+        "subject_record_id": "DWG-REV-STALE-R01",
+        "subject_fingerprint": fingerprint,
+        "outcome": "accepted",
+        "rationale": "Attempted approval of a superseded drawing revision.",
+    }
+    rejected = client.post(
+        "/api/v1/projects/PRJ-001/review-decisions",
+        headers={"X-Tessera-Principal": "checker-1"},
+        json=decision,
+    )
+    assert rejected.status_code == 409
+    assert "superseded" in rejected.json()["detail"]
+
+
+def test_superseding_revision_must_share_logical_document_identity(tmp_path):
+    client, _ = make_client(tmp_path)
+    create_project(client)
+    original = {
+        "id": "DWG-IDENTITY-R01",
+        "project_id": "PRJ-001",
+        "created_by": "engineer-1",
+        "document_id": "DWG-IDENTITY",
+        "revision": "R01",
+        "document_type": "drawing",
+        "title": "Original detail",
+        "sha256": "1" * 64,
+        "status": "in_review",
+    }
+    assert client.post(
+        "/api/v1/projects/PRJ-001/document-revisions",
+        headers=headers(), json=original,
+    ).status_code == 201
+    unrelated = {
+        **original,
+        "id": "DWG-OTHER-R02",
+        "document_id": "DWG-OTHER",
+        "revision": "R02",
+        "supersedes_revision_id": "DWG-IDENTITY-R01",
+        "sha256": "2" * 64,
+    }
+    response = client.post(
+        "/api/v1/projects/PRJ-001/document-revisions",
+        headers=headers(), json=unrelated,
+    )
+    assert response.status_code == 409
+    assert "same logical record" in response.json()["detail"]
