@@ -220,3 +220,44 @@ def test_directional_balanced_inputs_are_used_for_each_cloud_angle():
                 (pn - threshold) / (balanced_pn - threshold)
             )
             assert actual.axial_cap.phi_axial_cap == pytest.approx(expected_cap)
+
+def test_directional_balanced_inputs_must_cover_every_cloud_angle():
+    design = _design()
+    params = ACI318SectionParameters(
+        alpha1=0.80,
+        beta1=0.75,
+        epsilon_cu=0.003,
+        steel_modulus_mpa=200000.0,
+        parameter_source="SYNTHETIC-NOT-ACI-CODE-VALUES",
+        review_status="UNREVIEWED",
+    )
+    partial = (
+        derive_aci318_balanced_phi_inputs_candidate(
+            design, parameters=params, compression_angle_rad=0.0
+        ),
+    )
+    with pytest.raises(ValueError, match="MISSING_DIRECTIONAL_BALANCED_INPUT"):
+        evaluate_aci318_25_cloud_phi_candidate(
+            _cloud(),
+            assumptions=_assumptions(directional_balanced_inputs=partial),
+        )
+
+
+def test_duplicate_directional_balanced_angles_are_rejected():
+    design = _design()
+    params = ACI318SectionParameters(
+        alpha1=0.80,
+        beta1=0.75,
+        epsilon_cu=0.003,
+        steel_modulus_mpa=200000.0,
+        parameter_source="SYNTHETIC-NOT-ACI-CODE-VALUES",
+        review_status="UNREVIEWED",
+    )
+    item = derive_aci318_balanced_phi_inputs_candidate(
+        design, parameters=params, compression_angle_rad=0.0
+    )
+    with pytest.raises(ValueError, match="DUPLICATE_DIRECTIONAL_BALANCED"):
+        evaluate_aci318_25_cloud_phi_candidate(
+            _cloud(),
+            assumptions=_assumptions(directional_balanced_inputs=(item, item)),
+        )
