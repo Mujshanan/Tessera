@@ -29,6 +29,36 @@ def read_cal_events(path):
     return events, integrity
 
 
+
+
+def rc_column_precheck_extra_inputs(design):
+    from tessera_core.rc_column_precheck import evaluate_rc_column_precheck
+    from tessera_core.rc_column_precheck_verifier import (
+        independently_recompute_rc_column_precheck,
+    )
+
+    evidence = {
+        "code_basis_record_id": "SYNTHETIC-CODE-BASIS",
+        "load_combination_record_id": "SYNTHETIC-LOAD-COMBINATION",
+        "restraint_model_record_id": "SYNTHETIC-RESTRAINT-MODEL",
+        "effective_height_record_id": "SYNTHETIC-EFFECTIVE-HEIGHT",
+        "reinforcement_layout_record_id": "SYNTHETIC-REINFORCEMENT-LAYOUT",
+        "cover_basis_record_id": "SYNTHETIC-COVER-BASIS",
+        "concrete_material_record_id": "SYNTHETIC-CONCRETE-MATERIAL",
+        "reinforcement_material_record_id": "SYNTHETIC-STEEL-MATERIAL",
+    }
+    result = evaluate_rc_column_precheck(design, evidence)
+    reference = independently_recompute_rc_column_precheck(
+        design.model_dump(mode="json"), result.model_dump(mode="json")
+    )
+    assert result.summary.verdict == "PASS"
+    assert reference["verified"] is True
+    return {
+        "precheck_result": result.model_dump(mode="json"),
+        "precheck_reference": reference,
+    }
+
+
 def test_structural_workflow_admits_before_solver_and_closes_sidecar_runs(tmp_path):
     store = ProjectVersionStore(str(tmp_path / "tessera.sqlite"))
     revision = store.create_project("CAL-GOVERNED-TRUSS", make_truss_snapshot())
@@ -196,6 +226,7 @@ def test_cal_rc_column_nominal_cloud_has_independent_parity_and_closed_ledger(tm
             design=design.model_dump(mode="json"),
             parameters=parameters.model_dump(mode="json"),
             grid=grid.model_dump(mode="json"),
+            extra_inputs=rc_column_precheck_extra_inputs(design),
         )
         assert admission["status"] == "ADMITTED", admission
         cloud = generate_nominal_interaction_cloud(
@@ -256,6 +287,7 @@ def test_cal_rc_column_gate_fails_closed_when_nominal_cloud_is_corrupted(tmp_pat
             design=design.model_dump(mode="json"),
             parameters=parameters.model_dump(mode="json"),
             grid=grid.model_dump(mode="json"),
+            extra_inputs=rc_column_precheck_extra_inputs(design),
         )
         assert admission["status"] == "ADMITTED", admission
         cloud = generate_nominal_interaction_cloud(
@@ -293,7 +325,8 @@ def test_rc_column_cal_attests_full_local_execution_dependency_set(tmp_path):
         assert set(gate.artifact_files) == {"solver", "verifier", "policy", "configuration"}
         required_dependencies = {
             "solver", "verifier", "policy", "configuration",
-            "section_kernel", "design_input_contract", "independent_reference",
+            "section_kernel", "design_input_contract", "precheck_engine",
+            "precheck_reference", "independent_reference",
             "balanced_phi_inputs", "table_phi_candidate", "axial_phi_cap_candidate",
             "pointwise_phi_composition", "pointwise_phi_independent_evidence", "pointwise_phi_cal_verifier",
             "gate_adapter", "workflow_orchestrator", "shared_cal_adapter", "sidecar_host",
@@ -342,6 +375,7 @@ def test_rc_column_cal_abstains_if_dependency_changes_after_admission(tmp_path, 
             design=design.model_dump(mode="json"),
             parameters=parameters.model_dump(mode="json"),
             grid=grid.model_dump(mode="json"),
+            extra_inputs=rc_column_precheck_extra_inputs(design),
         )
         assert admission["status"] == "ADMITTED", admission
 
