@@ -9,6 +9,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from tessera_core.aci318_balanced import ACI318BalancedPhiInputs
+
 from tessera_core.aci318_interaction import ACI318NominalInteractionCloud
 from tessera_core.aci318_phi import (
     ACI318PhiCapInput,
@@ -32,6 +34,7 @@ class ACI318PointDesignPhiInput(BaseModel):
     use_compression_controlled_phi_in_transition: bool
     balanced_nominal_axial_strength_kN: float = Field(gt=0.0, allow_inf_nan=False)
     one_tenth_fc_ag_kN: float = Field(gt=0.0, allow_inf_nan=False)
+    directional_balanced_inputs: tuple[ACI318BalancedPhiInputs, ...] = ()
     nonprestressed_member: bool
 
 
@@ -74,12 +77,24 @@ def evaluate_aci318_25_cloud_phi_candidate(
         raise ValueError("NOMINAL_INTERACTION_CLOUD_MUST_NOT_BE_EMPTY")
 
     rows = []
+    directional = {item.compression_angle_rad: item for item in assumptions.directional_balanced_inputs}
+    if len(directional) != len(assumptions.directional_balanced_inputs):
+        raise ValueError("DUPLICATE_DIRECTIONAL_BALANCED_COMPRESSION_ANGLE")
+
     for index, point in enumerate(cloud.points):
         section = point.result
+        balanced = None
+        if assumptions.directional_balanced_inputs:
+            balanced = directional.get(point.compression_angle_rad)
+            if balanced is None:
+                raise ValueError("MISSING_DIRECTIONAL_BALANCED_INPUT_FOR_COMPRESSION_ANGLE")
+        yield_strain_limit = balanced.yield_strain_limit_candidate if balanced is not None else assumptions.yield_strain_limit
+        balanced_axial_strength = balanced.balanced_nominal_axial_strength_kN_candidate if balanced is not None else assumptions.balanced_nominal_axial_strength_kN
+        one_tenth_fc_ag = balanced.one_tenth_fc_ag_kN_candidate if balanced is not None else assumptions.one_tenth_fc_ag_kN
         table_phi = evaluate_aci318_25_table_phi_candidate(
             ACI318TablePhiInput(
                 net_tensile_strain=section.maximum_tensile_steel_strain,
-                yield_strain_limit=assumptions.yield_strain_limit,
+                yield_strain_limit=yield_strain_limit,
                 transverse_reinforcement=assumptions.transverse_reinforcement,
                 use_compression_controlled_phi_in_transition=(
                     assumptions.use_compression_controlled_phi_in_transition
@@ -93,10 +108,8 @@ def evaluate_aci318_25_cloud_phi_candidate(
                     table_phi.compression_controlled_phi
                 ),
                 nominal_axial_strength_kN=section.pn_kN,
-                balanced_nominal_axial_strength_kN=(
-                    assumptions.balanced_nominal_axial_strength_kN
-                ),
-                one_tenth_fc_ag_kN=assumptions.one_tenth_fc_ag_kN,
+                balanced_nominal_axial_strength_kN=balanced_axial_strength,
+                one_tenth_fc_ag_kN=one_tenth_fc_ag,
                 nonprestressed_member=assumptions.nonprestressed_member,
                 axial_compression=section.pn_kN > 0.0,
             )
