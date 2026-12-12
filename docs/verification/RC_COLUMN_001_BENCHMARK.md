@@ -94,6 +94,19 @@ The official ACI table of contents identifies the following primary locations fo
 
 These are chapter-level navigation references from ACI's published table of contents, not a substitute for reviewing the operative SI code clauses, tables, equations, exceptions and commentary. The implementation traceability register must record exact subclause identifiers and the source edition/page reviewed by the engineer.
 
+## 5.2 First ACI-oriented section module — implementation boundary
+
+A new parameterized section module calculates nominal Pn, Mnx and Mny for one specified neutral-axis depth and compression direction. It:
+- clips the rectangular section to the specified equivalent compression-block region;
+- integrates the uniform concrete block using its polygon area and centroid;
+- calculates bar strains from plane-section compatibility;
+- applies an elastic-perfectly-plastic steel law capped at the supplied fy;
+- subtracts displaced concrete for bars located inside the block; and
+- reports steel strain extrema for later strength-reduction classification.
+
+The module requires explicit alpha1, beta1, epsilon_cu and steel modulus inputs, with source and review status. It contains no default ACI numerical parameters. Current tests use synthetic, unreviewed parameters solely to test geometry, resultant assembly and parity with the independent verifier.
+
+This is an initial nominal section-response kernel, not an ACI 318-25 design check. Before it can be used for code design, a qualified engineer must verify the exact ACI CODE-318-25 SI assumptions and applicability against the licensed text, including all material/strain conditions and relevant limits. No strength-reduction factor, maximum axial strength limit, design interaction envelope, slenderness, second-order effects, shear, tie detailing or seismic checks are included.
 ## 6. Independent verification strategy
 
 Use an independently coded reinforced-concrete section analysis (strain compatibility / equilibrium) as a numerical cross-check of section axial-force and biaxial-moment response, with independently constructed geometry and reinforcement coordinates.
