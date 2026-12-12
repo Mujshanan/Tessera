@@ -133,3 +133,27 @@ The effective length for each axis is an explicit input with separate basis-reco
 **Strict limitation:** this is a geometric metric only. It does not apply an ACI slenderness threshold, decide whether second-order effects may be neglected, calculate effective stiffness or Euler critical load, apply moment magnification, or issue a structural PASS/FAIL. Its classification is fixed to `NOT_ASSESSED_CODE_LIMIT_SOURCE_REQUIRED`, and second-order requirement is `NOT_ASSESSED`. The effective-length reference IDs establish presence only, not authenticity or engineering correctness. The nominal workflow now requires explicit axis-specific effective-length evidence, stores the production geometric result and independent reference in the CAL admission input, and the CAL-side verifier reconstructs both before accepting the nominal-cloud parity result. The geometric evaluator and independent reference are included in the CAL execution dependency fingerprint. These values are synthetic in the integration tests and do not establish a valid effective-length factor or a design classification.
 
 The next code-dependent step remains blocked until the applicable ACI 318-25 SI provisions and their applicability are reviewed. In particular, no ACI slenderness threshold, sway/nonsway classification, effective stiffness, Euler critical load, moment magnification, or total second-order moment cap has been implemented. The next implementation must establish frame classification, axis-specific restraint/effective-length basis, end-moment conventions, load-combination alignment, and all stated exceptions from reviewed source requirements. The candidate STAB-01 through STAB-04 entries remain unverified and must not drive design decisions.
+
+
+## 6B. Stability input and applicability contracts (v0.1)
+
+Files:
+- `tessera_core/rc_column_stability_contracts.py`
+- `tests/test_rc_column_stability_contracts.py`
+
+The stability contract layer records:
+- axis-specific effective lengths and their independent basis-record identifiers;
+- axis-specific end moments, declared sign-convention category and common load-combination identity;
+- frame classification and its source record;
+- story/global stability model provenance;
+- code edition, SI basis, jurisdiction/amendment statement, source-record digest and errata-review record;
+- a reviewed applicability disposition and rationale for each required stability clause.
+
+The current required clause identifiers are §6.2.5.1, §6.2.5.3, §6.6.4.4.4, §6.6.4.5 and §6.6.4.6, represented by stable internal identifiers. These identifiers are traceability keys, not assertions that the clause interpretation or applicability has been approved.
+
+The gate checks design/evidence fingerprint agreement, axis identity, effective-length and basis-record agreement, end-moment agreement with the design snapshot, frame classification, global-model provenance, load-combination alignment, jurisdiction basis, complete clause review coverage, and explicit applicability dispositions. Its outcomes are:
+- `READY_FOR_EQUATION_REVIEW`: all required reviews and input bindings are present and no unresolved disposition remains;
+- `ABSTAIN`: missing reviews, unresolved applicability, or inconsistent evidence;
+- `NOT_APPLICABLE`: every required clause has an explicit reviewed NOT_APPLICABLE disposition.
+
+**Boundary:** READY is not an ACI compliance verdict and does not authorize a design PASS. The contract does not calculate slenderness limits, effective stiffness, Euler critical loads, moment magnifiers, sway stability indices, or second-order moment caps. The reviewer/source record IDs establish traceability assertions only; source authenticity and technical correctness require qualified review. No stability equation is implemented by this change.
