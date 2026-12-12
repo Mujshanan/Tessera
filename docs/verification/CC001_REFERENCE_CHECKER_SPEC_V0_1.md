@@ -120,6 +120,7 @@ The first release remains an R&D reference checker until all mandatory checks, i
 
 Files:
 - `tessera_core/rc_column_slenderness.py`
+- `tessera_core/rc_column_slenderness_verifier.py`
 - `tests/test_rc_column_slenderness.py`
 
 The initial slenderness step computes the gross-rectangle radii of gyration and axis-specific geometric ratios from explicitly supplied effective lengths:
@@ -129,6 +130,6 @@ The initial slenderness step computes the gross-rectangle radii of gyration and 
 
 The effective length for each axis is an explicit input with separate basis-record references. The module does not derive effective length from the unsupported height, assume a k-factor, or copy the single effective-height field into both axes.
 
-**Strict limitation:** this is a geometric metric only. It does not apply an ACI slenderness threshold, decide whether second-order effects may be neglected, calculate effective stiffness or Euler critical load, apply moment magnification, or issue a structural PASS/FAIL. Its classification is fixed to `NOT_ASSESSED_CODE_LIMIT_SOURCE_REQUIRED`, and second-order requirement is `NOT_ASSESSED`. The effective-length reference IDs establish presence only, not authenticity or engineering correctness.
+**Strict limitation:** this is a geometric metric only. It does not apply an ACI slenderness threshold, decide whether second-order effects may be neglected, calculate effective stiffness or Euler critical load, apply moment magnification, or issue a structural PASS/FAIL. Its classification is fixed to `NOT_ASSESSED_CODE_LIMIT_SOURCE_REQUIRED`, and second-order requirement is `NOT_ASSESSED`. The effective-length reference IDs establish presence only, not authenticity or engineering correctness. The nominal workflow now requires explicit axis-specific effective-length evidence, stores the production geometric result and independent reference in the CAL admission input, and the CAL-side verifier reconstructs both before accepting the nominal-cloud parity result. The geometric evaluator and independent reference are included in the CAL execution dependency fingerprint. These values are synthetic in the integration tests and do not establish a valid effective-length factor or a design classification.
 
-The next code-dependent step remains blocked until the exact ACI 318-25 SI provisions and applicability are checked against the licensed edition, including the frame classification, axis-specific restraint/effective-length basis, end-moment conventions, and all stated exceptions. The candidate STAB-01 through STAB-04 entries remain unverified and must not drive design decisions.
+The next code-dependent step remains blocked until the applicable ACI 318-25 SI provisions and their applicability are reviewed. In particular, no ACI slenderness threshold, sway/nonsway classification, effective stiffness, Euler critical load, moment magnification, or total second-order moment cap has been implemented. The next implementation must establish frame classification, axis-specific restraint/effective-length basis, end-moment conventions, load-combination alignment, and all stated exceptions from reviewed source requirements. The candidate STAB-01 through STAB-04 entries remain unverified and must not drive design decisions.
