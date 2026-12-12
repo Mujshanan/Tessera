@@ -1,6 +1,7 @@
 """Independent CAL verifier for the bounded RC-column nominal-cloud operation."""
 from __future__ import annotations
 
+import json
 import math
 from typing import Any, Mapping
 
@@ -18,8 +19,8 @@ class ACI318NominalCloudVerifier:
     def verify(self, task: TaskSpec, output: Mapping[str, Any]) -> VerificationResult:
         try:
             inputs = task.inputs
-            design = RCColumnDesignInput.model_validate(inputs["design"])
-            parameters = ACI318SectionParameters.model_validate(inputs["parameters"])
+            design = RCColumnDesignInput.model_validate_json(json.dumps(inputs["design"], allow_nan=False))
+            parameters = ACI318SectionParameters.model_validate_json(json.dumps(inputs["parameters"], allow_nan=False))
             grid_data = dict(inputs["grid"])
             grid_data["neutral_axis_depths_mm"] = tuple(grid_data["neutral_axis_depths_mm"])
             grid_data["compression_angles_rad"] = tuple(grid_data["compression_angles_rad"])
