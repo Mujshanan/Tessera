@@ -65,7 +65,7 @@ def make_model(**overrides):
 
 def test_three_member_truss_model_is_valid_and_uses_explicit_si_units():
     model = make_model()
-    assert model.schema == "TESSERA-STRUCTURAL-IR-0.1"
+    assert model.schema_version == "TESSERA-STRUCTURAL-IR-0.1"
     assert model.units == "SI"
     assert model.model_type == "PLANAR_TRUSS"
     assert len(model.nodes) == 3
@@ -76,7 +76,7 @@ def test_three_member_truss_model_is_valid_and_uses_explicit_si_units():
 def test_model_serializes_to_json_compatible_dictionary():
     model = make_model()
     payload = model.to_json_dict()
-    assert payload["revision_id"] == "REV-001"
+    assert payload["schema"] == "TESSERA-STRUCTURAL-IR-0.1"\n    assert payload["revision_id"] == "REV-001"
     assert payload["nodes"][2] == {"id": "N3", "x_m": 2.0, "y_m": 3.0}
     assert payload["materials"][0]["elastic_modulus_pa"] == 200e9
 
