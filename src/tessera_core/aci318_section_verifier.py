@@ -175,3 +175,42 @@ def compare_aci_nominal_section(
         if difference > allowance:
             result["passed"] = False
     return result
+
+
+
+def independently_sample_nominal_interaction_cloud(
+    design: Any,
+    *,
+    alpha1: float,
+    beta1: float,
+    epsilon_cu: float,
+    steel_modulus_mpa: float,
+    neutral_axis_depths_mm: tuple[float, ...],
+    compression_angles_rad: tuple[float, ...],
+) -> list[dict[str, float]]:
+    """Independently sample the caller's depth-angle Cartesian product."""
+    if not neutral_axis_depths_mm or not compression_angles_rad:
+        raise ValueError("VERIFY_EMPTY_INTERACTION_GRID")
+    if len(neutral_axis_depths_mm) * len(compression_angles_rad) > 10000:
+        raise ValueError("VERIFY_INTERACTION_GRID_TOO_LARGE")
+    if len(set(neutral_axis_depths_mm)) != len(neutral_axis_depths_mm):
+        raise ValueError("VERIFY_DUPLICATE_INTERACTION_DEPTH")
+    if len(set(compression_angles_rad)) != len(compression_angles_rad):
+        raise ValueError("VERIFY_DUPLICATE_INTERACTION_ANGLE")
+
+    sampled: list[dict[str, float]] = []
+    for depth in neutral_axis_depths_mm:
+        for angle in compression_angles_rad:
+            row = independently_evaluate_aci_nominal_section(
+                design,
+                alpha1=alpha1,
+                beta1=beta1,
+                epsilon_cu=epsilon_cu,
+                steel_modulus_mpa=steel_modulus_mpa,
+                neutral_axis_depth_mm=depth,
+                compression_angle_rad=angle,
+            )
+            row["neutral_axis_depth_mm"] = depth
+            row["compression_angle_rad"] = angle
+            sampled.append(row)
+    return sampled
