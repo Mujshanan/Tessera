@@ -77,6 +77,9 @@ def extract_two_layer_contract(
     node("opensees_result", "REQUIRES_CURRENT_RUN_EVIDENCE")
     node("cross_solver_tolerance", (1e-10, 1e-5, 1e-5), DepKind.CONFIG)
 
+    # The L1 certificate identity is a value-bearing dependency of L2.
+    # This digest changes when any canonical StructuralIR input changes.
+    values[l1] = ir.structural_ir_hash()
     # L2 depends on the L1 certificate, not directly on every L1 input.
     graph.add(DepEdge(l2, l1))
     values["allowable_disp"] = acceptance.allowable_disp_m
