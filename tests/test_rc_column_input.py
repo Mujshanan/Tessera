@@ -1,7 +1,13 @@
+import json
+
 import pytest
 from pydantic import ValidationError
 
-from tessera_core.rc_column import BarCoordinate, RCColumnDesignInput
+from tessera_core.rc_column import RCColumnDesignInput
+
+
+def validate(payload):
+    return RCColumnDesignInput.model_validate_json(json.dumps(payload))
 
 
 def valid_column_payload():
@@ -58,7 +64,7 @@ def valid_column_payload():
 
 def test_column_input_contract_is_strict_and_fingerprinted():
     payload = valid_column_payload()
-    a = RCColumnDesignInput.model_validate(payload)
+    a = validate(payload)
     b = RCColumnDesignInput.model_validate(payload)
     assert a.fingerprint() == b.fingerprint()
     assert len(a.fingerprint()) == 64
