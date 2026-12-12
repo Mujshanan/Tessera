@@ -43,7 +43,7 @@ A clause number is a locator, not evidence that a formula or paraphrase is corre
 | AX-05 | 22.4.5 | Biaxial axial-flexural strength; 3D strain compatibility or permitted approximation | Confirm method applicability, limits, required load domain and interaction rules | BLOCKED | Existing cloud is only a finite nominal sample | Independent 3D surface tests; no interpolation until error bounds and acceptance policy exist |
 | AX-06 | 10.4.5.4 / 6.6.4.5.4 | Minimum moment / minimum eccentricity | Confirm exact formula, dimensions, axes, sign and analysis-method applicability | USER-SUPPLIED / UNVERIFIED | BLOCKED | Unit dimensional test; both principal axes; zero and small first-order moment cases |
 | PHI-01 | Table 21.2.2 | Base strength-reduction factor by member type and net tensile strain | Tied/spiral classification, extreme tension strain, yield strain, member category and exceptions | USER-SUPPLIED / UNVERIFIED | BLOCKED | Piecewise continuity, monotonicity, boundary and member-category tests |
-| PHI-02 | 21.2.2.3 | 2025 axial-strength-dependent upper limit on φ in transition/low-axial region | Exact inequality, interpolation endpoints, balanced nominal axial strength definition, exceptions and applicability | USER-SUPPLIED / UNVERIFIED | BLOCKED | Independently transcribed formula; tests at both endpoints and just either side |
+| PHI-02 | 21.2.2.3 | 2025 axial-strength-dependent upper limit on φ in transition/low-axial region | Exact inequality, interpolation endpoints, balanced nominal axial strength definition, exceptions and applicability | CANDIDATE IMPLEMENTED — SOURCE REVIEW REQUIRED | `aci318_phi.py`; `test_aci318_phi.py` | Endpoint, midpoint, outside-interval, scope, and fail-closed input tests; licensed-source review still required |
 | STAB-01 | 6.2.5.1 | Slenderness limits for neglecting second-order effects | Correct sway classification, k, unsupported length, r, end-moment ratio and curvature convention | USER-SUPPLIED / UNVERIFIED | BLOCKED | Regression tests for sway/nonsway and single/double curvature |
 | STAB-02 | 6.6.4.4.4 | Effective flexural stiffness (EI)eff and Euler critical load | Exact permitted stiffness method, sustained-load ratio, reinforcement, cracking and material inputs | USER-SUPPLIED / UNVERIFIED | BLOCKED | Independent dimensional check; parameter and limit tests |
 | STAB-03 | 6.6.4.5–6.6.4.6 | Nonsway and sway moment magnification | End moments, Cm, Pc, δs, stability index Q, direct-analysis eligibility and bounds | USER-SUPPLIED / UNVERIFIED | BLOCKED | Separate nonsway/sway reference cases; stability and magnification boundary tests |
@@ -103,7 +103,7 @@ Create one record per clause/table/equation after review:
 
 1. Repair and stabilize the existing CAL nominal-cloud workflow.
 2. Complete source review for SEC-01 through SEC-04 and AX-04; these build on the existing section kernel.
-3. Review and implement AX-03, PHI-01 and PHI-02 before creating any design-strength interaction surface.
+3. Review the candidate PHI-02 implementation against the licensed SI text, then implement PHI-01 and AX-03 before creating any design-strength interaction surface.
 4. Implement STAB checks only after the missing end moments and frame/restraint inputs are supplied.
 5. Implement SHR and DET checks after transverse reinforcement geometry and exact source review.
 6. Add an independent end-to-end design verifier and a human-readable calculation report.
