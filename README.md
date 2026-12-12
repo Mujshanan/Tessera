@@ -111,3 +111,14 @@ site-observation, RFI, NCR, engineering-decision and change records. The API
 uses an injected authorization policy; the principal header is not an
 authentication mechanism. See
 [the project lifecycle API contract](docs/architecture/PROJECT_LIFECYCLE_RECORDS_API_0_1.md).
+
+
+### Project evidence attachments
+
+The lifecycle API now includes a local content-addressed evidence store for
+site photos, inspection records, issued drawings and supporting documents.
+Evidence bytes are stored outside immutable SQLite snapshots; project-scoped
+metadata and SHA-256 references are committed as immutable revisions. The API
+provides bounded raw-binary upload and hash-checked download endpoints. See
+[the project lifecycle API contract](docs/architecture/PROJECT_LIFECYCLE_RECORDS_API_0_1.md)
+for configuration, limits and production hardening requirements.
