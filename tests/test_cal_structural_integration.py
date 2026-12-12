@@ -390,6 +390,16 @@ def test_end_to_end_rc_column_nominal_workflow_produces_cal_evidence(tmp_path):
             run_id="CC-001-E2E-001",
             design=_design(),
             parameters=_parameters(),
+            precheck_evidence={
+                "code_basis_record_id": "SYNTHETIC-CODE-BASIS",
+                "load_combination_record_id": "SYNTHETIC-LOAD-COMBINATION",
+                "restraint_model_record_id": "SYNTHETIC-RESTRAINT-MODEL",
+                "effective_height_record_id": "SYNTHETIC-EFFECTIVE-HEIGHT",
+                "reinforcement_layout_record_id": "SYNTHETIC-REINFORCEMENT-LAYOUT",
+                "cover_basis_record_id": "SYNTHETIC-COVER-BASIS",
+                "concrete_material_record_id": "SYNTHETIC-CONCRETE-MATERIAL",
+                "reinforcement_material_record_id": "SYNTHETIC-STEEL-MATERIAL",
+            },
             grid=ACI318NominalInteractionGrid(
                 neutral_axis_depths_mm=(50.0, 200.0, 500.0),
                 compression_angles_rad=(0.0, pi / 4, pi / 2),
@@ -442,6 +452,16 @@ def test_end_to_end_rc_column_workflow_closes_failed_calculation(tmp_path, monke
             run_id="CC-001-E2E-FAIL-001",
             design=_design(),
             parameters=_parameters(),
+            precheck_evidence={
+                "code_basis_record_id": "SYNTHETIC-CODE-BASIS",
+                "load_combination_record_id": "SYNTHETIC-LOAD-COMBINATION",
+                "restraint_model_record_id": "SYNTHETIC-RESTRAINT-MODEL",
+                "effective_height_record_id": "SYNTHETIC-EFFECTIVE-HEIGHT",
+                "reinforcement_layout_record_id": "SYNTHETIC-REINFORCEMENT-LAYOUT",
+                "cover_basis_record_id": "SYNTHETIC-COVER-BASIS",
+                "concrete_material_record_id": "SYNTHETIC-CONCRETE-MATERIAL",
+                "reinforcement_material_record_id": "SYNTHETIC-STEEL-MATERIAL",
+            },
             grid=ACI318NominalInteractionGrid(
                 neutral_axis_depths_mm=(100.0,),
                 compression_angles_rad=(0.0,),
