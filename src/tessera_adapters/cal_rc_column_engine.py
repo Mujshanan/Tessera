@@ -70,6 +70,8 @@ class CALRCColumnNominalGate:
             "design_input_contract": core_dir / "rc_column.py",
             "precheck_engine": core_dir / "rc_column_precheck.py",
             "precheck_reference": core_dir / "rc_column_precheck_verifier.py",
+            "geometric_slenderness_engine": core_dir / "rc_column_slenderness.py",
+            "geometric_slenderness_reference": core_dir / "rc_column_slenderness_verifier.py",
             "independent_reference": core_dir / "aci318_section_verifier.py",
             # Pointwise candidate-phi chain and independent evidence verifier.
             "balanced_phi_inputs": core_dir / "aci318_balanced.py",
@@ -149,8 +151,12 @@ class CALRCColumnNominalGate:
         try:
             if operation == _OPERATION:
                 supplied_extra = dict(extra_inputs or {})
-                if not {"precheck_result", "precheck_reference"}.issubset(supplied_extra):
-                    raise ValueError("CC-001 nominal-cloud admission requires completed independent precheck evidence")
+                required_cc001_evidence = {
+                    "precheck_result", "precheck_reference", "effective_length_evidence",
+                    "geometric_slenderness", "geometric_slenderness_reference",
+                }
+                if not required_cc001_evidence.issubset(supplied_extra):
+                    raise ValueError("CC-001 nominal-cloud admission requires independent precheck and geometric slenderness evidence")
             inputs = _json_value({
                 "design": design, "parameters": parameters, "grid": grid,
                 "absolute_tolerance": absolute_tolerance,
