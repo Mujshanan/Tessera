@@ -25,7 +25,7 @@ def _finite_number(value: object) -> float:
 class StructuralIRRecord(BaseModel):
     """Base class for immutable, strict structural IR records."""
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
 
 
 class StructuralNode2D(StructuralIRRecord):
@@ -109,7 +109,7 @@ class StructuralLoadCase2D(StructuralIRRecord):
 class StructuralModel2D(StructuralIRRecord):
     """Canonical SI planar-truss model for TSIAB-01 phase A."""
 
-    schema: Literal["TESSERA-STRUCTURAL-IR-0.1"] = "TESSERA-STRUCTURAL-IR-0.1"
+    schema_version: Literal["TESSERA-STRUCTURAL-IR-0.1"] = Field(\n        default="TESSERA-STRUCTURAL-IR-0.1", alias="schema"\n    )
     model_id: str = Field(min_length=1)
     project_id: str = Field(min_length=1)
     revision_id: str = Field(min_length=1)
@@ -173,4 +173,4 @@ class StructuralModel2D(StructuralIRRecord):
 
     def to_json_dict(self) -> dict:
         """Return a JSON-compatible representation with explicit SI field names."""
-        return self.model_dump(mode="json")
+        return self.model_dump(mode="json", by_alias=True)
