@@ -140,12 +140,8 @@ def test_independent_reference_detects_tampered_metric():
     assert "longitudinal_steel_ratio" in reference["mismatched_metrics"]
 
 
-def test_reference_rejects_duplicate_bar_coordinates():
+def test_input_contract_rejects_duplicate_bar_coordinates():
     payload = _design_payload()
     payload["longitudinal_bar_coordinates"][1] = dict(payload["longitudinal_bar_coordinates"][0])
-    design = RCColumnDesignInput.model_validate(payload)
-    result = evaluate_rc_column_precheck(design, _complete_evidence())
-    with pytest.raises(ValueError, match="DUPLICATE_BAR"):
-        independently_recompute_rc_column_precheck(
-            design.model_dump(mode="json"), result.model_dump(mode="json")
-        )
+    with pytest.raises(ValidationError, match="BAR_COORDINATES_DUPLICATE"):
+        RCColumnDesignInput.model_validate(payload)
