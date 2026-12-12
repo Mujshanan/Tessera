@@ -1,6 +1,8 @@
 """Project lifecycle service backed by Tessera's immutable revision store."""
 from __future__ import annotations
 
+from functools import wraps
+from threading import RLock
 from typing import TypeVar
 
 from pydantic import BaseModel
@@ -11,12 +13,22 @@ from .versioning import ProjectVersionStore
 RecordT = TypeVar("RecordT", bound=RecordBase)
 
 
+def _serialized(method):
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return wrapper
+
+
 class ProjectLifecycleService:
     """Append-only project records committed as immutable project revisions."""
 
     def __init__(self, store: ProjectVersionStore):
         self.store = store
+        self._lock = RLock()
 
+    @_serialized
     def create_project(self, project: ProjectRecord) -> str:
         if project.id != project.project_id:
             raise ValueError("Project record id must equal project_id")
@@ -36,6 +48,7 @@ class ProjectLifecycleService:
             author=project.created_by, message="Create project",
         )
 
+    @_serialized
     def project_snapshot(self, project_id: str, revision_id: str | None = None) -> dict:
         if revision_id is None:
             revision_id = self.store.branch_head(project_id)["revision_id"]
@@ -44,6 +57,7 @@ class ProjectLifecycleService:
             raise ValueError("Revision belongs to another project")
         return revision["snapshot"]
 
+    @_serialized
     def get_project(self, project_id: str) -> dict:
         head = self.store.branch_head(project_id)
         revision = self.store.get_revision(head["revision_id"])
@@ -53,6 +67,7 @@ class ProjectLifecycleService:
             "snapshot_fingerprint": revision["snapshot_fingerprint"],
         }
 
+    @_serialized
     def list_records(self, project_id: str, record_type: str | None = None) -> list[dict]:
         objects = self.project_snapshot(project_id).get("objects", {})
         records = list(objects.values())
@@ -60,6 +75,7 @@ class ProjectLifecycleService:
             records = [record for record in records if record.get("record_type") == record_type]
         return sorted(records, key=lambda item: (item.get("created_at", ""), item["id"]))
 
+    @_serialized
     def get_record(self, project_id: str, record_id: str) -> dict:
         objects = self.project_snapshot(project_id).get("objects", {})
         try:
@@ -67,9 +83,11 @@ class ProjectLifecycleService:
         except KeyError as exc:
             raise KeyError(f"Unknown project record: {record_id}") from exc
 
+    @_serialized
     def add_element(self, element: StructuralElementRecord) -> str:
         return self.add_record(element, record_type="structural_element")
 
+    @_serialized
     def add_record(self, record: RecordT, *, record_type: str | None = None) -> str:
         if not isinstance(record, BaseModel):
             raise TypeError("record must be a validated Pydantic model")
