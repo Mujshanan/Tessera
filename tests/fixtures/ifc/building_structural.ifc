@@ -1,0 +1,10 @@
+ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');
+FILE_NAME('building_structural.ifc','2026-12-11T00:00:00',('Tessera Test Fixture'),('Tessera'),'Tessera IFC fixture generator','Tessera','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCCOLUMN('2XQ$n5SLP5MBLyL44paFxT',$,'C01',$,$,$,$,'C01',$);
+ENDSEC;
+END-ISO-10303-21;
