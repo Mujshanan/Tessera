@@ -12,22 +12,22 @@ def validate(payload):
 
 def valid_column_payload():
     return {
-        "schema_id": "TESSERA-RC-COLUMN-INPUT-0.1",
+        "schema_id": "TESSERA-RC-COLUMN-INPUT-0.2",
         "project_id": "CC-001",
         "revision_id": "R1",
-        "design_code": "BS8110-1",
-        "design_code_edition": "1997",
+        "design_code": "ACI318-25",
+        "design_code_edition": "2025",
         "jurisdiction_and_amendments": "To be confirmed by project engineer",
         "width_mm": 400.0,
         "depth_mm": 400.0,
         "unsupported_height_mm": 3300.0,
         "effective_height_mm": 2475.0,
-        "effective_height_basis": "Proposed 0.75 factor; subject to code and restraint review",
+        "effective_height_basis": "Proposed 0.75 effective-length factor; subject to ACI 318-25 and restraint review",
         "frame_classification": "BRACED",
         "top_restraint": "FIXED",
         "bottom_restraint": "FIXED",
-        "concrete_characteristic_cube_strength_mpa": 30.0,
-        "reinforcement_characteristic_yield_strength_mpa": 460.0,
+        "concrete_specified_compressive_strength_mpa": 30.0,
+        "reinforcement_specified_yield_strength_mpa": 460.0,
         "longitudinal_bar_diameter_mm": 20.0,
         "longitudinal_bar_coordinates": [
             {"x_mm": -142.0, "y_mm": -142.0},
@@ -56,7 +56,7 @@ def valid_column_payload():
         "my_end_1_uls_kNm": 45.0,
         "my_end_2_uls_kNm": 45.0,
         "assumptions_and_sources": [
-            "Baseline values are a software benchmark brief, not approved project data",
+            "Benchmark f'c = 30 MPa is a synthetic fixture, not approved project data; project specified strength must be confirmed",
             "End moments and reinforcement coordinates are provisional test values",
         ],
     }
