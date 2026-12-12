@@ -129,3 +129,19 @@ def test_balanced_candidate_rejects_nonfinite_angle():
         derive_aci318_balanced_phi_inputs_candidate(
             _design(), parameters=_parameters(), compression_angle_rad=float("nan")
         )
+
+def test_balanced_strength_is_direction_specific_for_asymmetric_column():
+    design = _design()
+    params = _parameters()
+    angles = (0.0, math.pi / 4.0, math.pi / 2.0)
+    results = [
+        derive_aci318_balanced_phi_inputs_candidate(
+            design, parameters=params, compression_angle_rad=angle
+        )
+        for angle in angles
+    ]
+
+    # An asymmetric section/reinforcement layout must not silently collapse
+    # all biaxial directions to one shared balanced axial strength.
+    strengths = [item.balanced_nominal_axial_strength_kN_candidate for item in results]
+    assert max(strengths) - min(strengths) > 1e-6
