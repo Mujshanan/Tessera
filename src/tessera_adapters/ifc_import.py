@@ -275,41 +275,79 @@ def _extract_placement(element: Any, length_scale: float) -> tuple[Any, str, boo
         return None, "FAILED", True
 
 
-def _extract_geometry_fingerprint(element: Any, ifcopenshell: Any, length_scale: float) -> tuple[str | None, str, bool]:
-    """Hash a canonical world-coordinate triangle mesh normalized to metres."""
+def _extract_representation_identifiers(element: Any) -> tuple[tuple[str, ...], str, bool]:
+    """Preserve IFC representation identifiers without assigning engineering meaning."""
+    try:
+        product_representation = getattr(element, "Representation", None)
+        if product_representation is None:
+            return (), "NOT_PRESENT", False
+        representations = getattr(product_representation, "Representations", None)
+        if representations is None:
+            return (), "FAILED", True
+        identifiers = []
+        for representation in representations:
+            identifier = getattr(representation, "RepresentationIdentifier", None)
+            if identifier is not None and str(identifier).strip():
+                identifiers.append(str(identifier).strip())
+        return tuple(identifiers), "EXTRACTED", False
+    except Exception:
+        return (), "FAILED", True
+
+
+def _extract_geometry_metadata(element: Any, ifcopenshell: Any):
+    """Extract fingerprint, global SI bounds and descriptive mesh diagnostics."""
     try:
         if getattr(element, "Representation", None) is None:
-            return None, "NO_REPRESENTATION", False
+            return None, "NO_REPRESENTATION", False, None, None, None, None, "NOT_PRESENT"
         import ifcopenshell.geom as ifc_geom
         settings = ifc_geom.settings()
         settings.set(settings.USE_WORLD_COORDS, True)
-        # IfcOpenShell geometry output is SI metres by default. Keep
-        # convert-back-units disabled to avoid applying the project scale twice.
+        # IfcOpenShell geometry output is SI metres by default.
         settings.set(settings.CONVERT_BACK_UNITS, False)
         shape = ifc_geom.create_shape(settings, element)
         geometry = shape.geometry
         vertices, faces = list(geometry.verts), list(geometry.faces)
         if len(vertices) % 3 or len(faces) % 3 or not vertices or not faces:
             raise ValueError("invalid or empty tessellation")
-        points = [
-            tuple(round(float(vertices[i + axis]), 9) for axis in range(3))
-            for i in range(0, len(vertices), 3)
-        ]
-        if any(not math.isfinite(value) for point in points for value in point):
+        points = [tuple(float(vertices[i + j]) for j in range(3)) for i in range(0, len(vertices), 3)]
+        if any(not math.isfinite(v) for point in points for v in point):
             raise ValueError("non-finite geometry coordinate")
+
         triangles = []
+        degenerate_count = 0
         for i in range(0, len(faces), 3):
-            indices = [int(faces[i + j]) for j in range(3)]
+            indices = []
+            for raw_index in faces[i:i + 3]:
+                numeric_index = float(raw_index)
+                if not math.isfinite(numeric_index) or not numeric_index.is_integer():
+                    raise ValueError("non-integer mesh index")
+                indices.append(int(numeric_index))
             if any(index < 0 or index >= len(points) for index in indices):
                 raise ValueError("invalid mesh index")
-            triangles.append(tuple(sorted(points[index] for index in indices)))
-        canonical = {"vertices": sorted(points), "triangles": sorted(triangles), "length_unit": "m"}
-        digest = sha256(json.dumps(
-            canonical, sort_keys=True, separators=(",", ":"), allow_nan=False
-        ).encode("utf-8")).hexdigest()
-        return digest, "EXTRACTED", False
+            a, b, c = (points[index] for index in indices)
+            ab = tuple(b[j] - a[j] for j in range(3))
+            ac = tuple(c[j] - a[j] for j in range(3))
+            cross = (ab[1]*ac[2]-ab[2]*ac[1], ab[2]*ac[0]-ab[0]*ac[2], ab[0]*ac[1]-ab[1]*ac[0])
+            if sum(v*v for v in cross) <= 1e-24:
+                degenerate_count += 1
+            triangles.append(tuple(sorted(tuple(round(v, 9) for v in p) for p in (a, b, c))))
+
+        minima = tuple(min(point[axis] for point in points) for axis in range(3))
+        maxima = tuple(max(point[axis] for point in points) for axis in range(3))
+        bounds = GeometryBoundsM(
+            min_x_m=minima[0], min_y_m=minima[1], min_z_m=minima[2],
+            max_x_m=maxima[0], max_y_m=maxima[1], max_z_m=maxima[2],
+            dx_m=maxima[0]-minima[0], dy_m=maxima[1]-minima[1], dz_m=maxima[2]-minima[2],
+        )
+        canonical = {
+            "vertices": sorted(tuple(round(v, 9) for v in p) for p in points),
+            "triangles": sorted(triangles), "length_unit": "m",
+        }
+        digest = sha256(json.dumps(canonical, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+        status = "VALID_WITH_DEGENERATE_TRIANGLES" if degenerate_count else "VALID"
+        return digest, "EXTRACTED", False, bounds, len(points), len(faces)//3, degenerate_count, status
     except Exception:
-        return None, "FAILED", True
+        return None, "FAILED", True, None, None, None, None, "FAILED"
 
 
 def import_ifc_file(
