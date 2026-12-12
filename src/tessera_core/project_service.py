@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from functools import wraps
+import hashlib
+import json
 from threading import RLock
 from typing import TypeVar
 
@@ -10,7 +12,7 @@ from pydantic import BaseModel
 from .evidence_store import EvidenceBlobStore
 from .project_records import (
     EvidenceRecord, ProjectRecord, RecordBase, RecordDependencyRecord,
-    StructuralElementRecord,
+    StructuralElementRecord, ReviewAssignmentRecord, ReviewDecisionRecord,
 )
 from .versioning import ProjectVersionStore
 
@@ -292,3 +294,53 @@ class ProjectLifecycleService:
                     continue
                 seen.add(node)
                 pending.extend(adjacency.get(node, ()))
+
+
+    @staticmethod
+    def record_fingerprint(record_payload: dict) -> str:
+        """Hash the complete immutable record payload, including its record type."""
+        canonical = json.dumps(
+            record_payload, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        ).encode("utf-8")
+        return hashlib.sha256(canonical).hexdigest()
+
+    @_serialized
+    def add_review_assignment(self, assignment: ReviewAssignmentRecord) -> str:
+        objects = self.project_snapshot(assignment.project_id).get("objects", {})
+        subject = objects.get(assignment.subject_record_id)
+        if subject is None:
+            raise KeyError(f"Unknown review subject: {assignment.subject_record_id}")
+        actual = self.record_fingerprint(subject)
+        if actual != assignment.subject_fingerprint:
+            raise ValueError("Review assignment fingerprint does not match subject record")
+        if assignment.assigned_reviewer == assignment.created_by:
+            raise ValueError("Review assignment must be assigned to a different principal")
+        return self.add_record(assignment, record_type="review_assignment")
+
+    @_serialized
+    def add_review_decision(self, decision: ReviewDecisionRecord) -> str:
+        objects = self.project_snapshot(decision.project_id).get("objects", {})
+        assignment_payload = objects.get(decision.assignment_id)
+        if assignment_payload is None or assignment_payload.get("record_type") != "review_assignment":
+            raise KeyError(f"Unknown review assignment: {decision.assignment_id}")
+        assignment = ReviewAssignmentRecord.model_validate({
+            key: value for key, value in assignment_payload.items() if key != "record_type"
+        })
+        if decision.created_by != assignment.assigned_reviewer:
+            raise PermissionError("Only the assigned reviewer may submit this decision")
+        if (
+            decision.subject_record_id != assignment.subject_record_id
+            or decision.subject_fingerprint != assignment.subject_fingerprint
+        ):
+            raise ValueError("Decision does not match the assigned subject fingerprint")
+        subject = objects.get(assignment.subject_record_id)
+        if subject is None or self.record_fingerprint(subject) != assignment.subject_fingerprint:
+            raise ValueError("Assigned subject has changed; create a new review assignment")
+        if any(
+            item.get("record_type") == "review_decision"
+            and item.get("assignment_id") == assignment.id
+            for item in objects.values()
+        ):
+            raise ValueError("A decision already exists for this review assignment")
+        return self.add_record(decision, record_type="review_decision")
