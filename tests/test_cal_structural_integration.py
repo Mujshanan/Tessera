@@ -271,3 +271,43 @@ def test_cal_rc_column_gate_fails_closed_when_nominal_cloud_is_corrupted(tmp_pat
                 if e.event_type == "cal.external.verified"] == ["FAIL"]
     finally:
         gate.close()
+
+
+def test_rc_column_cal_attests_full_local_execution_dependency_set(tmp_path):
+    from tessera_adapters.cal_rc_column_engine import CALRCColumnNominalGate
+
+    principal = "tessera-rc-column-runtime"
+    authorization = AuthorizationService({
+        principal: AuthorizationGrant(
+            principal_id=principal,
+            operations=frozenset({"rc_column.nominal_cloud.reconcile"}),
+            scopes=frozenset({"execute"}),
+        )
+    })
+    gate = CALRCColumnNominalGate(
+        tmp_path / "cal-rc-artifact-set.sqlite",
+        authorization_service=authorization,
+        principal_id=principal,
+    )
+    try:
+        required_roles = {
+            "solver",
+            "section_kernel",
+            "design_input_contract",
+            "verifier",
+            "independent_reference",
+            "gate_adapter",
+            "shared_cal_adapter",
+            "sidecar_host",
+            "policy",
+            "configuration",
+            "dependency_manifest",
+        }
+        assert set(gate.artifact_files) == required_roles
+        assert all(path.is_file() and not path.is_symlink()
+                   for path in gate.artifact_files.values())
+        # The pinned CAL dependency is part of the attested runtime basis.
+        manifest = (gate.adapter_dir.parent.parent / "pyproject.toml").read_text()
+        assert "cal-certified-automation-loop @ git+" in manifest
+    finally:
+        gate.close()
