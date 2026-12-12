@@ -76,7 +76,8 @@ class ProjectVersionStore:
 
     def __init__(self, database_path=":memory:", connection=None):
         self.db = connection or sqlite3.connect(
-            database_path, timeout=30, isolation_level=None
+            database_path, timeout=30, isolation_level=None,
+            check_same_thread=False,
         )
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys=ON")
