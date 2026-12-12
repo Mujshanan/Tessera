@@ -49,7 +49,7 @@ class RCColumnDesignInput(StrictModel):
     concrete_characteristic_cube_strength_mpa: float = Field(gt=0, allow_inf_nan=False)
     reinforcement_characteristic_yield_strength_mpa: float = Field(gt=0, allow_inf_nan=False)
     longitudinal_bar_diameter_mm: float = Field(gt=0, allow_inf_nan=False)
-    longitudinal_bar_coordinates: tuple[BarCoordinate, ...] = Field(min_length=4)
+    longitudinal_bar_coordinates: tuple[BarCoordinate, ...] = Field(min_length=4, strict=False)
     nominal_cover_to_link_outer_face_mm: float = Field(ge=0, allow_inf_nan=False)
     link_diameter_mm: float = Field(gt=0, allow_inf_nan=False)
     link_spacing_mm: float = Field(gt=0, allow_inf_nan=False)
@@ -69,7 +69,7 @@ class RCColumnDesignInput(StrictModel):
     my_end_1_uls_kNm: float = Field(allow_inf_nan=False)
     my_end_2_uls_kNm: float = Field(allow_inf_nan=False)
 
-    assumptions_and_sources: tuple[str, ...] = Field(min_length=1)
+    assumptions_and_sources: tuple[str, ...] = Field(min_length=1, strict=False)
 
     @model_validator(mode="after")
     def validate_reinforcement_geometry(self):
