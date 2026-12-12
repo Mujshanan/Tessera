@@ -6,6 +6,8 @@ section kernel at caller-supplied neutral-axis depths and orientations.
 """
 from __future__ import annotations
 
+from math import isfinite
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from tessera_core.aci318_section import (
@@ -26,7 +28,7 @@ class ACI318NominalInteractionGrid(BaseModel):
 
     @model_validator(mode="after")
     def validate_grid(self):
-        if any(value <= 0 or not __import__("math").isfinite(value)
+        if any(value <= 0 or not isfinite(value)
                for value in self.neutral_axis_depths_mm):
             raise ValueError("GRID_DEPTHS_MUST_BE_POSITIVE_FINITE")
         if any(not __import__("math").isfinite(value)
