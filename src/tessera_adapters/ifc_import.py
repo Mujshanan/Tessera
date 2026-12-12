@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from hashlib import sha256
+import json
+import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Literal
@@ -24,7 +26,7 @@ from tessera_core.engineering_objects import (
 )
 
 
-ADAPTER_VERSION = "0.2.0"
+ADAPTER_VERSION = "0.3.0"
 MAX_IFC_FILE_BYTES = 256 * 1024 * 1024
 
 
@@ -80,6 +82,10 @@ class ImportedIfcObject(BaseModel):
     property_extraction_status: Literal[
         "SUCCEEDED_WITH_PROPERTIES", "SUCCEEDED_EMPTY", "PARTIAL", "FAILED"
     ] = "SUCCEEDED_EMPTY"
+    placement_matrix_m: tuple[tuple[float, float, float, float], ...] | None = None
+    placement_status: Literal["EXTRACTED", "NOT_PRESENT", "FAILED", "WITHHELD_UNKNOWN_UNITS"] = "NOT_PRESENT"
+    geometry_fingerprint: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    geometry_status: Literal["EXTRACTED", "NO_REPRESENTATION", "FAILED", "WITHHELD_UNKNOWN_UNITS"] = "NO_REPRESENTATION"
 
     @field_validator("property_sets", mode="before")
     @classmethod
@@ -103,6 +109,9 @@ class IfcImportBatch(BaseModel):
     # Retained for compatibility with the first M4.1 prototype. New consumers
     # should use structured exceptions rather than parse warning strings.
     warnings: tuple[str, ...] = ()
+    source_length_unit_name: str | None = None
+    length_unit_to_metre: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    unit_extraction_status: Literal["EXTRACTED", "FAILED"] = "FAILED"
 
     @model_validator(mode="after")
     def native_ids_must_be_unique(self) -> "IfcImportBatch":
@@ -192,6 +201,78 @@ def _optional_metadata(
         return None
 
 
+def _extract_length_unit(model: Any) -> tuple[str | None, float | None, str | None]:
+    """Return source length-unit label, SI scale, and a stable failure code."""
+    try:
+        from ifcopenshell.util.unit import calculate_unit_scale, get_project_unit
+        scale = float(calculate_unit_scale(model))
+        unit = get_project_unit(model, "LENGTHUNIT")
+        if not math.isfinite(scale) or scale <= 0 or unit is None:
+            raise ValueError("missing or invalid project length unit")
+        prefix = getattr(unit, "Prefix", None)
+        name = str(getattr(unit, "Name", "UNKNOWN"))
+        return (f"{prefix}{name}" if prefix else name), scale, None
+    except Exception:
+        return None, None, "LENGTH_UNIT_EXTRACTION_FAILED"
+
+
+def _extract_placement(element: Any, length_scale: float) -> tuple[Any, str, bool]:
+    """Extract a finite 4x4 placement matrix with translation normalized to metres."""
+    try:
+        placement = getattr(element, "ObjectPlacement", None)
+        if placement is None:
+            return None, "NOT_PRESENT", False
+        from ifcopenshell.util.placement import get_local_placement
+        raw = get_local_placement(placement)
+        matrix = tuple(
+            tuple(float(raw[i][j]) * (length_scale if j == 3 and i < 3 else 1.0)
+                  for j in range(4))
+            for i in range(4)
+        )
+        if any(not math.isfinite(value) for row in matrix for value in row):
+            raise ValueError("non-finite placement")
+        return matrix, "EXTRACTED", False
+    except Exception:
+        return None, "FAILED", True
+
+
+def _extract_geometry_fingerprint(element: Any, ifcopenshell: Any, length_scale: float) -> tuple[str | None, str, bool]:
+    """Hash a canonical world-coordinate triangle mesh normalized to metres."""
+    try:
+        if getattr(element, "Representation", None) is None:
+            return None, "NO_REPRESENTATION", False
+        import ifcopenshell.geom as ifc_geom
+        settings = ifc_geom.settings()
+        settings.set(settings.USE_WORLD_COORDS, True)
+        # IfcOpenShell geometry output is SI metres by default. Keep
+        # convert-back-units disabled to avoid applying the project scale twice.
+        settings.set(settings.CONVERT_BACK_UNITS, False)
+        shape = ifc_geom.create_shape(settings, element)
+        geometry = shape.geometry
+        vertices, faces = list(geometry.verts), list(geometry.faces)
+        if len(vertices) % 3 or len(faces) % 3 or not vertices or not faces:
+            raise ValueError("invalid or empty tessellation")
+        points = [
+            tuple(round(float(vertices[i + axis]), 9) for axis in range(3))
+            for i in range(0, len(vertices), 3)
+        ]
+        if any(not math.isfinite(value) for point in points for value in point):
+            raise ValueError("non-finite geometry coordinate")
+        triangles = []
+        for i in range(0, len(faces), 3):
+            indices = [int(faces[i + j]) for j in range(3)]
+            if any(index < 0 or index >= len(points) for index in indices):
+                raise ValueError("invalid mesh index")
+            triangles.append(tuple(sorted(points[index] for index in indices)))
+        canonical = {"vertices": sorted(points), "triangles": sorted(triangles), "length_unit": "m"}
+        digest = sha256(json.dumps(
+            canonical, sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")).hexdigest()
+        return digest, "EXTRACTED", False
+    except Exception:
+        return None, "FAILED", True
+
+
 def import_ifc_file(
     path: str | Path,
     *,
@@ -235,6 +316,10 @@ def import_ifc_file(
     except Exception as exc:
         raise IfcImportError("IFC_PARSE_FAILED") from exc
 
+    source_unit_name, length_scale, unit_error = _extract_length_unit(model)
+    if length_scale is None:
+        length_scale = 1.0  # placement rotation remains usable; geometry hash is withheld
+
     snapshot_id = str(uuid4())
     snapshot = ModelSnapshot(
         id=snapshot_id,
@@ -275,6 +360,12 @@ def import_ifc_file(
 
     imported: list[ImportedIfcObject] = []
     exceptions: list[ExtractionException] = []
+    if unit_error:
+        exceptions.append(ExtractionException(
+            code=unit_error, entity_type="IfcProject", source_entity_id=None,
+            severity="WARNING",
+            message="Project length unit could not be resolved; geometry fingerprints are withheld.",
+        ))
     excluded_count = 0
 
     for element, global_id, global_id_read_failed, entity_type, step_id in candidates:
@@ -396,6 +487,29 @@ def import_ifc_file(
             element, "PredefinedType", entity_type=entity_type,
             source_entity_id=step_id, exceptions=exceptions,
         )
+        if unit_error:
+            placement_matrix, placement_status, placement_failed = None, "WITHHELD_UNKNOWN_UNITS", False
+        else:
+            placement_matrix, placement_status, placement_failed = _extract_placement(element, length_scale)
+        if placement_failed:
+            exceptions.append(ExtractionException(
+                code="OBJECT_PLACEMENT_EXTRACTION_FAILED", entity_type=entity_type,
+                source_entity_id=step_id, severity="WARNING",
+                message="Object placement could not be resolved; no normalized placement was recorded.",
+            ))
+        if unit_error:
+            geometry_fingerprint, geometry_status, geometry_failed = None, "WITHHELD_UNKNOWN_UNITS", False
+        else:
+            geometry_fingerprint, geometry_status, geometry_failed = _extract_geometry_fingerprint(
+                element, ifcopenshell, length_scale
+            )
+        if geometry_failed:
+            exceptions.append(ExtractionException(
+                code="GEOMETRY_EXTRACTION_FAILED", entity_type=entity_type,
+                source_entity_id=step_id, severity="WARNING",
+                message="Geometry tessellation or canonicalization failed; fingerprint withheld.",
+            ))
+
         imported.append(ImportedIfcObject(
             representation=Representation(
                 id=representation_id,
@@ -422,6 +536,10 @@ def import_ifc_file(
             is_ifc_column=is_ifc_column,
             property_sets=property_sets,
             property_extraction_status=property_status,
+            placement_matrix_m=placement_matrix,
+            placement_status=placement_status,
+            geometry_fingerprint=geometry_fingerprint,
+            geometry_status=geometry_status,
         ))
 
     blocking_count = sum(item.severity == "BLOCKING" for item in exceptions)
@@ -440,4 +558,7 @@ def import_ifc_file(
         exceptions=tuple(exceptions),
         summary=summary,
         warnings=tuple(item.code for item in exceptions if item.severity == "WARNING"),
+        source_length_unit_name=source_unit_name,
+        length_unit_to_metre=(length_scale if unit_error is None else None),
+        unit_extraction_status=("EXTRACTED" if unit_error is None else "FAILED"),
     )
