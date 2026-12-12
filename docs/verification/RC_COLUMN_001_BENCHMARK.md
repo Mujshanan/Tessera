@@ -78,6 +78,22 @@ The initial check inventory is:
 
 The exact equations, limits, strength-reduction factors and detailing rules must be documented against ACI CODE-318-25 SI and applicable adopted building-code provisions before implementation is treated as design-code complete.
 
+## 5.1 ACI CODE-318-25 chapter map
+
+The official ACI table of contents identifies the following primary locations for this column workflow:
+
+- Chapter 5 — load factors and combinations.
+- Chapter 6 — structural analysis, including first-order and second-order analysis.
+- Chapter 10 — columns: scope, design limits, required strength, design strength, reinforcement limits and detailing.
+- Chapter 18 — earthquake-resistant structures, only where triggered by the selected structural system and seismic requirements.
+- Chapter 19 — concrete design properties and durability.
+- Chapter 20 — reinforcement properties and durability.
+- Chapter 21 — strength-reduction factors.
+- Chapter 22 — sectional strength, including axial/flexural strength and one-way shear.
+- Chapter 25 — reinforcement details, including transverse reinforcement.
+
+These are chapter-level navigation references from ACI's published table of contents, not a substitute for reviewing the operative SI code clauses, tables, equations, exceptions and commentary. The implementation traceability register must record exact subclause identifiers and the source edition/page reviewed by the engineer.
+
 ## 6. Independent verification strategy
 
 Use an independently coded reinforced-concrete section analysis (strain compatibility / equilibrium) as a numerical cross-check of section axial-force and biaxial-moment response, with independently constructed geometry and reinforcement coordinates.
