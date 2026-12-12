@@ -1,0 +1,114 @@
+import pytest
+from pydantic import ValidationError
+
+from tessera_core.rc_column import BarCoordinate, RCColumnDesignInput
+
+
+def valid_column_payload():
+    return {
+        "schema_id": "TESSERA-RC-COLUMN-INPUT-0.1",
+        "project_id": "CC-001",
+        "revision_id": "R1",
+        "design_code": "BS8110-1",
+        "design_code_edition": "1997",
+        "jurisdiction_and_amendments": "To be confirmed by project engineer",
+        "width_mm": 400.0,
+        "depth_mm": 400.0,
+        "unsupported_height_mm": 3300.0,
+        "effective_height_mm": 2475.0,
+        "effective_height_basis": "Proposed 0.75 factor; subject to code and restraint review",
+        "frame_classification": "BRACED",
+        "top_restraint": "FIXED",
+        "bottom_restraint": "FIXED",
+        "concrete_characteristic_cube_strength_mpa": 30.0,
+        "reinforcement_characteristic_yield_strength_mpa": 460.0,
+        "longitudinal_bar_diameter_mm": 20.0,
+        "longitudinal_bar_coordinates": [
+            {"x_mm": -142.0, "y_mm": -142.0},
+            {"x_mm": 0.0, "y_mm": -142.0},
+            {"x_mm": 142.0, "y_mm": -142.0},
+            {"x_mm": -142.0, "y_mm": 0.0},
+            {"x_mm": 142.0, "y_mm": 0.0},
+            {"x_mm": -142.0, "y_mm": 142.0},
+            {"x_mm": 0.0, "y_mm": 142.0},
+            {"x_mm": 142.0, "y_mm": 142.0},
+        ],
+        "nominal_cover_to_link_outer_face_mm": 40.0,
+        "link_diameter_mm": 8.0,
+        "link_spacing_mm": 200.0,
+        "link_arrangement": "Closed links with crossties to restrain all intermediate bars; detail to be reviewed",
+        "all_longitudinal_bars_laterally_restrained": True,
+        "load_combination_id": "ULS-001",
+        "actions_are_factored_uls": True,
+        "axial_compression_uls_kN": 1200.0,
+        "mx_uls_kNm": 90.0,
+        "my_uls_kNm": 45.0,
+        "vx_uls_kN": 45.0,
+        "vy_uls_kN": 25.0,
+        "mx_end_1_uls_kNm": 90.0,
+        "mx_end_2_uls_kNm": 90.0,
+        "my_end_1_uls_kNm": 45.0,
+        "my_end_2_uls_kNm": 45.0,
+        "assumptions_and_sources": [
+            "Baseline values are a software benchmark brief, not approved project data",
+            "End moments and reinforcement coordinates are provisional test values",
+        ],
+    }
+
+
+def test_column_input_contract_is_strict_and_fingerprinted():
+    payload = valid_column_payload()
+    a = RCColumnDesignInput.model_validate(payload)
+    b = RCColumnDesignInput.model_validate(payload)
+    assert a.fingerprint() == b.fingerprint()
+    assert len(a.fingerprint()) == 64
+
+
+def test_changed_action_changes_input_fingerprint():
+    payload = valid_column_payload()
+    first = RCColumnDesignInput.model_validate(payload)
+    payload["mx_uls_kNm"] = 91.0
+    second = RCColumnDesignInput.model_validate(payload)
+    assert first.fingerprint() != second.fingerprint()
+
+
+def test_missing_end_moment_is_not_silently_defaulted():
+    payload = valid_column_payload()
+    del payload["mx_end_2_uls_kNm"]
+    with pytest.raises(ValidationError):
+        RCColumnDesignInput.model_validate(payload)
+
+
+def test_unknown_input_field_is_rejected():
+    payload = valid_column_payload()
+    payload["assume_effective_height_factor"] = 0.75
+    with pytest.raises(ValidationError):
+        RCColumnDesignInput.model_validate(payload)
+
+
+def test_duplicate_bar_coordinates_are_rejected():
+    payload = valid_column_payload()
+    payload["longitudinal_bar_coordinates"][1] = payload["longitudinal_bar_coordinates"][0]
+    with pytest.raises(ValidationError, match="BAR_COORDINATES_DUPLICATE"):
+        RCColumnDesignInput.model_validate(payload)
+
+
+def test_bar_outside_cover_geometry_is_rejected():
+    payload = valid_column_payload()
+    payload["longitudinal_bar_coordinates"][0] = {"x_mm": 190.0, "y_mm": 190.0}
+    with pytest.raises(ValidationError, match="BAR_OUTSIDE_COVERED_SECTION"):
+        RCColumnDesignInput.model_validate(payload)
+
+
+def test_unrestrained_longitudinal_bars_are_rejected():
+    payload = valid_column_payload()
+    payload["all_longitudinal_bars_laterally_restrained"] = False
+    with pytest.raises(ValidationError, match="LATERAL_RESTRAINT_NOT_ESTABLISHED"):
+        RCColumnDesignInput.model_validate(payload)
+
+
+def test_boolean_cannot_be_used_as_numeric_action():
+    payload = valid_column_payload()
+    payload["axial_compression_uls_kN"] = True
+    with pytest.raises(ValidationError):
+        RCColumnDesignInput.model_validate(payload)
