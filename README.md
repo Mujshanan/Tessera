@@ -10,7 +10,7 @@ Tessera coordinates parametric engineering models, reusable workflow templates, 
 
 ## Repository status
 
-The M1–M3 software baseline is integrated on `main`. M4.1 (canonical engineering identity and IFC staging import) is under review in [PR #30](https://github.com/Mujshanan/Tessera/pull/30). The default Python 3.12/3.13 jobs pass 75 tests with one optional IFC-module skip; the IFC-enabled CI job passes the complete suite (77 tests) with IfcOpenShell installed. This remains a limited prototype, not a production engineering platform or design-code verification system.
+The M1–M3 software baseline is integrated on `main`. M4.1 (canonical engineering identity and IFC staging import) is under review in [PR #30](https://github.com/Mujshanan/Tessera/pull/30), with source-integrity and extraction-accounting hardening in its follow-up [PR #32](https://github.com/Mujshanan/Tessera/pull/32). The current hardening branch passes 82 tests on Python 3.12 and 3.13 (one optional IFC integration skip in each standard job) and 83 tests with IfcOpenShell 0.8.5 installed. This remains a limited prototype, not a production engineering platform or design-code verification system.
 
 - [Master development roadmap](docs/roadmap/TESSERA_MASTER_DEVELOPMENT_ROADMAP.md)
 - [Detailed development plan (2026-12-09)](docs/roadmap/DETAILED_DEVELOPMENT_PLAN_2026-12-09.md)
