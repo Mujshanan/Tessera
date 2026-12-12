@@ -151,11 +151,16 @@ class StructuralModel2D(StructuralIRRecord):
         material_ids = set(collections["material"])
         section_ids = set(collections["section"])
 
+        nodes_by_id = {node.id: node for node in self.nodes}
         for member in self.members:
             if member.node_i not in node_ids or member.node_j not in node_ids:
                 raise ValueError(f"member {member.id!r} references an unknown node")
             if member.node_i == member.node_j:
                 raise ValueError(f"member {member.id!r} cannot connect a node to itself")
+            node_i = nodes_by_id[member.node_i]
+            node_j = nodes_by_id[member.node_j]
+            if node_i.x_m == node_j.x_m and node_i.y_m == node_j.y_m:
+                raise ValueError(f"member {member.id!r} has zero geometric length")
             if member.material_id not in material_ids:
                 raise ValueError(f"member {member.id!r} references an unknown material")
             if member.section_id not in section_ids:
