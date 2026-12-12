@@ -8,7 +8,10 @@ from typing import TypeVar
 from pydantic import BaseModel
 
 from .evidence_store import EvidenceBlobStore
-from .project_records import (\n    EvidenceRecord, ProjectRecord, RecordBase, RecordDependencyRecord,\n    StructuralElementRecord,\n)
+from .project_records import (
+    EvidenceRecord, ProjectRecord, RecordBase, RecordDependencyRecord,
+    StructuralElementRecord,
+)
 from .versioning import ProjectVersionStore
 
 RecordT = TypeVar("RecordT", bound=RecordBase)
