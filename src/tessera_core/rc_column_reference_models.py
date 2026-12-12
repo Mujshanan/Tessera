@@ -68,6 +68,9 @@ class ClauseCheckResult(StrictModel):
         if self.status == "ABSTAIN" and not self.reason_code:
             raise ValueError("ABSTAIN_REQUIRES_REASON_CODE")
 
+        if self.status in {"PASS", "FAIL"} and self.ratio is None:
+            raise ValueError("PASS_FAIL_REQUIRE_COMPARABLE_RATIO_AND_MARGIN")
+
         if self.ratio is None:
             if self.margin is not None or self.ratio_definition is not None:
                 raise ValueError("RATIO_AND_MARGIN_MUST_BE_SUPPLIED_TOGETHER")
@@ -125,7 +128,7 @@ def aggregate_clause_results(
     unresolved = [
         row for row in required_rows
         if row.status == "ABSTAIN"
-        or row.status == "NOT_APPLICABLE"
+        or (row.status == "NOT_APPLICABLE" and not row.applicability_reason)
         or row.verification_status == "NOT_VERIFIED"
     ]
 
