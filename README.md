@@ -122,3 +122,10 @@ metadata and SHA-256 references are committed as immutable revisions. The API
 provides bounded raw-binary upload and hash-checked download endpoints. See
 [the project lifecycle API contract](docs/architecture/PROJECT_LIFECYCLE_RECORDS_API_0_1.md)
 for configuration, limits and production hardening requirements.
+
+The same lifecycle increment includes explicit record-to-record dependencies
+and transitive impact traversal. When a structural input changes, Tessera can
+identify downstream calculations, drawings, and other records that may require
+reassessment; it does not automatically declare them invalid or approve their
+replacement. See the lifecycle API architecture note for the dependency
+contract and endpoints.
