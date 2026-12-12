@@ -162,3 +162,112 @@ def test_host_authorization_denial_blocks_solver_dispatch(tmp_path):
     finally:
         gate.close()
         store.close()
+
+
+def test_cal_rc_column_nominal_cloud_has_independent_parity_and_closed_ledger(tmp_path):
+    from math import pi
+
+    from test_aci318_section import _design, _parameters
+    from tessera_adapters.cal_rc_column_engine import CALRCColumnNominalGate
+    from tessera_core.aci318_interaction import (
+        ACI318NominalInteractionGrid, generate_nominal_interaction_cloud,
+    )
+
+    principal = "tessera-rc-column-runtime"
+    authorization = AuthorizationService({
+        principal: AuthorizationGrant(
+            principal_id=principal,
+            operations=frozenset({"rc_column.nominal_cloud.reconcile"}),
+            scopes=frozenset({"execute"}),
+        )
+    })
+    ledger_path = tmp_path / "cal-rc-column.sqlite"
+    gate = CALRCColumnNominalGate(
+        ledger_path, authorization_service=authorization, principal_id=principal
+    )
+    design, parameters = _design(), _parameters()
+    grid = ACI318NominalInteractionGrid(
+        neutral_axis_depths_mm=(50.0, 200.0, 500.0),
+        compression_angles_rad=(0.0, pi / 4, pi / 2),
+    )
+    try:
+        admission = gate.admit(
+            project_id="CC-001", revision_id="REV-A", run_id="CC-001-CAL-001",
+            design=design.model_dump(mode="json"),
+            parameters=parameters.model_dump(mode="json"),
+            grid=grid.model_dump(mode="json"),
+        )
+        assert admission["status"] == "ADMITTED", admission
+        cloud = generate_nominal_interaction_cloud(
+            design, parameters=parameters, grid=grid
+        )
+        result = gate.verify(
+            admission=admission, nominal_cloud=cloud.model_dump(mode="json")
+        )
+        assert result["status"] == "VERIFICATION_PASSED", result
+        assert result["cal_verdict"] == "PASS"
+        assert result["cal_ledger_valid"] is True
+        assert result["cal_closure_valid"] is True
+        assert result["calculation_status"] == "NOMINAL_ONLY_NOT_CODE_APPROVED"
+        assert result["aci_code_compliance"] == "NOT_ASSESSED"
+        assert result["engineer_approval"] == "REQUIRED"
+        events, integrity = read_cal_events(ledger_path)
+        assert integrity.valid
+        admissions = [e for e in events if e.event_type == "cal.external.admitted"]
+        verifications = [e for e in events if e.event_type == "cal.external.verified"]
+        assert len(admissions) == len(verifications) == 1
+        assert verifications[0].payload["verdict"] == "PASS"
+        assert verifications[0].payload["evidence"]["verification_scope"] == (
+            "INDEPENDENT_NOMINAL_POINT_CLOUD_NUMERICAL_PARITY"
+        )
+    finally:
+        gate.close()
+
+
+def test_cal_rc_column_gate_fails_closed_when_nominal_cloud_is_corrupted(tmp_path):
+    from math import pi
+
+    from test_aci318_section import _design, _parameters
+    from tessera_adapters.cal_rc_column_engine import CALRCColumnNominalGate
+    from tessera_core.aci318_interaction import (
+        ACI318NominalInteractionGrid, generate_nominal_interaction_cloud,
+    )
+
+    principal = "tessera-rc-column-runtime"
+    authorization = AuthorizationService({
+        principal: AuthorizationGrant(
+            principal_id=principal,
+            operations=frozenset({"rc_column.nominal_cloud.reconcile"}),
+            scopes=frozenset({"execute"}),
+        )
+    })
+    gate = CALRCColumnNominalGate(
+        tmp_path / "cal-rc-column-corrupt.sqlite",
+        authorization_service=authorization, principal_id=principal,
+    )
+    design, parameters = _design(), _parameters()
+    grid = ACI318NominalInteractionGrid(
+        neutral_axis_depths_mm=(100.0, 300.0),
+        compression_angles_rad=(0.0, pi / 2),
+    )
+    try:
+        admission = gate.admit(
+            project_id="CC-001", revision_id="REV-A", run_id="CC-001-CAL-CORRUPT",
+            design=design.model_dump(mode="json"),
+            parameters=parameters.model_dump(mode="json"),
+            grid=grid.model_dump(mode="json"),
+        )
+        assert admission["status"] == "ADMITTED", admission
+        cloud = generate_nominal_interaction_cloud(
+            design, parameters=parameters, grid=grid
+        ).model_dump(mode="json")
+        cloud["points"][0]["result"]["pn_kN"] += 10.0
+        result = gate.verify(admission=admission, nominal_cloud=cloud)
+        assert result["cal_verdict"] == "FAIL", result
+        assert result["cal_closure_valid"] is True
+        events, integrity = read_cal_events(tmp_path / "cal-rc-column-corrupt.sqlite")
+        assert integrity.valid
+        assert [e.payload["verdict"] for e in events
+                if e.event_type == "cal.external.verified"] == ["FAIL"]
+    finally:
+        gate.close()
