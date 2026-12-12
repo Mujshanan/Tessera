@@ -281,9 +281,9 @@ def _extract_representation_identifiers(element: Any) -> tuple[tuple[str, ...], 
         product_representation = getattr(element, "Representation", None)
         if product_representation is None:
             return (), "NOT_PRESENT", False
-        representations = getattr(product_representation, "Representations", None)
+        representations = getattr(product_representation, "Representations", ())
         if representations is None:
-            return (), "FAILED", True
+            representations = ()
         identifiers = []
         for representation in representations:
             identifier = getattr(representation, "RepresentationIdentifier", None)
@@ -585,7 +585,7 @@ def import_ifc_file(
                 message="IFC representation identifiers could not be extracted.",
             ))
         if unit_error:
-            has_representation = getattr(element, "Representation", None) is not None
+            has_representation = representation_provenance_status != "NOT_PRESENT"
             geometry_fingerprint = None
             geometry_status = "WITHHELD_UNKNOWN_UNITS" if has_representation else "NO_REPRESENTATION"
             geometry_bounds = None
