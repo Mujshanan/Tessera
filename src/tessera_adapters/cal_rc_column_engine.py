@@ -40,24 +40,26 @@ class CALRCColumnNominalGate:
             raise ValueError("sidecar timeout must be positive and finite")
         self.adapter_dir = Path(__file__).resolve().parent
         core_dir = self.adapter_dir.parent / "tessera_core"
+        # CAL-010's artifact attestation contract is intentionally exactly four roles.
         self.artifact_files = {
-            # Executed calculation and its constitutive/input dependencies.
             "solver": core_dir / "aci318_interaction.py",
+            "verifier": self.adapter_dir / "cal_aci318_column_verifier.py",
+            "policy": self.adapter_dir / "cal_rc_column_policy.json",
+            "configuration": self.adapter_dir / "cal_rc_column_integration.json",
+        }
+        # Additional local code dependencies are bound into VersionManifest.software_version.
+        # The same fingerprint is rechecked before verification, so mid-run code changes
+        # cannot silently reuse an admission created under a different execution basis.
+        self.dependency_files = {
             "section_kernel": core_dir / "aci318_section.py",
             "design_input_contract": core_dir / "rc_column.py",
-            # Independent verifier and every local module it imports for recomputation.
-            "verifier": self.adapter_dir / "cal_aci318_column_verifier.py",
             "independent_reference": core_dir / "aci318_section_verifier.py",
-            # Admission/dispatch/sidecar implementation is part of the trusted basis.
             "gate_adapter": self.adapter_dir / "cal_rc_column_engine.py",
             "shared_cal_adapter": self.adapter_dir / "cal_engine.py",
             "sidecar_host": self.adapter_dir / "cal_sidecar_host.py",
-            # Policy, operation declaration, and pinned external CAL dependency.
-            "policy": self.adapter_dir / "cal_rc_column_policy.json",
-            "configuration": self.adapter_dir / "cal_rc_column_integration.json",
             "dependency_manifest": self.adapter_dir.parent.parent / "pyproject.toml",
         }
-        for role, path in self.artifact_files.items():
+        for role, path in {**self.artifact_files, **self.dependency_files}.items():
             if not path.is_file() or path.is_symlink():
                 raise FileNotFoundError(f"CAL RC-column {role} artifact unavailable: {path}")
 
@@ -123,11 +125,16 @@ class CALRCColumnNominalGate:
             input_hash = _content_hash(inputs)
             policy_hash = _file_digest(self.artifact_files["policy"])[0]
             verifier_hash = _file_digest(self.artifact_files["verifier"])[0]
+            dependency_hashes = {
+                role: _file_digest(path)[0]
+                for role, path in sorted(self.dependency_files.items())
+            }
+            dependency_fingerprint = _content_hash(dependency_hashes)
             manifest = {
                 "contract_version": "tessera-cal-rc-column-0.1",
                 "task_version": "nominal-cloud-parity-0.1",
                 "model_version": _content_hash(design),
-                "software_version": "tessera-engineering-0.1.0",
+                "software_version": dependency_fingerprint,
                 "policy_version": policy_hash, "verifier_version": verifier_hash,
             }
             manifest_hash = _content_hash(manifest)
@@ -181,10 +188,28 @@ class CALRCColumnNominalGate:
         return {"status": "ADMITTED", "cal_verdict": "ADMIT",
                 "cal_task_id": task_id, "cal_admission_id": response["admission_id"],
                 "cal_binding_hash": response["binding_hash"], "run_id": run_id,
+                "cal_dependency_fingerprint": dependency_fingerprint,
                 "cal_ledger_valid": True}
 
     def verify(self, *, admission: Mapping[str, Any], nominal_cloud: Mapping[str, Any],
                solver_succeeded: bool = True) -> dict[str, Any]:
+        current_dependency_fingerprint = _content_hash({
+            role: _file_digest(path)[0]
+            for role, path in sorted(self.dependency_files.items())
+        })
+        if current_dependency_fingerprint != admission.get("cal_dependency_fingerprint"):
+            return {
+                "status": "VERIFICATION_ABSTAINED",
+                "cal_verdict": "ABSTAIN",
+                "cal_reason": "RC-column execution dependency fingerprint changed after admission",
+                "cal_task_id": admission.get("cal_task_id"),
+                "cal_binding_hash": admission.get("cal_binding_hash"),
+                "cal_ledger_valid": False,
+                "cal_closure_valid": False,
+                "calculation_status": "NOMINAL_ONLY_NOT_CODE_APPROVED",
+                "aci_code_compliance": "NOT_ASSESSED",
+                "engineer_approval": "REQUIRED",
+            }
         output = _json_value({"nominal_cloud": nominal_cloud})
         request = {
             "protocol": "cal.external-assurance/1", "request_id": str(uuid.uuid4()),
