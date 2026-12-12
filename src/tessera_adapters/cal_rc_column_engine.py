@@ -206,6 +206,7 @@ class CALRCColumnNominalGate:
                 attested_files["verifier"] = self.adapter_dir / "cal_rc_column_slenderness_unit_verifier.py"
             elif verifier_id == _SLENDERNESS_VERIFIER:
                 attested_files["verifier"] = self.adapter_dir / "cal_rc_column_slenderness_screen_verifier.py"
+                attested_files["solver"] = self.adapter_dir.parent / "tessera_core" / "rc_column_slenderness_screen.py"
             descriptors = []
             for role, path in sorted(attested_files.items()):
                 digest, size = _file_digest(path)
