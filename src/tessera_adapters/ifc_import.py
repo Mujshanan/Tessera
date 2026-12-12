@@ -309,6 +309,14 @@ def import_ifc_file(
             container = ifcopenshell.util.element.get_container(element)
             container_global_id = getattr(container, "GlobalId", None) if container else None
             container_type = _candidate_entity_type(container) if container else None
+            if container is not None and container_type is None:
+                exceptions.append(ExtractionException(
+                    code="SPATIAL_CONTAINER_TYPE_EXTRACTION_FAILED",
+                    entity_type=entity_type,
+                    source_entity_id=step_id,
+                    severity="WARNING",
+                    message="Spatial container was found but its IFC schema type could not be resolved.",
+                ))
         except Exception as exc:
             container_global_id = None
             container_type = None
