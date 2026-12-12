@@ -31,6 +31,21 @@ class ACI318NominalCloudVerifier:
     def verify(self, task: TaskSpec, output: Mapping[str, Any]) -> VerificationResult:
         try:
             inputs = task.inputs
+            if "axis_input" in inputs:
+                from tessera_core.rc_column_slenderness_units import AxisUnitTaggedInput, normalize_axis_input
+                tagged = AxisUnitTaggedInput.model_validate(inputs["axis_input"])
+                expected_normalized = normalize_axis_input(tagged)
+                if output.get("normalized_axis_input") != expected_normalized:
+                    raise ValueError("unit-normalized axis input differs from independent reconstruction")
+                return VerificationResult(
+                    verdict=Verdict.PASS, verifier_id=self.verifier_id,
+                    reason="Unit-tagged slenderness lengths independently normalized to canonical millimetres.",
+                    evidence={"verification_scope":"UNIT_NORMALIZATION_PARITY_ONLY",
+                              "source_units":expected_normalized["source_units"],
+                              "canonical_units":expected_normalized["canonical_units"],
+                              "aci_code_compliance":"NOT_ASSESSED",
+                              "design_release":"BLOCKED"},
+                )
             design = RCColumnDesignInput.model_validate_json(json.dumps(inputs["design"], allow_nan=False))
             parameters = ACI318SectionParameters.model_validate_json(json.dumps(inputs["parameters"], allow_nan=False))
             grid_data = dict(inputs["grid"])
