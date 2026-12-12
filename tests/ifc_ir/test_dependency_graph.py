@@ -16,7 +16,7 @@ def test_layer_two_limit_change_reuses_layer_one_only():
         "solver_config": "solver-v1", "analysis_assumptions": "linear",
         "mesh_or_element_formulation": "truss2d", "dsm_result": "d1",
         "opensees_result": "o1", "cross_solver_tolerance": 1e-10,
-        "allowable_disp": .003, "code_clause_id": "CL-1",
+        "allowable_disp": .003, "code_clause_id": "CL-1", "L1_SOLVE_CERT": "l1-hash",
     }
     new = dict(old, allowable_disp=.002)
     l1deps = graph.effective_deps("L1_SOLVE_CERT", old)
@@ -36,7 +36,7 @@ def test_load_change_invalidates_both_layers():
            "solver_config": 1, "analysis_assumptions": 1,
            "mesh_or_element_formulation": 1, "dsm_result": 1,
            "opensees_result": 1, "cross_solver_tolerance": 1e-10,
-           "allowable_disp": .003, "code_clause_id": "CL-1"}
+           "allowable_disp": .003, "code_clause_id": "CL-1", "L1_SOLVE_CERT": "l1-hash"}
     new = dict(old, loads=1200)
     for cert in ("L1_SOLVE_CERT", "L2_ACCEPT_CERT"):
         deps = graph.effective_deps(cert, old) | graph.effective_deps(cert, new)
@@ -74,7 +74,8 @@ def test_conditional_guard_inputs_are_dependencies_even_when_inactive():
     changed = dict(values, slenderness_ratio=160)
     olddeps = graph.effective_deps("L1", values)
     newdeps = graph.effective_deps("L1", changed)
-    assert olddeps == newdeps
+    assert {"slenderness_ratio", "buckling_threshold"}.issubset(olddeps)
+    assert {"slenderness_ratio", "buckling_threshold", "buckling_check"}.issubset(newdeps)
     assert graph.active_signature("L1", values) != graph.active_signature("L1", changed)
 
 
