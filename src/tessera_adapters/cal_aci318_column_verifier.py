@@ -20,7 +20,10 @@ class ACI318NominalCloudVerifier:
             inputs = task.inputs
             design = RCColumnDesignInput.model_validate(inputs["design"])
             parameters = ACI318SectionParameters.model_validate(inputs["parameters"])
-            grid = ACI318NominalInteractionGrid.model_validate(inputs["grid"])
+            grid_data = dict(inputs["grid"])
+            grid_data["neutral_axis_depths_mm"] = tuple(grid_data["neutral_axis_depths_mm"])
+            grid_data["compression_angles_rad"] = tuple(grid_data["compression_angles_rad"])
+            grid = ACI318NominalInteractionGrid.model_validate(grid_data)
             absolute = float(inputs["absolute_tolerance"])
             relative = float(inputs["relative_tolerance"])
             if (not math.isfinite(absolute) or absolute < 0
