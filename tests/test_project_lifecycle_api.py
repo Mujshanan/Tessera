@@ -175,3 +175,42 @@ def test_duplicate_record_identity_is_rejected_without_mutating_history():
     )
     assert duplicate.status_code == 409
     assert len(store.history("PRJ-001")) == before
+
+
+def test_lifecycle_json_fields_are_deeply_immutable_and_json_serializable():
+    from tessera_core.project_records import StructuralElementRecord, InspectionRecord
+
+    element = StructuralElementRecord(
+        id="COL-IMMUTABLE",
+        project_id="PRJ-IMMUTABLE",
+        created_by="engineer-1",
+        reference="COL-IMMUTABLE",
+        element_type="reinforced_concrete_column",
+        attributes={"section": {"width_mm": 400}},
+    )
+    try:
+        element.attributes["section"]["width_mm"] = 500
+        assert False, "nested attributes must be immutable"
+    except TypeError:
+        pass
+    assert element.model_dump(mode="json")["attributes"] == {
+        "section": {"width_mm": 400}
+    }
+
+    inspection = InspectionRecord(
+        id="INS-IMMUTABLE",
+        project_id="PRJ-IMMUTABLE",
+        created_by="site-engineer",
+        element_id="COL-IMMUTABLE",
+        drawing_revision_id="DWG-R01",
+        inspection_type="reinforcement",
+        measurements={"cover": {"measured_mm": 35}},
+    )
+    try:
+        inspection.measurements["cover"]["measured_mm"] = 40
+        assert False, "nested measurements must be immutable"
+    except TypeError:
+        pass
+    assert inspection.model_dump(mode="json")["measurements"] == {
+        "cover": {"measured_mm": 35}
+    }
