@@ -1,0 +1,213 @@
+"""Process-isolated CAL gate for RC-column nominal-cloud parity only."""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from typing import Any, Mapping
+import uuid
+
+from cal.external_assurance import descriptors_attestation_hash
+from cal import TaskSpec
+from tessera_adapters.cal_engine import _canonical_json, _content_hash, _file_digest, _json_value
+
+_OPERATION = "rc_column.nominal_cloud.reconcile"
+_VERIFIER = "tessera.rc-column.nominal-cloud-independent-parity"
+_ADAPTER_ID = "tessera.rc-column-nominal-cloud"
+_ADAPTER_VERSION = "0.1.0"
+
+
+class CALRCColumnNominalGate:
+    """Two-phase CAL admission and verification for a bounded nominal-cloud task."""
+
+    def __init__(self, ledger_path, *, authorization_service: Any, principal_id: str,
+                 sidecar_timeout_seconds: float = 30.0) -> None:
+        grants = getattr(authorization_service, "grants", None)
+        if not isinstance(grants, Mapping):
+            raise TypeError("host AuthorizationService with a grants snapshot is required")
+        if not isinstance(principal_id, str) or not principal_id.strip():
+            raise ValueError("principal_id must not be empty")
+        self.ledger_path = Path(ledger_path).resolve()
+        self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        self.principal_id = principal_id
+        self.grants = dict(grants)
+        self.timeout = float(sidecar_timeout_seconds)
+        if not math.isfinite(self.timeout) or self.timeout <= 0:
+            raise ValueError("sidecar timeout must be positive and finite")
+        self.adapter_dir = Path(__file__).resolve().parent
+        self.artifact_files = {
+            "solver": self.adapter_dir.parent / "tessera_core" / "aci318_interaction.py",
+            "verifier": self.adapter_dir / "cal_aci318_column_verifier.py",
+            "policy": self.adapter_dir / "cal_rc_column_policy.json",
+            "configuration": self.adapter_dir / "cal_rc_column_integration.json",
+        }
+        for role, path in self.artifact_files.items():
+            if not path.is_file() or path.is_symlink():
+                raise FileNotFoundError(f"CAL RC-column {role} artifact unavailable: {path}")
+
+    def _grant_payload(self):
+        return [{"principal_id": g.principal_id, "operations": sorted(g.operations),
+                 "scopes": sorted(g.scopes)}
+                for g in sorted(self.grants.values(), key=lambda item: item.principal_id)]
+
+    def _request(self, request: dict[str, Any]) -> dict[str, Any]:
+        hashes = {}
+        for verifier_id, path in (
+            ("tessera.truss-independent-reconciliation", self.adapter_dir / "cal_truss_verifier.py"),
+            (_VERIFIER, self.artifact_files["verifier"]),
+        ):
+            hashes[verifier_id] = _file_digest(path)[0]
+        config = {
+            "ledger_path": str(self.ledger_path), "principal_id": self.principal_id,
+            "grants": self._grant_payload(), "artifact_roots": [str(self.adapter_dir)],
+            "verifier_sha256_by_id": hashes,
+        }
+        fd, name = tempfile.mkstemp(prefix="tessera-cal-rc-", suffix=".json",
+                                    dir=self.ledger_path.parent)
+        config_path = Path(name)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(config, stream, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            completed = subprocess.run(
+                [sys.executable, "-m", "tessera_adapters.cal_sidecar_host", str(config_path)],
+                input=_canonical_json(request) + "\n", text=True, capture_output=True,
+                timeout=self.timeout, check=False,
+            )
+            if completed.returncode != 0 or completed.stderr.strip():
+                return {"ok": False, "decision": "ABSTAIN", "error_code": "SIDECAR_PROCESS_FAILURE"}
+            lines = completed.stdout.splitlines()
+            if len(lines) != 1:
+                return {"ok": False, "decision": "ABSTAIN", "error_code": "SIDECAR_PROTOCOL_FRAMING_ERROR"}
+            response = json.loads(lines[0])
+            if response.get("protocol") != "cal.external-assurance/1" or response.get("request_id") != request["request_id"]:
+                return {"ok": False, "decision": "ABSTAIN", "error_code": "SIDECAR_RESPONSE_IDENTITY_MISMATCH"}
+            return response
+        except (OSError, subprocess.TimeoutExpired, ValueError, TypeError):
+            return {"ok": False, "decision": "ABSTAIN", "error_code": "SIDECAR_UNAVAILABLE"}
+        finally:
+            config_path.unlink(missing_ok=True)
+
+    def admit(self, *, project_id: str, revision_id: str, run_id: str,
+              design: Mapping[str, Any], parameters: Mapping[str, Any],
+              grid: Mapping[str, Any], absolute_tolerance: float = 1e-8,
+              relative_tolerance: float = 1e-9) -> dict[str, Any]:
+        task_id = f"{project_id}:{revision_id}:{run_id}:rc-column-nominal-cloud"
+        try:
+            inputs = _json_value({
+                "design": design, "parameters": parameters, "grid": grid,
+                "absolute_tolerance": absolute_tolerance,
+                "relative_tolerance": relative_tolerance,
+            })
+            if any(not isinstance(x, str) or not x.strip() for x in (project_id, revision_id, run_id)):
+                raise ValueError("project, revision and run identities are required")
+            if (not math.isfinite(float(absolute_tolerance)) or absolute_tolerance < 0
+                    or not math.isfinite(float(relative_tolerance)) or relative_tolerance < 0):
+                raise ValueError("tolerances must be finite and non-negative")
+            input_hash = _content_hash(inputs)
+            policy_hash = _file_digest(self.artifact_files["policy"])[0]
+            verifier_hash = _file_digest(self.artifact_files["verifier"])[0]
+            manifest = {
+                "contract_version": "tessera-cal-rc-column-0.1",
+                "task_version": "nominal-cloud-parity-0.1",
+                "model_version": _content_hash(design),
+                "software_version": "tessera-engineering-0.1.0",
+                "policy_version": policy_hash, "verifier_version": verifier_hash,
+            }
+            manifest_hash = _content_hash(manifest)
+            descriptors = []
+            for role, path in sorted(self.artifact_files.items()):
+                digest, size = _file_digest(path)
+                descriptors.append({"role": role, "path": str(path.resolve()),
+                                    "sha256": digest, "size_bytes": size})
+            attestation_payload = {
+                "manifest_hash": manifest_hash,
+                "artifacts": [{"role": x["role"], "sha256": x["sha256"],
+                               "size_bytes": x["size_bytes"]} for x in descriptors],
+            }
+            attestation_hash = _content_hash(attestation_payload)
+            task = TaskSpec(task_id, _OPERATION, inputs)
+            if task.input_hash != input_hash:
+                raise ValueError("CAL task input hash mismatch")
+        except (TypeError, ValueError, OverflowError) as exc:
+            return {"status": "VERIFICATION_ABSTAINED", "cal_verdict": "ABSTAIN",
+                    "cal_reason": f"RC-column admission rejected: {type(exc).__name__}: {exc}"}
+        request = {
+            "protocol": "cal.external-assurance/1", "request_id": str(uuid.uuid4()),
+            "operation": "admit_execution",
+            "payload": {
+                "schema_version": 1,
+                "execution": {
+                    "project_id": project_id, "revision_id": revision_id, "run_id": run_id,
+                    "external_system": "Tessera", "adapter_id": _ADAPTER_ID,
+                    "adapter_version": _ADAPTER_VERSION, "operation": _OPERATION,
+                    "input": inputs, "input_hash": input_hash,
+                    "model_fingerprint": _content_hash(design),
+                },
+                "cal_binding": {
+                    "task": {"task_id": task_id, "operation": _OPERATION,
+                             "inputs": inputs, "input_hash": input_hash},
+                    "version_manifest": manifest,
+                    "artifact_attestation": {
+                        "manifest_hash": manifest_hash, "attestation_hash": attestation_hash,
+                        "artifacts": descriptors,
+                    },
+                },
+                "verifier": {"verifier_id": _VERIFIER, "verifier_version": verifier_hash,
+                             "verifier_sha256": verifier_hash},
+            },
+        }
+        response = self._request(request)
+        if response.get("decision") != "ADMIT":
+            return {"status": "VERIFICATION_ABSTAINED", "cal_verdict": "ABSTAIN",
+                    "cal_reason": response.get("error_code", response.get("decision")),
+                    "cal_ledger_valid": response.get("ledger", {}).get("integrity_valid", False)}
+        return {"status": "ADMITTED", "cal_verdict": "ADMIT",
+                "cal_task_id": task_id, "cal_admission_id": response["admission_id"],
+                "cal_binding_hash": response["binding_hash"], "run_id": run_id,
+                "cal_ledger_valid": True}
+
+    def verify(self, *, admission: Mapping[str, Any], nominal_cloud: Mapping[str, Any],
+               solver_succeeded: bool = True) -> dict[str, Any]:
+        output = _json_value({"nominal_cloud": nominal_cloud})
+        request = {
+            "protocol": "cal.external-assurance/1", "request_id": str(uuid.uuid4()),
+            "operation": "verify_external_result",
+            "payload": {
+                "schema_version": 1, "admission_id": admission["cal_admission_id"],
+                "binding_hash": admission["cal_binding_hash"],
+                "execution_result": {
+                    "external_system": "Tessera", "adapter_id": _ADAPTER_ID,
+                    "run_id": admission["run_id"],
+                    "status": "SUCCEEDED" if solver_succeeded else "FAILED",
+                    "return_code": 0 if solver_succeeded else 1,
+                    "output": output, "result_payload_sha256": _content_hash(output),
+                    "adapter_diagnostics_sha256": _content_hash({}),
+                },
+            },
+        }
+        response = self._request(request)
+        decision = response.get("decision", "ABSTAIN")
+        ledger = response.get("ledger", {})
+        verdict = response.get("verdict", {})
+        return {
+            "status": {"PASS": "VERIFICATION_PASSED", "FAIL": "VERIFICATION_FAILED",
+                       "ABSTAIN": "VERIFICATION_ABSTAINED"}.get(decision, "VERIFICATION_ABSTAINED"),
+            "cal_verdict": decision, "cal_reason": verdict.get("reason", response.get("error_code")),
+            "cal_task_id": admission.get("cal_task_id"),
+            "cal_binding_hash": admission.get("cal_binding_hash"),
+            "cal_ledger_valid": ledger.get("closure_valid", ledger.get("integrity_valid", False)),
+            "cal_closure_valid": ledger.get("closure_valid", False),
+            "evidence": verdict.get("evidence", {}),
+            "calculation_status": "NOMINAL_ONLY_NOT_CODE_APPROVED",
+            "aci_code_compliance": "NOT_ASSESSED",
+            "engineer_approval": "REQUIRED",
+        }
+
+    def close(self) -> None:
+        return None
