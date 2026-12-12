@@ -91,6 +91,11 @@ def _install_fake_ifcopenshell(monkeypatch, elements, *, psets=None, pset_error=
         return getattr(element, "_container", None)
 
     element_module.get_container = get_container
+    unit_module = ModuleType("ifcopenshell.util.unit")
+    unit_module.calculate_unit_scale = lambda model: 0.001
+    unit_module.get_project_unit = lambda model, unit_type: type("Unit", (), {"Name": "METRE", "Prefix": "MILLI"})()
+    placement_module = ModuleType("ifcopenshell.util.placement")
+    placement_module.get_local_placement = lambda placement: placement
 
     def get_psets(element, should_inherit=True):
         if pset_error:
@@ -117,9 +122,13 @@ def _install_fake_ifcopenshell(monkeypatch, elements, *, psets=None, pset_error=
     package.open = fake_open
     package.util = util_package
     util_package.element = element_module
+    util_package.unit = unit_module
+    util_package.placement = placement_module
     monkeypatch.setitem(sys.modules, "ifcopenshell", package)
     monkeypatch.setitem(sys.modules, "ifcopenshell.util", util_package)
     monkeypatch.setitem(sys.modules, "ifcopenshell.util.element", element_module)
+    monkeypatch.setitem(sys.modules, "ifcopenshell.util.unit", unit_module)
+    monkeypatch.setitem(sys.modules, "ifcopenshell.util.placement", placement_module)
 
 
 def test_missing_global_id_is_blocking_and_accounted_for(tmp_path, monkeypatch):
@@ -321,3 +330,142 @@ def test_optional_metadata_accessor_failure_is_warning_and_preserves_object(
     assert issue.severity == "WARNING"
     assert "Name" in issue.message
 
+def test_placement_and_geometry_are_normalized_to_si_and_fingerprinted(tmp_path, monkeypatch):
+    source = tmp_path / "placed.ifc"
+    source.write_bytes(b"IFC WITH PLACEMENT AND GEOMETRY")
+    element = _FakeElement("GUID-GEOMETRY", step_id=51)
+    element.ObjectPlacement = object()
+    element.Representation = object()
+    _install_fake_ifcopenshell(monkeypatch, [element])
+
+    import ifcopenshell
+    placement_module = sys.modules["ifcopenshell.util.placement"]
+    placement_module.get_local_placement = lambda placement: [
+        [1.0, 0.0, 0.0, 1000.0],
+        [0.0, 1.0, 0.0, 2000.0],
+        [0.0, 0.0, 1.0, 3000.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
+
+    class Settings:
+        USE_WORLD_COORDS = "use-world-coords"
+        CONVERT_BACK_UNITS = "convert-back-units"
+        def set(self, key, value):
+            if key == self.USE_WORLD_COORDS:
+                assert value is True
+            elif key == self.CONVERT_BACK_UNITS:
+                assert value is False
+            else:
+                raise AssertionError(key)
+
+    class Geometry:
+        verts = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+        faces = [0, 1, 2]
+
+    geom_module = ModuleType("ifcopenshell.geom")
+    geom_module.settings = Settings
+    geom_module.create_shape = lambda settings, entity: type(
+        "Shape", (), {"geometry": Geometry()}
+    )()
+    ifcopenshell.geom = geom_module
+    monkeypatch.setitem(sys.modules, "ifcopenshell.geom", geom_module)
+
+    batch = import_ifc_file(**_import_kwargs(source))
+    imported = batch.objects[0]
+
+    assert batch.unit_extraction_status == "EXTRACTED"
+    assert batch.source_length_unit_name == "MILLIMETRE"
+    assert batch.length_unit_to_metre == 0.001
+    assert imported.placement_status == "EXTRACTED"
+    assert imported.placement_matrix_m[0][3] == 1.0
+    assert imported.placement_matrix_m[1][3] == 2.0
+    assert imported.placement_matrix_m[2][3] == 3.0
+    assert imported.geometry_status == "EXTRACTED"
+    assert len(imported.geometry_fingerprint) == 64
+    assert batch.summary.warning_count == 0
+
+
+def test_geometry_failure_is_warning_and_does_not_discard_staging_object(tmp_path, monkeypatch):
+    source = tmp_path / "broken-geometry.ifc"
+    source.write_bytes(b"IFC WITH BROKEN GEOMETRY")
+    element = _FakeElement("GUID-BROKEN-GEOMETRY", step_id=52)
+    element.Representation = object()
+    _install_fake_ifcopenshell(monkeypatch, [element])
+    import ifcopenshell
+    geom_module = ModuleType("ifcopenshell.geom")
+    geom_module.settings = lambda: type("Settings", (), {
+        "USE_WORLD_COORDS": "world",
+        "set": lambda self, key, value: None,
+    })()
+    geom_module.create_shape = lambda settings, entity: (_ for _ in ()).throw(
+        RuntimeError("synthetic tessellation failure")
+    )
+    ifcopenshell.geom = geom_module
+    monkeypatch.setitem(sys.modules, "ifcopenshell.geom", geom_module)
+
+    batch = import_ifc_file(**_import_kwargs(source))
+
+    assert len(batch.objects) == 1
+    assert batch.objects[0].geometry_status == "FAILED"
+    assert batch.objects[0].geometry_fingerprint is None
+    assert batch.exceptions[-1].code == "GEOMETRY_EXTRACTION_FAILED"
+    assert batch.exceptions[-1].severity == "WARNING"
+    assert batch.inventory_accepted is True
+
+
+def test_missing_project_units_withhold_geometry_fingerprint(tmp_path, monkeypatch):
+    source = tmp_path / "unknown-units.ifc"
+    source.write_bytes(b"IFC WITH UNKNOWN UNITS")
+    element = _FakeElement("GUID-UNKNOWN-UNITS", step_id=53)
+    element.Representation = object()
+    _install_fake_ifcopenshell(monkeypatch, [element])
+    unit_module = sys.modules["ifcopenshell.util.unit"]
+    unit_module.calculate_unit_scale = lambda model: (_ for _ in ()).throw(
+        RuntimeError("synthetic unit failure")
+    )
+
+    batch = import_ifc_file(**_import_kwargs(source))
+
+    assert batch.unit_extraction_status == "FAILED"
+    assert batch.length_unit_to_metre is None
+    assert batch.objects[0].geometry_status == "WITHHELD_UNKNOWN_UNITS"
+    assert batch.objects[0].placement_status == "WITHHELD_UNKNOWN_UNITS"
+    assert batch.objects[0].geometry_fingerprint is None
+    assert any(issue.code == "LENGTH_UNIT_EXTRACTION_FAILED" for issue in batch.exceptions)
+
+
+
+def test_empty_triangle_mesh_is_failed_not_fingerprinted(tmp_path, monkeypatch):
+    source = tmp_path / "empty-mesh.ifc"
+    source.write_bytes(b"IFC WITH EMPTY TRIANGLE MESH")
+    element = _FakeElement("GUID-EMPTY-MESH", step_id=54)
+    element.Representation = object()
+    _install_fake_ifcopenshell(monkeypatch, [element])
+
+    import ifcopenshell
+
+    class Settings:
+        USE_WORLD_COORDS = "world"
+        CONVERT_BACK_UNITS = "convert-back-units"
+        def set(self, key, value):
+            pass
+
+    class Geometry:
+        verts = [0.0, 0.0, 0.0]
+        faces = []
+
+    geom_module = ModuleType("ifcopenshell.geom")
+    geom_module.settings = Settings
+    geom_module.create_shape = lambda settings, entity: type(
+        "Shape", (), {"geometry": Geometry()}
+    )()
+    ifcopenshell.geom = geom_module
+    monkeypatch.setitem(sys.modules, "ifcopenshell.geom", geom_module)
+
+    batch = import_ifc_file(**_import_kwargs(source))
+
+    assert len(batch.objects) == 1
+    assert batch.objects[0].geometry_status == "FAILED"
+    assert batch.objects[0].geometry_fingerprint is None
+    assert batch.exceptions[-1].code == "GEOMETRY_EXTRACTION_FAILED"
+    assert batch.inventory_accepted is True
