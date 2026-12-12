@@ -1,7 +1,7 @@
 """Strict, unit-explicit input contract for RC-COLUMN-001.
 
 This module validates the completeness and geometry of the declared input
-snapshot. It does not perform BS 8110 design checks or certify a column.
+snapshot. It does not perform ACI 318 design checks or certify a column.
 """
 from __future__ import annotations
 
@@ -30,10 +30,10 @@ class RCColumnDesignInput(StrictModel):
     assumptions are silently supplied by this model.
     """
 
-    schema_id: Literal["TESSERA-RC-COLUMN-INPUT-0.1"]
+    schema_id: Literal["TESSERA-RC-COLUMN-INPUT-0.2"]
     project_id: str = Field(min_length=1)
     revision_id: str = Field(min_length=1)
-    design_code: Literal["BS8110-1"]
+    design_code: Literal["ACI318-25"]
     design_code_edition: str = Field(min_length=1)
     jurisdiction_and_amendments: str = Field(min_length=1)
 
@@ -46,8 +46,8 @@ class RCColumnDesignInput(StrictModel):
     top_restraint: Literal["FIXED", "PINNED", "PARTIALLY_RESTRAINED"]
     bottom_restraint: Literal["FIXED", "PINNED", "PARTIALLY_RESTRAINED"]
 
-    concrete_characteristic_cube_strength_mpa: float = Field(gt=0, allow_inf_nan=False)
-    reinforcement_characteristic_yield_strength_mpa: float = Field(gt=0, allow_inf_nan=False)
+    concrete_specified_compressive_strength_mpa: float = Field(gt=0, allow_inf_nan=False)
+    reinforcement_specified_yield_strength_mpa: float = Field(gt=0, allow_inf_nan=False)
     longitudinal_bar_diameter_mm: float = Field(gt=0, allow_inf_nan=False)
     longitudinal_bar_coordinates: tuple[BarCoordinate, ...] = Field(min_length=4, strict=False)
     nominal_cover_to_link_outer_face_mm: float = Field(ge=0, allow_inf_nan=False)
