@@ -341,3 +341,108 @@ def test_repeated_evidence_upload_is_idempotent(tmp_path):
     assert first.status_code == second.status_code == 201
     assert first.json()["evidence"]["id"] == second.json()["evidence"]["id"]
     assert len(store.history("PRJ-001")) == before
+
+
+def test_dependency_impact_traversal_and_cycle_rejection(tmp_path):
+    client, _ = make_client(tmp_path)
+    create_project(client)
+    element = {
+        "id": "COL-DEP-001",
+        "project_id": "PRJ-001",
+        "created_by": "engineer-1",
+        "reference": "COL-DEP-001",
+        "element_type": "reinforced_concrete_column",
+    }
+    assert client.post(
+        "/api/v1/projects/PRJ-001/elements",
+        headers=headers(), json=element,
+    ).status_code == 201
+
+    calculation = {
+        "id": "CALC-COL-DEP-001-R01",
+        "project_id": "PRJ-001",
+        "created_by": "engineer-1",
+        "calculation_id": "CALC-COL-DEP-001",
+        "revision": "R01",
+        "calculation_type": "BS8110_RC_COLUMN",
+        "input_fingerprint": "1" * 64,
+        "output_fingerprint": "2" * 64,
+        "related_element_ids": ["COL-DEP-001"],
+    }
+    assert client.post(
+        "/api/v1/projects/PRJ-001/calculation-revisions",
+        headers=headers(), json=calculation,
+    ).status_code == 201
+
+    drawing = {
+        "id": "DWG-COL-DEP-001-R01",
+        "project_id": "PRJ-001",
+        "created_by": "engineer-1",
+        "document_id": "DWG-COL-DEP-001",
+        "revision": "R01",
+        "document_type": "drawing",
+        "title": "Column detail",
+        "sha256": "a" * 64,
+        "status": "draft",
+        "related_element_ids": ["COL-DEP-001"],
+    }
+    assert client.post(
+        "/api/v1/projects/PRJ-001/document-revisions",
+        headers=headers(), json=drawing,
+    ).status_code == 201
+
+    edges = [
+        {
+            "id": "DEP-COL-CALC",
+            "project_id": "PRJ-001",
+            "created_by": "engineer-1",
+            "upstream_record_id": "COL-DEP-001",
+            "downstream_record_id": "CALC-COL-DEP-001-R01",
+            "dependency_type": "derived_from",
+            "rationale": "Calculation uses the column geometry and design inputs",
+        },
+        {
+            "id": "DEP-CALC-DWG",
+            "project_id": "PRJ-001",
+            "created_by": "engineer-1",
+            "upstream_record_id": "CALC-COL-DEP-001-R01",
+            "downstream_record_id": "DWG-COL-DEP-001-R01",
+            "dependency_type": "derived_from",
+            "rationale": "Drawing detail is based on the approved calculation output",
+        },
+    ]
+    for edge in edges:
+        response = client.post(
+            "/api/v1/projects/PRJ-001/dependencies",
+            headers=headers(), json=edge,
+        )
+        assert response.status_code == 201, response.text
+
+    impact = client.get(
+        "/api/v1/projects/PRJ-001/dependencies/impact/COL-DEP-001",
+        headers=headers(),
+    )
+    assert impact.status_code == 200
+    result = impact.json()
+    assert result["impact_count"] == 2
+    assert [item["record_id"] for item in result["impacted_records"]] == [
+        "CALC-COL-DEP-001-R01", "DWG-COL-DEP-001-R01"
+    ]
+    assert result["impacted_records"][1]["depth"] == 2
+    assert result["impacted_records"][1]["requires_reassessment"] is True
+
+    cycle = {
+        "id": "DEP-DWG-COL-CYCLE",
+        "project_id": "PRJ-001",
+        "created_by": "engineer-1",
+        "upstream_record_id": "DWG-COL-DEP-001-R01",
+        "downstream_record_id": "COL-DEP-001",
+        "dependency_type": "references",
+        "rationale": "This edge would create a cycle",
+    }
+    rejected = client.post(
+        "/api/v1/projects/PRJ-001/dependencies",
+        headers=headers(), json=cycle,
+    )
+    assert rejected.status_code == 409
+    assert "cycle" in rejected.json()["detail"]
