@@ -244,13 +244,16 @@ def _extract_geometry_fingerprint(element: Any, ifcopenshell: Any, length_scale:
         import ifcopenshell.geom as ifc_geom
         settings = ifc_geom.settings()
         settings.set(settings.USE_WORLD_COORDS, True)
+        # IfcOpenShell geometry output is SI metres by default. Keep
+        # convert-back-units disabled to avoid applying the project scale twice.
+        settings.set(settings.CONVERT_BACK_UNITS, False)
         shape = ifc_geom.create_shape(settings, element)
         geometry = shape.geometry
         vertices, faces = list(geometry.verts), list(geometry.faces)
         if len(vertices) % 3 or len(faces) % 3 or not vertices:
             raise ValueError("invalid or empty tessellation")
         points = [
-            tuple(round(float(vertices[i + axis]) * length_scale, 9) for axis in range(3))
+            tuple(round(float(vertices[i + axis]), 9) for axis in range(3))
             for i in range(0, len(vertices), 3)
         ]
         if any(not math.isfinite(value) for point in points for value in point):
