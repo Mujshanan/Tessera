@@ -29,11 +29,40 @@ class ACI318SectionParameters(BaseModel):
     steel_modulus_mpa: float = Field(gt=0, allow_inf_nan=False)
     parameter_source: str = Field(min_length=1)
     review_status: Literal["UNREVIEWED", "ENGINEER_REVIEWED"]
+    source_document_id: str | None = None
+    source_edition: str | None = None
+    source_clause_ids: tuple[str, ...] = ()
+    source_page_refs: tuple[str, ...] = ()
+    source_sha256: str | None = None
+    reviewed_by: str | None = None
+    reviewed_on: str | None = None
 
     @model_validator(mode="after")
     def validate_source(self):
         if not self.parameter_source.strip():
             raise ValueError("ACI_PARAMETER_SOURCE_REQUIRED")
+        if self.review_status == "ENGINEER_REVIEWED":
+            required = {
+                "source_document_id": self.source_document_id,
+                "source_edition": self.source_edition,
+                "source_sha256": self.source_sha256,
+                "reviewed_by": self.reviewed_by,
+                "reviewed_on": self.reviewed_on,
+            }
+            missing = [name for name, value in required.items()
+                       if not isinstance(value, str) or not value.strip()]
+            if not self.source_clause_ids:
+                missing.append("source_clause_ids")
+            if not self.source_page_refs:
+                missing.append("source_page_refs")
+            if missing:
+                raise ValueError(
+                    "ACI_ENGINEER_REVIEW_REQUIRES_TRACEABLE_SOURCE_METADATA:"
+                    + ",".join(sorted(missing))
+                )
+            digest = self.source_sha256
+            if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+                raise ValueError("ACI_SOURCE_SHA256_MUST_BE_LOWERCASE_HEX")
         return self
 
 
