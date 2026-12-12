@@ -72,7 +72,7 @@ class StructuralElementRecord(RecordBase):
     ]
     level: str | None = None
     grid_reference: str | None = None
-    attributes: dict[str, object] = Field(default_factory=dict)
+    attributes: dict[str, object] = Field(default_factory=dict, validate_default=True)
     lifecycle_status: Literal["active", "replaced", "retired"] = "active"
 
     @field_validator("attributes")
@@ -122,7 +122,7 @@ class InspectionRecord(RecordBase):
         "planned", "requested", "in_progress", "submitted",
         "accepted", "rejected", "reinspection_required", "closed",
     ] = "planned"
-    measurements: dict[str, object] = Field(default_factory=dict)
+    measurements: dict[str, object] = Field(default_factory=dict, validate_default=True)
     evidence_ids: tuple[str, ...] = ()
 
     @field_validator("measurements")
