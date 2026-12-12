@@ -114,3 +114,21 @@ Subsequent engineering golden vectors must additionally demonstrate:
 No ACI equation is approved by this specification. Before a check is implemented, record the exact edition and SI/US version, clause/table/equation, page, applicability, permitted source digest, units, assumptions, production function, independent implementation and regression vectors. Verify errata for the selected edition. Do not store copied copyrighted code text in the repository.
 
 The first release remains an R&D reference checker until all mandatory checks, independent calculations, evidence provenance, source review and engineer approval gates are complete.
+
+
+## 6A. Geometry-only slenderness metrics (v0.1)
+
+Files:
+- `tessera_core/rc_column_slenderness.py`
+- `tests/test_rc_column_slenderness.py`
+
+The initial slenderness step computes the gross-rectangle radii of gyration and axis-specific geometric ratios from explicitly supplied effective lengths:
+- about global X: (r_x = h/\\sqrt{12}), using section depth (h);
+- about global Y: (r_y = b/\\sqrt{12}), using section width (b);
+- each axis reports (l_{e}/r) independently.
+
+The effective length for each axis is an explicit input with separate basis-record references. The module does not derive effective length from the unsupported height, assume a k-factor, or copy the single effective-height field into both axes.
+
+**Strict limitation:** this is a geometric metric only. It does not apply an ACI slenderness threshold, decide whether second-order effects may be neglected, calculate effective stiffness or Euler critical load, apply moment magnification, or issue a structural PASS/FAIL. Its classification is fixed to `NOT_ASSESSED_CODE_LIMIT_SOURCE_REQUIRED`, and second-order requirement is `NOT_ASSESSED`. The effective-length reference IDs establish presence only, not authenticity or engineering correctness.
+
+The next code-dependent step remains blocked until the exact ACI 318-25 SI provisions and applicability are checked against the licensed edition, including the frame classification, axis-specific restraint/effective-length basis, end-moment conventions, and all stated exceptions. The candidate STAB-01 through STAB-04 entries remain unverified and must not drive design decisions.
