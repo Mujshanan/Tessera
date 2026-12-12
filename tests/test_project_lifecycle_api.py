@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from tessera_api import create_app
@@ -188,11 +189,8 @@ def test_lifecycle_json_fields_are_deeply_immutable_and_json_serializable():
         element_type="reinforced_concrete_column",
         attributes={"section": {"width_mm": 400}},
     )
-    try:
+    with pytest.raises(TypeError):
         element.attributes["section"]["width_mm"] = 500
-        assert False, "nested attributes must be immutable"
-    except TypeError:
-        pass
     assert element.model_dump(mode="json")["attributes"] == {
         "section": {"width_mm": 400}
     }
@@ -206,11 +204,8 @@ def test_lifecycle_json_fields_are_deeply_immutable_and_json_serializable():
         inspection_type="reinforcement",
         measurements={"cover": {"measured_mm": 35}},
     )
-    try:
+    with pytest.raises(TypeError):
         inspection.measurements["cover"]["measured_mm"] = 40
-        assert False, "nested measurements must be immutable"
-    except TypeError:
-        pass
     assert inspection.model_dump(mode="json")["measurements"] == {
         "cover": {"measured_mm": 35}
     }
