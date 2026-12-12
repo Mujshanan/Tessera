@@ -128,6 +128,16 @@ def test_member_cannot_connect_a_node_to_itself():
         make_model(members=members)
 
 
+def test_member_cannot_have_zero_geometric_length():
+    nodes = (
+        StructuralNode2D(id="N1", x_m=0.0, y_m=0.0),
+        StructuralNode2D(id="N2", x_m=0.0, y_m=0.0),
+        StructuralNode2D(id="N3", x_m=2.0, y_m=3.0),
+    )
+    with pytest.raises(ValidationError, match="zero geometric length"):
+        make_model(nodes=nodes)
+
+
 def test_supports_and_loads_must_reference_known_nodes():
     with pytest.raises(ValidationError, match="support references an unknown node"):
         make_model(supports=(
