@@ -5,6 +5,8 @@ geometric metrics and compares them to the submitted precheck result.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 from typing import Any, Mapping
 
@@ -62,8 +64,15 @@ def independently_recompute_rc_column_precheck(
         "reinforcement_y_clearance_limit_mm": y_limit,
     }
 
-    supplied = precheck_payload["metrics"]
+    canonical = json.dumps(
+        dict(design_payload), sort_keys=True, separators=(",", ":"),
+        ensure_ascii=False, allow_nan=False,
+    ).encode("utf-8")
+    fingerprint = hashlib.sha256(canonical).hexdigest()
     mismatches = []
+    if precheck_payload.get("input_fingerprint") != fingerprint:
+        mismatches.append("input_fingerprint")
+    supplied = precheck_payload["metrics"]
     for key, expected in computed.items():
         actual = supplied.get(key)
         if actual is None:
