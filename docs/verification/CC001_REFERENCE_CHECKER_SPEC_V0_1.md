@@ -1,0 +1,94 @@
+# CC-001 Reference Checker Specification v0.1
+
+**Status:** Initial software contract only. Not an ACI 318-25 interpretation, design method, or approved design procedure.  
+**Code basis:** ACI 318-25 SI edition, subject to licensed-source review and applicable errata.  
+**Implementation:** `tessera_core/rc_column_reference_models.py`
+
+## 1. Purpose and boundary
+
+CC-001 is the first end-to-end reinforced-concrete column verification workflow. The reference checker will produce traceable clause-level results for a declared design snapshot. It must not infer missing design inputs, silently choose code parameters, or treat numerical agreement as proof of code compliance.
+
+The initial implementation establishes result contracts and deterministic aggregation only. It does not yet calculate slenderness, axial strength, biaxial interaction, shear, or detailing.
+
+## 2. Required execution groups
+
+The planned sequence is:
+
+1. **PRECHECK** — input completeness, finite values, solver convergence, residual/conditioning evidence and load-combination identity.
+2. **SLENDERNESS** — axis-specific slenderness classification, applicability of second-order analysis, magnification and stability evidence.
+3. **AXIAL_CAP** — nominal axial strength and applicable design-strength upper bound.
+4. **BIAXIAL_PM** — axial-flexural resistance for the declared section, reinforcement and load combination.
+5. **SHEAR** — applicable shear directions, demand, resistance and upper limits.
+6. **DETAILING** — reinforcement ratio, cover, spacing, transverse reinforcement and confinement requirements.
+
+This is an execution plan, not a claim that every listed item maps one-to-one to a single ACI clause. Exact applicability and source references must be resolved from the licensed SI edition before implementing the mechanics.
+
+## 3. Clause result contract
+
+Each result records:
+- clause identifier, category, optional axis and load-combination ID;
+- whether the obligation is required by the governing verification contract;
+- status: PASS, FAIL, ABSTAIN or NOT_APPLICABLE;
+- verification status: VERIFIED, INDEPENDENTLY_REPRODUCED or NOT_VERIFIED;
+- reason code and applicability rationale where relevant;
+- optional explicit-unit demand and capacity;
+- ratio definition, ratio and signed margin;
+- source-record identifier.
+
+Every quantity carries an explicit SI unit. Demand and capacity must use the same unit. A capacity denominator must be positive.
+
+For comparable checks:
+
+- `DEMAND_OVER_CAPACITY`: ratio = demand / capacity.
+- `REQUIRED_OVER_ACTUAL`: ratio = required / actual.
+- margin = 1 − ratio.
+
+Positive margin is on the satisfying side; zero is at the limit; negative is a violation. Checks with a different mathematical form must define a reviewed normalization before they can use this margin convention. PASS and FAIL require a finite, internally consistent ratio and margin. A non-comparable observation must not be forced into this schema as a fabricated margin.
+
+## 4. Applicability, verification and aggregation
+
+- A documented NOT_APPLICABLE result is acceptable; an undocumented one is unresolved.
+- A required ABSTAIN blocks an overall PASS.
+- A required result marked NOT_VERIFIED blocks an overall PASS and cannot govern an authoritative FAIL.
+- A required clause absent from the result set is recorded as missing and forces ABSTAIN.
+- A verified or independently reproduced required FAIL remains visible even when another required obligation forces overall ABSTAIN.
+- Overall precedence is ABSTAIN > FAIL > PASS.
+- Governing FAIL is the most negative margin, then deterministic lexical tie-break by clause ID, axis and load-combination ID.
+- Tightest PASS is the smallest nonnegative margin using the same deterministic tie-break.
+- The governing ABSTAIN is selected deterministically and reported separately from the governing FAIL.
+
+The required-clause set is supplied by the versioned verification contract. A calculation module cannot make its own check optional by setting a local flag.
+
+## 5. Slenderness interpretation guard
+
+A slenderness threshold used to decide whether second-order effects may be neglected is a classification/applicability decision. Exceeding that threshold does not, by itself, establish structural failure. The workflow must distinguish:
+- classification of the member;
+- whether second-order analysis is required;
+- whether the selected magnification/analysis method is valid;
+- final strength and stability acceptance.
+
+## 6. Golden-vector acceptance criteria
+
+The initial contract tests cover:
+1. explicit units and rejection of non-finite quantities;
+2. ratio/margin consistency and compatible demand/capacity units;
+3. deterministic governing-failure and tightest-pass selection;
+4. required ABSTAIN overriding FAIL without erasing the failure finding;
+5. missing required clauses forcing ABSTAIN;
+6. unverified findings not becoming authoritative certification;
+7. documented non-applicability;
+8. duplicate clause-result rejection.
+
+Subsequent engineering golden vectors must additionally demonstrate:
+- same canonical input yields same clause results and fingerprints;
+- changing an input changes the relevant dependency fingerprint;
+- slenderness classification alone is not a structural FAIL;
+- every mandatory applicable obligation is evaluated or explicitly abstained;
+- production and independent implementations agree within predeclared tolerances;
+- no unreviewed formula or source record can support final compliance PASS.
+
+## 7. Source and release gate
+
+No ACI equation is approved by this specification. Before a check is implemented, record the exact edition and SI/US version, clause/table/equation, page, applicability, permitted source digest, units, assumptions, production function, independent implementation and regression vectors. Verify errata for the selected edition. Do not store copied copyrighted code text in the repository.
+
+The first release remains an R&D reference checker until all mandatory checks, independent calculations, evidence provenance, source review and engineer approval gates are complete.
