@@ -616,3 +616,49 @@ def test_cal_rc_column_pointwise_phi_is_separate_admitted_operation(tmp_path):
                 if e.event_type == "cal.external.verified"] == ["PASS"]
     finally:
         gate.close()
+
+
+def test_slenderness_unit_boundary_is_verified_through_existing_cal_operation(tmp_path):
+    from tessera_adapters.cal_rc_column_engine import CALRCColumnNominalGate
+    from tessera_adapters.rc_column_slenderness_unit_workflow import (
+        run_slenderness_unit_boundary_workflow,
+    )
+    principal = "tessera-rc-column-runtime"
+    authorization = AuthorizationService({
+        principal: AuthorizationGrant(
+            principal_id=principal,
+            operations=frozenset({"rc_column.nominal_cloud.reconcile"}),
+            scopes=frozenset({"execute"}),
+        )
+    })
+    ledger_path = tmp_path / "cal-slenderness-units.sqlite"
+    gate = CALRCColumnNominalGate(
+        ledger_path, authorization_service=authorization, principal_id=principal
+    )
+    try:
+        result = run_slenderness_unit_boundary_workflow(
+            gate=gate, project_id="CC-001", revision_id="REV-A",
+            run_id="CC-001-UNIT-001",
+            axis_input={
+                "axis":"X", "frame_classification":"BRACED",
+                "unsupported_length":{"value":3.0,"unit":"m"},
+                "effective_length_factor":1.0,
+                "radius_of_gyration":{"value":120.0,"unit":"mm"},
+                "end_moment_1_kNm":-10.0,"end_moment_2_kNm":20.0,
+                "transverse_load_between_supports":False,
+                "source_record_id":"MODEL-X","review_record_id":"REVIEW-X",
+            },
+        )
+        assert result["workflow_status"] == "VERIFIED_UNIT_NORMALIZATION", result
+        assert result["normalized_axis_input"]["unsupported_length_mm"] == 3000.0
+        assert result["cal"]["cal_verdict"] == "PASS"
+        assert result["cal"]["cal_closure_valid"] is True
+        assert result["cal"]["evidence"]["verification_scope"] == "UNIT_NORMALIZATION_PARITY_ONLY"
+        assert result["aci_code_compliance"] == "NOT_ASSESSED"
+        assert result["design_release"] == "BLOCKED"
+        events, integrity = read_cal_events(ledger_path)
+        assert integrity.valid
+        assert [e.payload["verdict"] for e in events
+                if e.event_type == "cal.external.verified"] == ["PASS"]
+    finally:
+        gate.close()
