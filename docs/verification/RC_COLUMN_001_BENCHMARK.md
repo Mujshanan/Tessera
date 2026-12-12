@@ -92,16 +92,6 @@ The official ACI CODE-318-25 table of contents identifies these primary location
 - 22.2 — design assumptions for moment and axial strength; 22.4 — axial or combined flexural and axial strength; 22.5 — one-way shear strength.
 - 25.2 — minimum reinforcement spacing; 25.3 — hooks/crossties; 25.7 — transverse reinforcement.
 
-- Chapter 5 — load factors and combinations.
-- Chapter 6 — structural analysis, including first-order and second-order analysis.
-- Chapter 10 — columns: scope, design limits, required strength, design strength, reinforcement limits and detailing.
-- Chapter 18 — earthquake-resistant structures, only where triggered by the selected structural system and seismic requirements.
-- Chapter 19 — concrete design properties and durability.
-- Chapter 20 — reinforcement properties and durability.
-- Chapter 21 — strength-reduction factors.
-- Chapter 22 — sectional strength, including axial/flexural strength and one-way shear.
-- Chapter 25 — reinforcement details, including transverse reinforcement.
-
 These are chapter-level navigation references from ACI's published table of contents, not a substitute for reviewing the operative SI code clauses, tables, equations, exceptions and commentary. The implementation traceability register must record exact subclause identifiers and the source edition/page reviewed by the engineer.
 
 ## 5.2 First ACI-oriented section module — implementation boundary
@@ -117,6 +107,12 @@ A new parameterized section module calculates nominal Pn, Mnx and Mny for one sp
 The module requires explicit alpha1, beta1, epsilon_cu and steel modulus inputs, with source and review status. It contains no default ACI numerical parameters. Current tests use synthetic, unreviewed parameters solely to test geometry, resultant assembly and parity with the independent verifier.
 
 This is an initial nominal section-response kernel, not an ACI 318-25 design check. Before it can be used for code design, a qualified engineer must verify the exact ACI CODE-318-25 SI assumptions and applicability against the licensed text, including all material/strain conditions and relevant limits. No strength-reduction factor, maximum axial strength limit, design interaction envelope, slenderness, second-order effects, shear, tie detailing or seismic checks are included.
+## 5.3 Nominal interaction point-cloud sampler — implementation boundary
+
+A deterministic sampler now evaluates the Cartesian product of caller-supplied neutral-axis depths and compression orientations using the nominal section kernel. The grid is explicit, finite, bounded in size, and preserves input order. A separately coded verifier samples the same coordinates and compares axial force, both moment components, concrete/steel force contributions, compression-block geometry and strain extrema.
+
+The result is labelled `NOMINAL_POINT_CLOUD_NOT_DESIGN_ENVELOPE`. It is not interpolated, factored, capped, or checked against design actions. It must not be used to infer a design-strength surface, interpolate uncomputed states, declare a PASS, or size reinforcement. Strength reduction, axial limits, code-specific strain classifications, interpolation/error control and biaxial demand-capacity acceptance remain blocked on licensed ACI CODE-318-25 SI clause review.
+
 ## 6. Independent verification strategy
 
 Use an independently coded reinforced-concrete section analysis (strain compatibility / equilibrium) as a numerical cross-check of section axial-force and biaxial-moment response, with independently constructed geometry and reinforcement coordinates.
