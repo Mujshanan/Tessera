@@ -156,7 +156,7 @@ def test_axes_must_have_matching_load_combination():
 
 def test_duplicate_clause_reviews_are_rejected():
     review = _review().model_dump()
-    review["clause_reviews"] = review["clause_reviews"] + [review["clause_reviews"][0]]
+    review["clause_reviews"] = review["clause_reviews"] + (review["clause_reviews"][0],)
     with pytest.raises(ValidationError, match="STABILITY_DUPLICATE_CLAUSE_REVIEW"):
         RCColumnStabilityReviewEvidence.model_validate(review)
 
