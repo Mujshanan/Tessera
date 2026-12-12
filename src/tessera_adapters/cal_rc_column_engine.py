@@ -110,7 +110,7 @@ class CALRCColumnNominalGate:
             ("tessera.truss-independent-reconciliation", self.adapter_dir / "cal_truss_verifier.py"),
             (_VERIFIER, self.artifact_files["verifier"]),
             (_PHI_VERIFIER, self.adapter_dir / "cal_aci318_phi_verifier.py"),
-            (_UNIT_VERIFIER, self.adapter_dir / "cal_aci318_column_verifier.py"),
+            (_UNIT_VERIFIER, self.adapter_dir / "cal_rc_column_slenderness_unit_verifier.py"),
         ):
             hashes[verifier_id] = _file_digest(path)[0]
         config = {
@@ -152,7 +152,7 @@ class CALRCColumnNominalGate:
               extra_inputs: Mapping[str, Any] | None = None) -> dict[str, Any]:
         task_id = f"{project_id}:{revision_id}:{run_id}:{task_suffix}"
         try:
-            if operation == _OPERATION:
+            if operation == _OPERATION and verifier_id != _UNIT_VERIFIER:
                 supplied_extra = dict(extra_inputs or {})
                 required_cc001_evidence = {
                     "precheck_result", "precheck_reference", "effective_length_evidence",
@@ -160,6 +160,8 @@ class CALRCColumnNominalGate:
                 }
                 if not required_cc001_evidence.issubset(supplied_extra):
                     raise ValueError("CC-001 nominal-cloud admission requires independent precheck and geometric slenderness evidence")
+            if verifier_id == _UNIT_VERIFIER and "axis_input" not in dict(extra_inputs or {}):
+                raise ValueError("unit-boundary admission requires axis_input")
             inputs = _json_value({
                 "design": design, "parameters": parameters, "grid": grid,
                 "absolute_tolerance": absolute_tolerance,
@@ -191,7 +193,7 @@ class CALRCColumnNominalGate:
             if verifier_id == _PHI_VERIFIER:
                 attested_files["verifier"] = self.adapter_dir / "cal_aci318_phi_verifier.py"
             elif verifier_id == _UNIT_VERIFIER:
-                attested_files["verifier"] = self.adapter_dir / "cal_aci318_column_verifier.py"
+                attested_files["verifier"] = self.adapter_dir / "cal_rc_column_slenderness_unit_verifier.py"
             descriptors = []
             for role, path in sorted(attested_files.items()):
                 digest, size = _file_digest(path)
