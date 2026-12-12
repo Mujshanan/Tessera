@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 
 from tessera_core.project_records import (
-    CalculationRevisionRecord, ChangeRecord, DocumentRevisionRecord,
+    CalculationRevisionRecord, ChangeRecord, DocumentRevisionRecord, EvidenceRecord,
     EngineeringDecisionRecord, InspectionRecord, NCRRecord, ProjectRecord,
     RFIRecord, SiteObservationRecord, StructuralElementRecord,
 )
@@ -97,6 +97,63 @@ def create_app(
             return service.get_record(project_id, record_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/v1/projects/{project_id}/evidence", status_code=status.HTTP_201_CREATED)
+    async def upload_evidence(
+        project_id: str,
+        request: Request,
+        related_record_ids: list[str] = Query(default=[]),
+    ):
+        principal = request.headers.get("X-Tessera-Principal", "")
+        file_name = request.headers.get("X-Filename", "")
+        media_type = request.headers.get("Content-Type", "application/octet-stream")
+        if not file_name:
+            raise HTTPException(status_code=422, detail="X-Filename header is required")
+        if service.evidence_store is None:
+            raise HTTPException(status_code=503, detail="Evidence storage is not configured")
+        chunks = []
+        total = 0
+        async for chunk in request.stream():
+            total += len(chunk)
+            if total > service.evidence_store.max_bytes:
+                raise HTTPException(status_code=413, detail="Evidence exceeds upload size limit")
+            chunks.append(chunk)
+        try:
+            record, revision_id = service.add_evidence(
+                project_id=project_id,
+                file_name=file_name,
+                media_type=media_type,
+                content=b"".join(chunks),
+                created_by=principal,
+                related_record_ids=tuple(related_record_ids),
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"evidence": record.model_dump(mode="json"), "revision_id": revision_id}
+
+    @app.get("/api/v1/projects/{project_id}/evidence/{evidence_id}")
+    def download_evidence(project_id: str, evidence_id: str):
+        try:
+            record, content = service.get_evidence(project_id, evidence_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        from urllib.parse import quote
+        disposition = f"attachment; filename*=UTF-8''{quote(record.file_name)}"
+        return Response(
+            content=content,
+            media_type=record.media_type,
+            headers={
+                "Content-Disposition": disposition,
+                "ETag": f'"{record.sha256}"',
+                "X-Content-SHA256": record.sha256,
+            },
+        )
 
     @app.post("/api/v1/projects/{project_id}/elements", status_code=status.HTTP_201_CREATED)
     def create_element(project_id: str, element: StructuralElementRecord):
