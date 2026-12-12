@@ -64,7 +64,7 @@ def test_conditional_guard_inputs_are_dependencies_even_when_inactive():
     graph = DependencyGraph()
     graph.add(DepEdge(
         "L1", "buckling_check", DepKind.CONDITIONAL,
-        Predicate("slenderness_ratio", "numeric_gte", 150),
+        Predicate("slenderness_ratio", "numeric_gte", 150, expected_key="buckling_threshold"),
         guard_deps=("slenderness_ratio", "buckling_threshold"),
     ))
     values = {"slenderness_ratio": 100, "buckling_threshold": 150}
