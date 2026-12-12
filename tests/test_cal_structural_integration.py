@@ -36,6 +36,12 @@ def rc_column_precheck_extra_inputs(design):
     from tessera_core.rc_column_precheck_verifier import (
         independently_recompute_rc_column_precheck,
     )
+    from tessera_core.rc_column_slenderness import (
+        RCColumnEffectiveLengthEvidence, evaluate_rc_column_geometric_slenderness,
+    )
+    from tessera_core.rc_column_slenderness_verifier import (
+        independently_verify_rc_column_geometric_slenderness,
+    )
 
     evidence = {
         "code_basis_record_id": "SYNTHETIC-CODE-BASIS",
@@ -53,9 +59,35 @@ def rc_column_precheck_extra_inputs(design):
     )
     assert result.summary.verdict == "PASS"
     assert reference["verified"] is True
+    lengths = RCColumnEffectiveLengthEvidence(
+        effective_length_about_x_mm=2500.0,
+        effective_length_about_y_mm=2500.0,
+        structural_model_record_id="SYNTHETIC-STRUCTURAL-MODEL",
+        x_effective_length_basis_record_id="SYNTHETIC-X-EFFECTIVE-LENGTH-BASIS",
+        y_effective_length_basis_record_id="SYNTHETIC-Y-EFFECTIVE-LENGTH-BASIS",
+    )
+    slenderness = evaluate_rc_column_geometric_slenderness(design, lengths)
+    slenderness_reference = independently_verify_rc_column_geometric_slenderness(
+        design.model_dump(mode="json"), lengths.model_dump(mode="json"),
+        slenderness.model_dump(mode="json"),
+    )
+    assert slenderness_reference["verified"] is True
     return {
         "precheck_result": result.model_dump(mode="json"),
         "precheck_reference": reference,
+        "effective_length_evidence": lengths.model_dump(mode="json"),
+        "geometric_slenderness": slenderness.model_dump(mode="json"),
+        "geometric_slenderness_reference": slenderness_reference,
+    }
+
+
+def rc_column_effective_length_evidence():
+    return {
+        "effective_length_about_x_mm": 2500.0,
+        "effective_length_about_y_mm": 2500.0,
+        "structural_model_record_id": "SYNTHETIC-STRUCTURAL-MODEL",
+        "x_effective_length_basis_record_id": "SYNTHETIC-X-EFFECTIVE-LENGTH-BASIS",
+        "y_effective_length_basis_record_id": "SYNTHETIC-Y-EFFECTIVE-LENGTH-BASIS",
     }
 
 
@@ -326,7 +358,8 @@ def test_rc_column_cal_attests_full_local_execution_dependency_set(tmp_path):
         required_dependencies = {
             "solver", "verifier", "policy", "configuration",
             "section_kernel", "design_input_contract", "precheck_engine",
-            "precheck_reference", "independent_reference",
+            "precheck_reference", "geometric_slenderness_engine",
+            "geometric_slenderness_reference", "independent_reference",
             "balanced_phi_inputs", "table_phi_candidate", "axial_phi_cap_candidate",
             "pointwise_phi_composition", "pointwise_phi_independent_evidence", "pointwise_phi_cal_verifier",
             "gate_adapter", "workflow_orchestrator", "shared_cal_adapter", "sidecar_host",
@@ -424,6 +457,7 @@ def test_end_to_end_rc_column_nominal_workflow_produces_cal_evidence(tmp_path):
             run_id="CC-001-E2E-001",
             design=_design(),
             parameters=_parameters(),
+            effective_length_evidence=rc_column_effective_length_evidence(),
             precheck_evidence={
                 "code_basis_record_id": "SYNTHETIC-CODE-BASIS",
                 "load_combination_record_id": "SYNTHETIC-LOAD-COMBINATION",
