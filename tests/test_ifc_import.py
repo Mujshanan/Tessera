@@ -233,3 +233,50 @@ def test_ifc_element_enumeration_failure_is_a_stable_import_error(
 
     with pytest.raises(IfcImportError, match="IFC_ELEMENT_ENUMERATION_FAILED"):
         import_ifc_file(**_import_kwargs(source))
+
+
+def test_global_id_accessor_failure_is_blocking_and_accounted_for(tmp_path, monkeypatch):
+    source = tmp_path / "model.ifc"
+    source.write_bytes(b"IFC SOURCE")
+
+    class BrokenGlobalIdElement(_FakeElement):
+        @property
+        def GlobalId(self):
+            raise RuntimeError("synthetic GlobalId accessor failure")
+
+        @GlobalId.setter
+        def GlobalId(self, value):
+            pass
+
+    _install_fake_ifcopenshell(
+        monkeypatch, [BrokenGlobalIdElement(None, step_id=31)]
+    )
+    batch = import_ifc_file(**_import_kwargs(source))
+
+    assert batch.summary.candidate_count == 1
+    assert batch.summary.extracted_count == 0
+    assert batch.summary.excluded_count == 1
+    assert batch.inventory_accepted is False
+    assert batch.exceptions[0].code == "GLOBAL_ID_EXTRACTION_FAILED"
+    assert batch.exceptions[0].severity == "BLOCKING"
+
+
+def test_entity_type_accessor_failure_is_blocking_and_accounted_for(tmp_path, monkeypatch):
+    source = tmp_path / "model.ifc"
+    source.write_bytes(b"IFC SOURCE")
+
+    class BrokenTypeElement(_FakeElement):
+        def is_a(self):
+            raise RuntimeError("synthetic IFC type accessor failure")
+
+    _install_fake_ifcopenshell(
+        monkeypatch, [BrokenTypeElement("GUID-TYPE-FAIL", step_id=32)]
+    )
+    batch = import_ifc_file(**_import_kwargs(source))
+
+    assert batch.summary.candidate_count == 1
+    assert batch.summary.extracted_count == 0
+    assert batch.summary.excluded_count == 1
+    assert batch.inventory_accepted is False
+    assert batch.exceptions[0].code == "ENTITY_TYPE_EXTRACTION_FAILED"
+    assert batch.exceptions[0].severity == "BLOCKING"
