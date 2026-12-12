@@ -106,6 +106,7 @@ class CalculationRevisionRecord(RecordBase):
     calculation_type: str = Field(min_length=1)
     input_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     output_fingerprint: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    supersedes_revision_id: str | None = None
     status: Literal[
         "draft", "computed", "verified", "in_review", "approved", "superseded"
     ] = "draft"
