@@ -42,6 +42,7 @@ IfcOpenShell parsing and geometry generation must run in a resource-constrained 
 - Unit conversion and source unit label.
 - Placement translation conversion to metres.
 - Geometry fingerprint generation from a deterministic triangle mesh.
+- Empty triangle meshes are rejected as failed tessellations and never fingerprinted.
 - Tessellation failure preserves the staged object and emits a warning.
 - Missing/invalid project units withhold SI placement and geometry output.
 - Existing IFC staging and M4.2 inventory tests remain regression gates.
