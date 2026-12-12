@@ -16,7 +16,7 @@ def run_slenderness_unit_boundary_workflow(*, gate: CALRCColumnNominalGate,
     admission = gate.admit(
         project_id=project_id, revision_id=revision_id, run_id=run_id,
         design={"axis":tagged.axis}, parameters={}, grid={},
-        operation="rc_column.slenderness.unit_boundary.reconcile",
+        operation="rc_column.nominal_cloud.reconcile",
         verifier_id="tessera.rc-column.slenderness-unit-boundary",
         task_suffix="rc-column-slenderness-unit-boundary",
         extra_inputs={"axis_input":tagged.model_dump(mode="json")},
