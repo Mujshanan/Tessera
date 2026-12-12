@@ -150,15 +150,15 @@ def test_duplicate_identifiers_and_duplicate_nodal_loads_are_rejected():
     with pytest.raises(ValidationError, match="node identifiers must be unique"):
         make_model(nodes=duplicate_nodes)
 
-    duplicate_loads = StructuralLoadCase2D(
-        id="LC-01",
-        name="Duplicate",
-        nodal_loads=(
-            StructuralNodalLoad2D(node_id="N3", fy_n=-1.0),
-            StructuralNodalLoad2D(node_id="N3", fy_n=-2.0),
-        ),
-    )
     with pytest.raises(ValidationError, match="at most one nodal load"):
+        duplicate_loads = StructuralLoadCase2D(
+            id="LC-01",
+            name="Duplicate",
+            nodal_loads=(
+                StructuralNodalLoad2D(node_id="N3", fy_n=-1.0),
+                StructuralNodalLoad2D(node_id="N3", fy_n=-2.0),
+            ),
+        )
         make_model(load_cases=(duplicate_loads,))
 
 
