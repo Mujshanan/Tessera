@@ -12,7 +12,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Res
 
 from tessera_core.project_records import (
     CalculationRevisionRecord, ChangeRecord, DocumentRevisionRecord,
-    EngineeringDecisionRecord, InspectionRecord, NCRRecord, ProjectRecord,
+    EngineeringDecisionRecord, InspectionRecord, NCRRecord, ProjectRecord, RecordDependencyRecord,
     RFIRecord, SiteObservationRecord, StructuralElementRecord,
 )
 from tessera_core.project_service import ProjectLifecycleService
@@ -184,6 +184,17 @@ def create_app(
     @app.post("/api/v1/projects/{project_id}/ncrs", status_code=status.HTTP_201_CREATED)
     def create_ncr(project_id: str, record: NCRRecord):
         return add(project_id, record, "ncr")
+
+    @app.post("/api/v1/projects/{project_id}/dependencies", status_code=status.HTTP_201_CREATED)
+    def create_dependency(project_id: str, record: RecordDependencyRecord):
+        return add(project_id, record, "record_dependency")
+
+    @app.get("/api/v1/projects/{project_id}/dependencies/impact/{record_id}")
+    def dependency_impact(project_id: str, record_id: str):
+        try:
+            return service.get_dependency_impact(project_id, record_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.post("/api/v1/projects/{project_id}/engineering-decisions", status_code=status.HTTP_201_CREATED)
     def create_engineering_decision(project_id: str, record: EngineeringDecisionRecord):
