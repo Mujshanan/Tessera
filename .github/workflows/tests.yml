@@ -2,7 +2,7 @@ name: Python tests
 
 on:
   push:
-    branches: ["main", "milestone-1/**", "milestone-2/**", "feat/poc-*", "feat/m4-ifc-canonical-identity", "feat/m4-2-ifc-column-inventory"]
+    branches: ["main", "milestone-1/**", "milestone-2/**", "feat/poc-*", "feat/m4-ifc-canonical-identity", "feat/m4-2-ifc-column-inventory", "feat/m4-3-ifc-geometry-units"]
   pull_request:
     branches: ["main", "milestone-1/**", "milestone-2/**", "feat/poc-*", "feat/m4-ifc-canonical-identity", "feat/m4-2-ifc-column-inventory"]
 
