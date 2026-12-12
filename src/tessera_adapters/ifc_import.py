@@ -72,7 +72,10 @@ class ImportedIfcObject(BaseModel):
     description: str | None = None
     tag: str | None = None
     predefined_type: str | None = None
+    step_entity_id: str | None = None
     spatial_container_global_id: str | None = None
+    spatial_container_type: str | None = None
+    is_ifc_column: bool | None = None
     property_sets: Any = Field(default_factory=dict)
     property_extraction_status: Literal[
         "SUCCEEDED_WITH_PROPERTIES", "SUCCEEDED_EMPTY", "PARTIAL", "FAILED"
@@ -305,14 +308,28 @@ def import_ifc_file(
         try:
             container = ifcopenshell.util.element.get_container(element)
             container_global_id = getattr(container, "GlobalId", None) if container else None
+            container_type = _candidate_entity_type(container) if container else None
         except Exception as exc:
             container_global_id = None
+            container_type = None
             exceptions.append(ExtractionException(
                 code="SPATIAL_CONTAINER_EXTRACTION_FAILED",
                 entity_type=entity_type,
                 source_entity_id=step_id,
                 severity="WARNING",
                 message=f"Spatial-container extraction failed: {type(exc).__name__}.",
+            ))
+
+        try:
+            is_ifc_column = bool(element.is_a("IfcColumn"))
+        except Exception as exc:
+            is_ifc_column = None
+            exceptions.append(ExtractionException(
+                code="COLUMN_CLASSIFICATION_FAILED",
+                entity_type=entity_type,
+                source_entity_id=step_id,
+                severity="WARNING",
+                message=f"IFC schema subtype classification failed: {type(exc).__name__}.",
             ))
 
         try:
@@ -354,7 +371,10 @@ def import_ifc_file(
             predefined_type=(
                 str(predefined) if predefined not in (None, "NOTDEFINED") else None
             ),
+            step_entity_id=step_id,
             spatial_container_global_id=container_global_id,
+            spatial_container_type=container_type,
+            is_ifc_column=is_ifc_column,
             property_sets=property_sets,
             property_extraction_status=property_status,
         ))
