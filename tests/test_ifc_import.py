@@ -4,8 +4,6 @@ from types import ModuleType
 
 import pytest
 
-pytest.importorskip("ifcopenshell")
-
 from tessera_adapters.ifc_import import IfcImportError, import_ifc_file
 
 
@@ -24,6 +22,7 @@ def _import_kwargs(path):
 
 
 def test_minimal_ifc_fixture_imports_c01_into_staging_without_canonical_commit():
+    pytest.importorskip("ifcopenshell")
     batch = import_ifc_file(**_import_kwargs(FIXTURE))
 
     assert batch.snapshot.application == "IFC"
