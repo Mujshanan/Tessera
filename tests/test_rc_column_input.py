@@ -209,3 +209,74 @@ def test_piecewise_material_curve_requires_strictly_increasing_strain():
 
     with pytest.raises(ValueError, match="MATERIAL_CURVE_STRAIN_MUST_INCREASE"):
         PiecewiseLinearCurve(((0.0, 0.0), (0.0, 10.0)))
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        (0.0002, 0.0, 0.0),
+        (0.0001, 1.0e-6, 0.0),
+        (0.0001, 0.0, -1.0e-6),
+        (0.00015, 5.0e-7, -3.0e-7),
+    ],
+)
+def test_independent_section_verifier_matches_production(state):
+    from tessera_core.rc_section_response import (
+        PiecewiseLinearCurve,
+        evaluate_section_response,
+    )
+    from tessera_core.rc_section_verifier import (
+        compare_section_responses,
+        independently_evaluate_section,
+    )
+
+    design = validate(valid_column_payload())
+    concrete_points = ((-0.001, -30.0), (0.001, 30.0))
+    steel_points = ((-0.01, -460.0), (0.01, 460.0))
+    concrete = PiecewiseLinearCurve(concrete_points)
+    steel = PiecewiseLinearCurve(steel_points)
+    eps0, kx, ky = state
+    production = evaluate_section_response(
+        design,
+        concrete_curve=concrete,
+        steel_curve=steel,
+        axial_strain=eps0,
+        curvature_x_per_mm=kx,
+        curvature_y_per_mm=ky,
+        fibres_x=36,
+        fibres_y=36,
+    )
+    independent = independently_evaluate_section(
+        design,
+        concrete_points=concrete_points,
+        steel_points=steel_points,
+        axial_strain=eps0,
+        curvature_x_per_mm=kx,
+        curvature_y_per_mm=ky,
+        fibres_x=36,
+        fibres_y=36,
+    )
+    comparison = compare_section_responses(production, independent)
+    assert comparison["passed"] is True
+
+
+def test_independent_section_verifier_rejects_corrupted_result():
+    from types import SimpleNamespace
+    from tessera_core.rc_section_verifier import compare_section_responses
+
+    production = SimpleNamespace(
+        axial_kN=100.0,
+        mx_kNm=10.0,
+        my_kNm=5.0,
+        concrete_axial_kN=80.0,
+        steel_axial_kN=20.0,
+    )
+    independent = {
+        "axial_kN": 100.0,
+        "mx_kNm": 10.0,
+        "my_kNm": 5.0,
+        "concrete_axial_kN": 80.0,
+        "steel_axial_kN": 20.0,
+    }
+    independent["mx_kNm"] = 10.5
+    assert compare_section_responses(production, independent)["passed"] is False
