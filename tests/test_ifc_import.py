@@ -37,6 +37,8 @@ def test_minimal_ifc_fixture_imports_c01_into_staging_without_canonical_commit()
 
     imported = batch.objects[0]
     assert imported.object_type == "IfcColumn"
+    assert imported.is_ifc_column is True
+    assert imported.step_entity_id == "#1"
     assert imported.name == "C01"
     assert imported.representation.native_object_id == "2XQ$n5SLP5MBLyL44paFxT"
     assert imported.representation.source_snapshot_id == batch.snapshot.id
@@ -65,8 +67,12 @@ class _FakeElement:
         self._entity_type = entity_type
         self._step_id = step_id
 
-    def is_a(self):
-        return self._entity_type
+    def is_a(self, type_name=None):
+        if type_name is None:
+            return self._entity_type
+        if type_name == "IfcColumn":
+            return self._entity_type in {"IfcColumn", "IfcColumnStandardCase"}
+        return False
 
     def id(self):
         return self._step_id
@@ -82,7 +88,7 @@ def _install_fake_ifcopenshell(monkeypatch, elements, *, psets=None, pset_error=
     def get_container(element):
         if container_error:
             raise RuntimeError("synthetic containment extraction failure")
-        return None
+        return getattr(element, "_container", None)
 
     element_module.get_container = get_container
 
@@ -280,3 +286,38 @@ def test_entity_type_accessor_failure_is_blocking_and_accounted_for(tmp_path, mo
     assert batch.inventory_accepted is False
     assert batch.exceptions[0].code == "ENTITY_TYPE_EXTRACTION_FAILED"
     assert batch.exceptions[0].severity == "BLOCKING"
+
+def test_optional_metadata_accessor_failure_is_warning_and_preserves_object(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "model.ifc"
+    source.write_bytes(b"IFC SOURCE")
+
+    class BrokenNameElement(_FakeElement):
+        @property
+        def Name(self):
+            raise RuntimeError("synthetic Name accessor failure")
+
+        @Name.setter
+        def Name(self, value):
+            pass
+
+    _install_fake_ifcopenshell(
+        monkeypatch, [BrokenNameElement("GUID-METADATA", step_id=41)]
+    )
+
+    batch = import_ifc_file(**_import_kwargs(source))
+
+    assert len(batch.objects) == 1
+    assert batch.objects[0].representation.native_object_id == "GUID-METADATA"
+    assert batch.objects[0].name is None
+    assert batch.summary.extracted_count == 1
+    assert batch.summary.excluded_count == 0
+    assert batch.summary.warning_count == 1
+    assert batch.summary.blocking_exception_count == 0
+    assert batch.inventory_accepted is True
+    issue = batch.exceptions[0]
+    assert issue.code == "OPTIONAL_METADATA_EXTRACTION_FAILED"
+    assert issue.severity == "WARNING"
+    assert "Name" in issue.message
+
