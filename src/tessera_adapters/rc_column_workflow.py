@@ -12,6 +12,13 @@ from tessera_core.aci318_evidence import verify_nominal_interaction_cloud
 from tessera_core.aci318_interaction import ACI318NominalInteractionGrid
 from tessera_core.aci318_section import ACI318SectionParameters
 from tessera_core.rc_column import RCColumnDesignInput
+from tessera_core.rc_column_precheck import (
+    RCColumnPrecheckEvidence,
+    evaluate_rc_column_precheck,
+)
+from tessera_core.rc_column_precheck_verifier import (
+    independently_recompute_rc_column_precheck,
+)
 
 
 def run_rc_column_nominal_workflow(
@@ -23,10 +30,61 @@ def run_rc_column_nominal_workflow(
     design: RCColumnDesignInput,
     parameters: ACI318SectionParameters,
     grid: ACI318NominalInteractionGrid,
+    precheck_evidence: RCColumnPrecheckEvidence | dict[str, Any] | None = None,
     absolute_tolerance: float = 1e-8,
     relative_tolerance: float = 1e-9,
 ) -> dict[str, Any]:
-    """Admit, calculate, independently compare, and close one RC-column CAL run."""
+    """Precheck, admit, calculate, independently compare, and close one CAL run.
+
+    Precheck evidence references are mandatory for execution. A missing
+    reference or a failed independent precheck comparison blocks admission.
+    The precheck establishes input readiness only, not ACI compliance.
+    """
+    if precheck_evidence is None:
+        return {
+            "workflow_status": "ABSTAINED",
+            "precheck_status": "MISSING_EVIDENCE_REFERENCES",
+            "cal": {"cal_verdict": "ABSTAIN", "cal_closure_valid": False,
+                    "cal_reason": "CC-001 precheck evidence references are required"},
+            "calculation_status": "NOT_EXECUTED",
+            "aci_code_compliance": "NOT_ASSESSED",
+            "design_release": "BLOCKED",
+            "engineer_approval": "REQUIRED",
+        }
+
+    try:
+        precheck = evaluate_rc_column_precheck(design, precheck_evidence)
+        reference = independently_recompute_rc_column_precheck(
+            design.model_dump(mode="json"), precheck.model_dump(mode="json"),
+            absolute_tolerance=absolute_tolerance,
+            relative_tolerance=relative_tolerance,
+        )
+    except Exception as exc:
+        return {
+            "workflow_status": "ABSTAINED",
+            "precheck_status": "INVALID_OR_UNVERIFIABLE",
+            "precheck_error": f"{type(exc).__name__}: {exc}",
+            "cal": {"cal_verdict": "ABSTAIN", "cal_closure_valid": False},
+            "calculation_status": "NOT_EXECUTED",
+            "aci_code_compliance": "NOT_ASSESSED",
+            "design_release": "BLOCKED",
+            "engineer_approval": "REQUIRED",
+        }
+
+    if precheck.summary.verdict != "PASS" or not reference["verified"]:
+        return {
+            "workflow_status": "ABSTAINED",
+            "precheck_status": "BLOCKED",
+            "precheck": precheck.model_dump(mode="json"),
+            "precheck_reference": reference,
+            "cal": {"cal_verdict": "ABSTAIN", "cal_closure_valid": False,
+                    "cal_reason": "CC-001 input-readiness precheck did not pass"},
+            "calculation_status": "NOT_EXECUTED",
+            "aci_code_compliance": "NOT_ASSESSED",
+            "design_release": "BLOCKED",
+            "engineer_approval": "REQUIRED",
+        }
+
     admission = gate.admit(
         project_id=project_id,
         revision_id=revision_id,
@@ -34,6 +92,10 @@ def run_rc_column_nominal_workflow(
         design=design.model_dump(mode="json"),
         parameters=parameters.model_dump(mode="json"),
         grid=grid.model_dump(mode="json"),
+        extra_inputs={
+            "precheck_result": precheck.model_dump(mode="json"),
+            "precheck_reference": reference,
+        },
         absolute_tolerance=absolute_tolerance,
         relative_tolerance=relative_tolerance,
     )
@@ -41,6 +103,8 @@ def run_rc_column_nominal_workflow(
         return {
             "workflow_status": "ABSTAINED",
             "admission": admission,
+            "precheck": precheck.model_dump(mode="json"),
+            "precheck_reference": reference,
             "cal": {
                 "cal_verdict": admission.get("cal_verdict", "ABSTAIN"),
                 "cal_reason": admission.get("cal_reason", "CAL admission did not succeed"),
@@ -71,6 +135,8 @@ def run_rc_column_nominal_workflow(
         return {
             "workflow_status": "FAILED",
             "admission": admission,
+            "precheck": precheck.model_dump(mode="json"),
+            "precheck_reference": reference,
             "cal": cal_result,
             "calculation_error": f"{type(exc).__name__}: {exc}",
             "calculation_status": "CALCULATION_FAILED",
@@ -93,6 +159,8 @@ def run_rc_column_nominal_workflow(
     return {
         "workflow_status": workflow_status,
         "admission": admission,
+        "precheck": precheck.model_dump(mode="json"),
+        "precheck_reference": reference,
         "nominal_cloud": cloud.model_dump(mode="json"),
         "nominal_evidence": evidence.model_dump(mode="json"),
         "cal": cal_result,
