@@ -343,3 +343,57 @@ def test_nominal_cloud_evidence_rejects_invalid_tolerances():
             _design(), parameters=_parameters(), grid=grid,
             absolute_tolerance=-1.0,
         )
+
+
+def test_engineer_reviewed_parameters_require_traceable_source_provenance():
+    values = {
+        "alpha1": 0.8,
+        "beta1": 0.75,
+        "epsilon_cu": 0.003,
+        "steel_modulus_mpa": 200000.0,
+        "parameter_source": "ACI CODE-318-25 SI licensed excerpt",
+        "review_status": "ENGINEER_REVIEWED",
+    }
+    with pytest.raises(ValidationError, match="ACI_ENGINEER_REVIEW_REQUIRES_TRACEABLE_SOURCE_METADATA"):
+        ACI318SectionParameters(**values)
+
+
+def test_engineer_reviewed_parameters_accept_complete_source_provenance():
+    values = {
+        "alpha1": 0.8,
+        "beta1": 0.75,
+        "epsilon_cu": 0.003,
+        "steel_modulus_mpa": 200000.0,
+        "parameter_source": "Licensed ACI CODE-318-25 SI source reviewed by engineer",
+        "review_status": "ENGINEER_REVIEWED",
+        "source_document_id": "ACI-318-25-SI-LICENSED-COPY",
+        "source_edition": "ACI CODE-318-25 SI",
+        "source_clause_ids": ("22.2.2", "22.2.2.4"),
+        "source_page_refs": ("p. 000",),
+        "source_sha256": "a" * 64,
+        "reviewed_by": "Qualified structural engineer",
+        "reviewed_on": "2026-12-12",
+    }
+    params = ACI318SectionParameters(**values)
+    assert params.review_status == "ENGINEER_REVIEWED"
+    assert params.source_clause_ids == ("22.2.2", "22.2.2.4")
+
+
+def test_engineer_reviewed_parameters_reject_malformed_source_digest():
+    values = {
+        "alpha1": 0.8,
+        "beta1": 0.75,
+        "epsilon_cu": 0.003,
+        "steel_modulus_mpa": 200000.0,
+        "parameter_source": "Licensed code source",
+        "review_status": "ENGINEER_REVIEWED",
+        "source_document_id": "DOC-1",
+        "source_edition": "ACI CODE-318-25 SI",
+        "source_clause_ids": ("22.2",),
+        "source_page_refs": ("p. 100",),
+        "source_sha256": "not-a-sha256",
+        "reviewed_by": "Reviewer",
+        "reviewed_on": "2026-12-12",
+    }
+    with pytest.raises(ValidationError, match="ACI_SOURCE_SHA256_MUST_BE_LOWERCASE_HEX"):
+        ACI318SectionParameters(**values)
