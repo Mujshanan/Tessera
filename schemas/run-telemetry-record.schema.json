@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tessera.invalid/schemas/run-telemetry-record.schema.json",
+  "title": "Tessera Run Telemetry Record",
+  "description": "One record per sweep or candidate batch. Cross-field arithmetic invariants are enforced by the telemetry validator.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "timestamp_utc",
+    "track",
+    "timing",
+    "compute",
+    "escalations",
+    "quality_and_rework",
+    "provenance_sha256"
+  ],
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "track": {
+      "enum": [
+        "office",
+        "research"
+      ]
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "wall_clock_sec",
+        "active_engineer_min"
+      ],
+      "properties": {
+        "wall_clock_sec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "active_engineer_min": {
+          "type": "number",
+          "minimum": 0
+        },
+        "time_to_first_shortlist_sec": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "compute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "exact_runs_used",
+        "exact_runs_baseline",
+        "exact_runs_saved",
+        "exact_runs_saved_pct",
+        "p_fb",
+        "p_fb_star",
+        "cache_hits"
+      ],
+      "properties": {
+        "exact_runs_used": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "exact_runs_baseline": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "exact_runs_saved": {
+          "type": "integer"
+        },
+        "exact_runs_saved_pct": {
+          "type": "number"
+        },
+        "p_fb": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "p_fb_star": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "cache_hits": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "escalations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "by_rule"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "by_rule": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ESC-ABSTAIN",
+            "ESC-RESET",
+            "ESC-NEAR-LIMIT",
+            "ESC-BUDGET",
+            "ESC-FAIL-BOUNDS"
+          ],
+          "properties": {
+            "ESC-ABSTAIN": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ESC-RESET": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ESC-NEAR-LIMIT": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ESC-BUDGET": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ESC-FAIL-BOUNDS": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "quality_and_rework": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verified_pass_count",
+        "surrogate_false_pass_count",
+        "rework_hours"
+      ],
+      "properties": {
+        "verified_pass_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "surrogate_false_pass_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rework_hours": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "provenance_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional identifiers needed to compare runs across benchmark arms and project revisions.",
+      "properties": {
+        "benchmark_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "benchmark_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "arm": {
+          "enum": [
+            "control",
+            "treatment"
+          ]
+        },
+        "project_revision": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "candidate_batch_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "solver_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "solver_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ruleset_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "workflow_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

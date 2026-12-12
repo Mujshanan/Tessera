@@ -1,0 +1,46 @@
+{
+  "run_id": "sweep-ffd-example-001",
+  "timestamp_utc": "2026-12-10T11:46:00Z",
+  "track": "office",
+  "timing": {
+    "wall_clock_sec": 410,
+    "active_engineer_min": 18.5,
+    "time_to_first_shortlist_sec": 295
+  },
+  "compute": {
+    "exact_runs_used": 64,
+    "exact_runs_baseline": 300,
+    "exact_runs_saved": 236,
+    "exact_runs_saved_pct": 0.7867,
+    "p_fb": 0.14,
+    "p_fb_star": 0.25,
+    "cache_hits": 28
+  },
+  "escalations": {
+    "total": 5,
+    "by_rule": {
+      "ESC-ABSTAIN": 0,
+      "ESC-RESET": 1,
+      "ESC-NEAR-LIMIT": 4,
+      "ESC-BUDGET": 0,
+      "ESC-FAIL-BOUNDS": 0
+    }
+  },
+  "quality_and_rework": {
+    "verified_pass_count": 42,
+    "surrogate_false_pass_count": 0,
+    "rework_hours": 1.25
+  },
+  "provenance_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  "context": {
+    "benchmark_id": "TB-PROD-001",
+    "benchmark_version": "0.1",
+    "arm": "treatment",
+    "project_revision": "rev-example",
+    "candidate_batch_id": "batch-example",
+    "solver_id": "reference-solver",
+    "solver_version": "0.1",
+    "ruleset_sha256": null,
+    "workflow_version": "0.1"
+  }
+}
