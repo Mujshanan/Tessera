@@ -294,6 +294,8 @@ def test_rc_column_cal_attests_full_local_execution_dependency_set(tmp_path):
         required_dependencies = {
             "solver", "verifier", "policy", "configuration",
             "section_kernel", "design_input_contract", "independent_reference",
+            "balanced_phi_inputs", "table_phi_candidate", "axial_phi_cap_candidate",
+            "pointwise_phi_composition", "pointwise_phi_independent_evidence",
             "gate_adapter", "workflow_orchestrator", "shared_cal_adapter", "sidecar_host",
             "cal_package", "cal_attestation", "cal_contracts",
             "cal_external_assurance", "cal_governance", "cal_ledger",
