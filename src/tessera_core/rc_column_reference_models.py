@@ -117,11 +117,19 @@ def aggregate_clause_results(
     certification but remains visible in clause_results.
     """
     rows = tuple(results)
+    if not required_clause_ids:
+        raise ValueError("REQUIRED_CLAUSE_CONTRACT_MUST_NOT_BE_EMPTY")
     ids = [row.clause_id for row in rows]
     if len(ids) != len(set(ids)):
         raise ValueError("DUPLICATE_CLAUSE_RESULT_ID")
 
     required = tuple(sorted(set(required_clause_ids)))
+    required_set = set(required)
+    for row in rows:
+        if row.clause_id in required_set and not row.required:
+            raise ValueError("CLAUSE_REQUIRED_FLAG_CONTRACT_MISMATCH")
+        if row.required and row.clause_id not in required_set:
+            raise ValueError("CLAUSE_REQUIRED_FLAG_CONTRACT_MISMATCH")
     missing = tuple(clause_id for clause_id in required if clause_id not in set(ids))
 
     required_rows = [row for row in rows if row.clause_id in set(required)]
