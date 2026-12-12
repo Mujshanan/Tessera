@@ -250,7 +250,7 @@ def _extract_geometry_fingerprint(element: Any, ifcopenshell: Any, length_scale:
         shape = ifc_geom.create_shape(settings, element)
         geometry = shape.geometry
         vertices, faces = list(geometry.verts), list(geometry.faces)
-        if len(vertices) % 3 or len(faces) % 3 or not vertices:
+        if len(vertices) % 3 or len(faces) % 3 or not vertices or not faces:
             raise ValueError("invalid or empty tessellation")
         points = [
             tuple(round(float(vertices[i + axis]), 9) for axis in range(3))
