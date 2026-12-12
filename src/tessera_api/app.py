@@ -11,7 +11,7 @@ from collections.abc import Callable
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 
 from tessera_core.project_records import (
-    CalculationRevisionRecord, ChangeRecord, DocumentRevisionRecord, EvidenceRecord,
+    CalculationRevisionRecord, ChangeRecord, DocumentRevisionRecord,
     EngineeringDecisionRecord, InspectionRecord, NCRRecord, ProjectRecord,
     RFIRecord, SiteObservationRecord, StructuralElementRecord,
 )
@@ -118,6 +118,8 @@ def create_app(
             if total > service.evidence_store.max_bytes:
                 raise HTTPException(status_code=413, detail="Evidence exceeds upload size limit")
             chunks.append(chunk)
+        if total == 0:
+            raise HTTPException(status_code=422, detail="Evidence body must not be empty")
         try:
             record, revision_id = service.add_evidence(
                 project_id=project_id,
