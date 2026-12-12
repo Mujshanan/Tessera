@@ -210,3 +210,23 @@ class RecordDependencyRecord(RecordBase):
         "derived_from", "references", "verified_against", "supersedes"
     ]
     rationale: str = Field(min_length=1)
+
+
+class ReviewAssignmentRecord(RecordBase):
+    """Assignment to review one exact immutable project-record payload."""
+
+    subject_record_id: str = Field(min_length=1)
+    subject_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    assigned_reviewer: str = Field(min_length=1)
+    review_scope: Literal["engineering_check", "engineering_approval", "technical_review", "site_acceptance"]
+    instructions: str | None = None
+
+
+class ReviewDecisionRecord(RecordBase):
+    """Immutable reviewer disposition bound to the assigned record fingerprint."""
+
+    assignment_id: str = Field(min_length=1)
+    subject_record_id: str = Field(min_length=1)
+    subject_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    outcome: Literal["accepted", "rejected", "revision_requested"]
+    rationale: str = Field(min_length=1)
