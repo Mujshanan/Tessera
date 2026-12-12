@@ -135,6 +135,9 @@ def test_multi_storey_ifc4_fixture_extracts_columns_and_excludes_beam():
     assert [row.ifc_global_id for row in inventory.records] == [
         "0AAAAAAAAAAAAAAAAAAAAA", "2XQ$n5SLP5MBLyL44paFxT"
     ]
+    assert [row.ifc_entity_type for row in inventory.records] == [
+        "IfcColumnStandardCase", "IfcColumn"
+    ]
     assert [row.tag for row in inventory.records] == ["C02", "C01"]
     assert [row.storey_global_id for row in inventory.records] == [
         "3DDDDDDDDDDDDDDDDDDDDD",
