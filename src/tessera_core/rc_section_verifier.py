@@ -125,3 +125,75 @@ def compare_section_responses(
             passed = False
     errors["passed"] = passed
     return errors
+
+
+# Four-point Gauss-Legendre rule on [-1, 1].
+_GAUSS4_NODES = (
+    -0.8611363115940526,
+    -0.3399810435848563,
+     0.3399810435848563,
+     0.8611363115940526,
+)
+_GAUSS4_WEIGHTS = (
+    0.3478548451374538,
+    0.6521451548625461,
+    0.6521451548625461,
+    0.3478548451374538,
+)
+
+
+def gauss_legendre_section_reference(
+    design: RCColumnDesignInput,
+    *,
+    concrete_points: Sequence[tuple[float, float]],
+    steel_points: Sequence[tuple[float, float]],
+    axial_strain: float,
+    curvature_x_per_mm: float,
+    curvature_y_per_mm: float,
+) -> dict[str, float | int]:
+    """Independent 4x4 Gauss-Legendre integration of gross concrete section.
+
+    This reference is high-order quadrature, not an exact reference when the
+    strain field crosses a kink in a piecewise-linear material curve.
+    """
+    if not all(math.isfinite(v) for v in
+               (axial_strain, curvature_x_per_mm, curvature_y_per_mm)):
+        raise ValueError("GAUSS_NONFINITE_STRAIN_STATE")
+
+    half_x = design.width_mm / 2.0
+    half_y = design.depth_mm / 2.0
+    c_n = c_mx = c_my = 0.0
+    for i, xi in enumerate(_GAUSS4_NODES):
+        x = half_x * xi
+        for j, eta in enumerate(_GAUSS4_NODES):
+            y = half_y * eta
+            eps = axial_strain + curvature_x_per_mm * y - curvature_y_per_mm * x
+            stress = _curve_value(concrete_points, eps)
+            d_force = stress * half_x * half_y * _GAUSS4_WEIGHTS[i] * _GAUSS4_WEIGHTS[j]
+            c_n += d_force
+            c_mx += y * d_force
+            c_my -= x * d_force
+
+    bar_area = math.pi * (design.longitudinal_bar_diameter_mm / 2.0) ** 2
+    s_n = s_mx = s_my = 0.0
+    for reinforcement in design.longitudinal_bar_coordinates:
+        eps = (axial_strain
+               + curvature_x_per_mm * reinforcement.y_mm
+               - curvature_y_per_mm * reinforcement.x_mm)
+        steel_force = _curve_value(steel_points, eps) * bar_area
+        concrete_force = _curve_value(concrete_points, eps) * bar_area
+        s_n += steel_force
+        s_mx += reinforcement.y_mm * steel_force
+        s_my -= reinforcement.x_mm * steel_force
+        c_n -= concrete_force
+        c_mx -= reinforcement.y_mm * concrete_force
+        c_my += reinforcement.x_mm * concrete_force
+
+    return {
+        "axial_kN": (c_n + s_n) / 1000.0,
+        "mx_kNm": (c_mx + s_mx) / 1_000_000.0,
+        "my_kNm": (c_my + s_my) / 1_000_000.0,
+        "concrete_axial_kN": c_n / 1000.0,
+        "steel_axial_kN": s_n / 1000.0,
+        "concrete_mesh_fibres": 0,
+    }
