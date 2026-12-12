@@ -25,10 +25,13 @@ Use the existing three-member planar truss production example:
 
 Deliverables:
 - immutable Structural IR schema;
-- JSON golden vector;
-- adapter to the existing truss solver input;
+- JSON golden vector at `tests/fixtures/structural_ir/tsiAB01_three_member_truss.json`;
+- explicit adapter at `src/tessera_adapters/structural_ir_truss.py`;
+- deterministic native-ID to solver-ID maps;
 - OpenSeesPy versus independent direct-stiffness comparison;
 - explicit model and input hashes.
+
+The initial adapter deliberately rejects multiple elastic moduli, multiple load cases, multiple nodal loads and load directions other than global negative Y. These are unsupported by the existing solver vertical slice and must not be silently approximated.
 
 Phase A validates the IR and numerical adapter. It does not yet validate IFC geometry reconstruction.
 
