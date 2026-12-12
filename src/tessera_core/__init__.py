@@ -12,6 +12,7 @@ from .project_records import (
     CalculationRevisionRecord, ChangeRecord, DocumentRevisionRecord, EvidenceRecord,
     EngineeringDecisionRecord, InspectionRecord, NCRRecord, ProjectRecord, RecordDependencyRecord,
     RFIRecord, SiteObservationRecord, StructuralElementRecord,
+    ReviewAssignmentRecord, ReviewDecisionRecord,
 )
 from .evidence_store import EvidenceBlobStore, EvidenceIntegrityError
 from .project_service import ProjectLifecycleService
@@ -25,6 +26,7 @@ __all__ = [
     "InspectionRecord", "ModelSnapshot", "NCRRecord", "PEGObject",
     "ProjectLifecycleService", "ProjectRecord", "RecordDependencyRecord", "RFIRecord",
     "SiteObservationRecord", "StructuralElementRecord",
+    "ReviewAssignmentRecord", "ReviewDecisionRecord",
     "ParameterRegistry", "ParameterSnapshot", "ParameterSpec",
     "ProjectEngineeringGraph", "PropertyRecord", "Representation",
     "EvidenceBlobStore", "EvidenceIntegrityError",
