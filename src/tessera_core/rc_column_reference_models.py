@@ -43,7 +43,7 @@ class ClauseCheckResult(StrictModel):
     category: Literal[
         "PRECHECK", "SLENDERNESS", "AXIAL_CAP", "BIAXIAL_PM", "SHEAR", "DETAILING"
     ]
-    axis: Literal["X", "Y", "BOTH"] | None = None
+    axis: Literal["X", "Y", "BOTH", "XY"] | None = None
     load_combo_id: str | None = Field(default=None, min_length=1)
     required: bool
     status: Literal["PASS", "FAIL", "ABSTAIN", "NOT_APPLICABLE"]
@@ -98,6 +98,8 @@ class ClauseVerdictSummary(StrictModel):
     """Aggregate result. Findings are retained even when certification abstains."""
 
     verdict: Literal["PASS", "FAIL", "ABSTAIN"]
+    governing_clause_id: str | None = None
+    governing_margin: float | None = Field(default=None, allow_inf_nan=False)
     governing_failure_clause_id: str | None = None
     governing_abstain_clause_id: str | None = None
     tightest_pass_clause_id: str | None = None
@@ -181,6 +183,17 @@ def aggregate_clause_results(
 
     return ClauseVerdictSummary(
         verdict=verdict,
+        governing_clause_id=(
+            governing_abstain.clause_id if verdict == "ABSTAIN" and governing_abstain
+            else (missing[0] if verdict == "ABSTAIN" and missing
+                  else (failure.clause_id if verdict == "FAIL"
+                        else (passed.clause_id if passed else None)))
+        ),
+        governing_margin=(
+            None if verdict == "ABSTAIN"
+            else (failure.margin if verdict == "FAIL" and failure else
+                  (passed.margin if verdict == "PASS" and passed else None))
+        ),
         governing_failure_clause_id=failure.clause_id if failure else None,
         governing_abstain_clause_id=governing_abstain.clause_id if governing_abstain else (
             missing[0] if missing else None
