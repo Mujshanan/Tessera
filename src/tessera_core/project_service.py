@@ -98,7 +98,7 @@ class ProjectLifecycleService:
         if self.evidence_store is None:
             raise RuntimeError("Evidence blob storage is not configured")
         safe_name = file_name.replace("\\", "/").rsplit("/", 1)[-1].strip()
-        if not safe_name or safe_name in {".", ".."} or any(ch in safe_name for ch in "\\r\\n\\x00"):
+        if not safe_name or safe_name in {".", ".."} or any(ord(ch) < 32 or ord(ch) == 127 for ch in safe_name):
             raise ValueError("Invalid evidence filename")
         if not self.store.branch_head(project_id):
             raise KeyError(project_id)
