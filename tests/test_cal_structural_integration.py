@@ -292,8 +292,12 @@ def test_rc_column_cal_attests_full_local_execution_dependency_set(tmp_path):
     try:
         assert set(gate.artifact_files) == {"solver", "verifier", "policy", "configuration"}
         required_dependencies = {
+            "solver", "verifier", "policy", "configuration",
             "section_kernel", "design_input_contract", "independent_reference",
-            "gate_adapter", "shared_cal_adapter", "sidecar_host", "dependency_manifest",
+            "gate_adapter", "shared_cal_adapter", "sidecar_host",
+            "cal_package", "cal_attestation", "cal_contracts",
+            "cal_external_assurance", "cal_governance", "cal_ledger",
+            "dependency_manifest",
         }
         assert set(gate.dependency_files) == required_dependencies
         assert all(path.is_file() and not path.is_symlink()
