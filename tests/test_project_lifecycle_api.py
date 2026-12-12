@@ -1,14 +1,17 @@
 import pytest
 from fastapi.testclient import TestClient
+from pathlib import Path
 
 from tessera_api import create_app
 from tessera_core.project_service import ProjectLifecycleService
+from tessera_core.evidence_store import EvidenceBlobStore
 from tessera_core.versioning import ProjectVersionStore
 
 
-def make_client():
+def make_client(tmp_path):
     store = ProjectVersionStore()
-    service = ProjectLifecycleService(store)
+    evidence_store = EvidenceBlobStore(tmp_path / "evidence", max_bytes=1024)
+    service = ProjectLifecycleService(store, evidence_store)
     app = create_app(
         service,
         authorize=lambda principal, method, path: principal == "engineer-1",
@@ -36,8 +39,8 @@ def create_project(client):
     return response.json()["revision_id"]
 
 
-def test_design_to_site_records_share_identity_and_immutable_revisions():
-    client, store = make_client()
+def test_design_to_site_records_share_identity_and_immutable_revisions(tmp_path):
+    client, store = make_client(tmp_path)
     initial_revision = create_project(client)
 
     element = {
@@ -76,6 +79,14 @@ def test_design_to_site_records_share_identity_and_immutable_revisions():
     assert response.status_code == 201
     drawing_revision = response.json()["revision_id"]
 
+    evidence_response = client.post(
+        "/api/v1/projects/PRJ-001/evidence?related_record_ids=COL-L02-017",
+        headers={**headers(), "X-Filename": "pre-pour-photo.jpg", "Content-Type": "image/jpeg"},
+        content=b"site-photo-bytes",
+    )
+    assert evidence_response.status_code == 201
+    evidence_id = evidence_response.json()["evidence"]["id"]
+
     inspection = {
         "id": "INS-COL-017-001",
         "project_id": "PRJ-001",
@@ -85,7 +96,7 @@ def test_design_to_site_records_share_identity_and_immutable_revisions():
         "inspection_type": "reinforcement",
         "status": "submitted",
         "measurements": {"cover_mm": 40},
-        "evidence_ids": ["EV-PHOTO-001"],
+        "evidence_ids": [evidence_id],
     }
     response = client.post(
         "/api/v1/projects/PRJ-001/inspections",
@@ -98,7 +109,7 @@ def test_design_to_site_records_share_identity_and_immutable_revisions():
         "/api/v1/projects/PRJ-001/records", headers=headers()
     ).json()["records"]
     assert {record["id"] for record in records} == {
-        "COL-L02-017", "DWG-S-017-R01", "INS-COL-017-001"
+        "COL-L02-017", "DWG-S-017-R01", "INS-COL-017-001", evidence_id
     }
     assert len({element_revision, drawing_revision, inspection_revision}) == 3
 
@@ -108,7 +119,7 @@ def test_design_to_site_records_share_identity_and_immutable_revisions():
     assert len(history) == 4
 
 
-def test_inspection_rejects_unknown_element_or_non_drawing_revision():
+def test_inspection_rejects_unknown_element_or_non_drawing_revision(tmp_path):
     client, _ = make_client()
     create_project(client)
     payload = {
@@ -127,7 +138,7 @@ def test_inspection_rejects_unknown_element_or_non_drawing_revision():
     assert "structural element" in response.json()["detail"]
 
 
-def test_api_requires_authenticated_authorized_principal():
+def test_api_requires_authenticated_authorized_principal(tmp_path):
     client, _ = make_client()
     missing = client.get("/api/v1/projects/PRJ-001")
     assert missing.status_code == 401
@@ -139,7 +150,7 @@ def test_api_requires_authenticated_authorized_principal():
     assert denied.status_code == 403
 
 
-def test_path_project_must_match_record_project():
+def test_path_project_must_match_record_project(tmp_path):
     client, _ = make_client()
     create_project(client)
     payload = {
@@ -156,7 +167,7 @@ def test_path_project_must_match_record_project():
     assert response.status_code == 422
 
 
-def test_duplicate_record_identity_is_rejected_without_mutating_history():
+def test_duplicate_record_identity_is_rejected_without_mutating_history(tmp_path):
     client, store = make_client()
     create_project(client)
     payload = {
@@ -209,3 +220,65 @@ def test_lifecycle_json_fields_are_deeply_immutable_and_json_serializable():
     assert inspection.model_dump(mode="json")["measurements"] == {
         "cover": {"measured_mm": 35}
     }
+
+
+def test_evidence_upload_download_is_hash_bound_and_project_scoped(tmp_path):
+    client, _ = make_client(tmp_path)
+    create_project(client)
+    payload = b"reinforcement inspection image payload"
+    uploaded = client.post(
+        "/api/v1/projects/PRJ-001/evidence",
+        headers={**headers(), "X-Filename": "../cover-photo.jpg", "Content-Type": "image/jpeg"},
+        content=payload,
+    )
+    assert uploaded.status_code == 201
+    evidence = uploaded.json()["evidence"]
+    assert evidence["file_name"] == "cover-photo.jpg"
+    assert evidence["byte_size"] == len(payload)
+    assert len(evidence["sha256"]) == 64
+
+    downloaded = client.get(
+        f"/api/v1/projects/PRJ-001/evidence/{evidence['id']}",
+        headers=headers(),
+    )
+    assert downloaded.status_code == 200
+    assert downloaded.content == payload
+    assert downloaded.headers["x-content-sha256"] == evidence["sha256"]
+    assert downloaded.headers["etag"] == f'"{evidence["sha256"]}"'
+
+    wrong_project = client.get(
+        f"/api/v1/projects/OTHER/evidence/{evidence['id']}",
+        headers=headers(),
+    )
+    assert wrong_project.status_code == 404
+
+
+def test_evidence_upload_rejects_oversize_and_missing_filename(tmp_path):
+    client, _ = make_client(tmp_path)
+    create_project(client)
+    too_large = client.post(
+        "/api/v1/projects/PRJ-001/evidence",
+        headers={**headers(), "X-Filename": "large.bin"},
+        content=b"x" * 1025,
+    )
+    assert too_large.status_code == 413
+
+    no_name = client.post(
+        "/api/v1/projects/PRJ-001/evidence",
+        headers=headers(),
+        content=b"bytes",
+    )
+    assert no_name.status_code == 422
+
+
+def test_evidence_blob_store_detects_tampering_and_rejects_bad_digest(tmp_path):
+    from tessera_core.evidence_store import EvidenceBlobStore, EvidenceIntegrityError
+
+    store = EvidenceBlobStore(tmp_path / "tamper")
+    digest, _ = store.put(b"original evidence")
+    path = tmp_path / "tamper" / digest[:2] / digest
+    path.write_bytes(b"tampered evidence")
+    with pytest.raises(EvidenceIntegrityError):
+        store.get(digest)
+    with pytest.raises(ValueError):
+        store.get("../not-a-digest")
