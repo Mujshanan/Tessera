@@ -1,0 +1,107 @@
+"""Project lifecycle service backed by Tessera's immutable revision store."""
+from __future__ import annotations
+
+from typing import TypeVar
+
+from pydantic import BaseModel
+
+from .project_records import ProjectRecord, RecordBase, StructuralElementRecord
+from .versioning import ConcurrentUpdateError, ProjectVersionStore
+
+RecordT = TypeVar("RecordT", bound=RecordBase)
+
+
+class ProjectLifecycleService:
+    """Append-only project records committed as immutable project revisions."""
+
+    def __init__(self, store: ProjectVersionStore):
+        self.store = store
+
+    def create_project(self, project: ProjectRecord) -> str:
+        if project.id != project.project_id:
+            raise ValueError("Project record id must equal project_id")
+        snapshot = {
+            "schema": "TESSERA-PROJECT-1.0",
+            "project": project.model_dump(mode="json"),
+            "objects": {},
+        }
+        return self.store.create_project(
+            project.id, snapshot, schema_version="1.0",
+            author=project.created_by, message="Create project",
+        )
+
+    def project_snapshot(self, project_id: str, revision_id: str | None = None) -> dict:
+        if revision_id is None:
+            revision_id = self.store.branch_head(project_id)["revision_id"]
+        revision = self.store.get_revision(revision_id)
+        if revision["project_id"] != project_id:
+            raise ValueError("Revision belongs to another project")
+        return revision["snapshot"]
+
+    def get_project(self, project_id: str) -> dict:
+        snapshot = self.project_snapshot(project_id)
+        return {
+            "project": snapshot["project"],
+            "revision_id": self.store.branch_head(project_id)["revision_id"],
+            "snapshot_fingerprint": self.store.get_revision(
+                self.store.branch_head(project_id)["revision_id"]
+            )["snapshot_fingerprint"],
+        }
+
+    def list_records(self, project_id: str, record_type: str | None = None) -> list[dict]:
+        objects = self.project_snapshot(project_id).get("objects", {})
+        records = list(objects.values())
+        if record_type is not None:
+            records = [record for record in records if record.get("record_type") == record_type]
+        return sorted(records, key=lambda item: (item.get("created_at", ""), item["id"]))
+
+    def get_record(self, project_id: str, record_id: str) -> dict:
+        objects = self.project_snapshot(project_id).get("objects", {})
+        try:
+            return objects[record_id]
+        except KeyError as exc:
+            raise KeyError(f"Unknown project record: {record_id}") from exc
+
+    def add_element(self, element: StructuralElementRecord) -> str:
+        return self.add_record(element, record_type="structural_element")
+
+    def add_record(self, record: RecordT, *, record_type: str | None = None) -> str:
+        if not isinstance(record, BaseModel):
+            raise TypeError("record must be a validated Pydantic model")
+        kind = record_type or type(record).__name__.removesuffix("Record").lower()
+        head = self.store.branch_head(record.project_id)
+        revision = self.store.get_revision(head["revision_id"])
+        snapshot = revision["snapshot"]
+        objects = dict(snapshot.get("objects", {}))
+        if record.id in objects:
+            raise ValueError(f"Record already exists: {record.id}")
+        self._validate_relationships(record, objects)
+        payload = record.model_dump(mode="json")
+        payload["record_type"] = kind
+        objects[record.id] = payload
+        updated = {**snapshot, "objects": objects}
+        return self.store.commit_snapshot(
+            record.project_id, updated,
+            expected_head_revision_id=head["revision_id"],
+            schema_version="1.0", author=record.created_by,
+            message=f"Add {kind} {record.id}",
+        )
+
+    @staticmethod
+    def _validate_relationships(record: RecordBase, objects: dict) -> None:
+        element_id = getattr(record, "element_id", None)
+        if element_id is not None:
+            element = objects.get(element_id)
+            if element is None or element.get("record_type") != "structural_element":
+                raise ValueError(f"Unknown structural element: {element_id}")
+        for element_id in getattr(record, "related_element_ids", ()):
+            element = objects.get(element_id)
+            if element is None or element.get("record_type") != "structural_element":
+                raise ValueError(f"Unknown structural element: {element_id}")
+        drawing_id = getattr(record, "drawing_revision_id", None)
+        if drawing_id is not None:
+            drawing = objects.get(drawing_id)
+            if drawing is None or drawing.get("record_type") != "document_revision":
+                raise ValueError(f"Unknown drawing revision: {drawing_id}")
+            if drawing.get("document_type") != "drawing":
+                raise ValueError("Inspection must reference a drawing revision")
