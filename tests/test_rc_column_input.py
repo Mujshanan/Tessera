@@ -3,7 +3,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from tessera_core.rc_column import RCColumnDesignInput
+from tessera_core.rc_column import RCColumnDesignInput, reinforcement_geometry_summary
 
 
 def validate(payload):
@@ -118,3 +118,32 @@ def test_boolean_cannot_be_used_as_numeric_action():
     payload["axial_compression_uls_kN"] = True
     with pytest.raises(ValidationError):
         validate(payload)
+
+
+def test_reinforcement_geometry_summary_matches_analytic_symmetric_layout():
+    design = validate(valid_column_payload())
+    result = reinforcement_geometry_summary(design)
+
+    import math
+
+    bar_area = math.pi * 20.0**2 / 4.0
+    assert result["bar_count"] == 8
+    assert result["bar_area_mm2"] == pytest.approx(bar_area)
+    assert result["longitudinal_steel_area_mm2"] == pytest.approx(8.0 * bar_area)
+    assert result["gross_concrete_section_area_mm2"] == pytest.approx(160000.0)
+    assert result["longitudinal_reinforcement_ratio_percent"] == pytest.approx(
+        100.0 * 8.0 * bar_area / 160000.0
+    )
+    assert result["bar_group_centroid_x_mm"] == pytest.approx(0.0, abs=1e-12)
+    assert result["bar_group_centroid_y_mm"] == pytest.approx(0.0, abs=1e-12)
+    expected_bar_second_moment = bar_area * 4.0 * 142.0**2
+    assert result["steel_area_second_moment_x_mm4"] == pytest.approx(expected_bar_second_moment)
+    assert result["steel_area_second_moment_y_mm4"] == pytest.approx(expected_bar_second_moment)
+
+
+def test_reinforcement_geometry_summary_responds_to_bar_layout_change():
+    payload = valid_column_payload()
+    payload["longitudinal_bar_coordinates"][0] = {"x_mm": -130.0, "y_mm": -142.0}
+    design = validate(payload)
+    result = reinforcement_geometry_summary(design)
+    assert result["bar_group_centroid_x_mm"] != pytest.approx(0.0)
