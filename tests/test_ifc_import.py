@@ -364,7 +364,8 @@ def test_placement_and_geometry_are_normalized_to_si_and_fingerprinted(tmp_path,
                 raise AssertionError(key)
 
     class Geometry:
-        verts = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+        # World-coordinate SI output: deliberately offset and not in source mm.
+        verts = [10.0, 20.0, 30.0, 11.0, 20.0, 30.0, 10.0, 21.0, 30.0]
         faces = [0, 1, 2]
 
     geom_module = ModuleType("ifcopenshell.geom")
@@ -388,9 +389,9 @@ def test_placement_and_geometry_are_normalized_to_si_and_fingerprinted(tmp_path,
     assert imported.geometry_status == "EXTRACTED"
     assert len(imported.geometry_fingerprint) == 64
     assert imported.geometry_bounds_status == "EXTRACTED"
-    assert imported.geometry_bounds_m.min_x_m == 0.0
-    assert imported.geometry_bounds_m.max_x_m == 1.0
-    assert imported.geometry_bounds_m.max_y_m == 1.0
+    assert imported.geometry_bounds_m.min_x_m == 10.0
+    assert imported.geometry_bounds_m.max_x_m == 11.0
+    assert imported.geometry_bounds_m.max_y_m == 21.0
     assert imported.geometry_bounds_m.dx_m == 1.0
     assert imported.geometry_bounds_m.dy_m == 1.0
     assert imported.geometry_bounds_m.dz_m == 0.0
