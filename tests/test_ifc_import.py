@@ -433,3 +433,39 @@ def test_missing_project_units_withhold_geometry_fingerprint(tmp_path, monkeypat
     assert batch.objects[0].geometry_fingerprint is None
     assert any(issue.code == "LENGTH_UNIT_EXTRACTION_FAILED" for issue in batch.exceptions)
 
+
+
+def test_empty_triangle_mesh_is_failed_not_fingerprinted(tmp_path, monkeypatch):
+    source = tmp_path / "empty-mesh.ifc"
+    source.write_bytes(b"IFC WITH EMPTY TRIANGLE MESH")
+    element = _FakeElement("GUID-EMPTY-MESH", step_id=54)
+    element.Representation = object()
+    _install_fake_ifcopenshell(monkeypatch, [element])
+
+    import ifcopenshell
+
+    class Settings:
+        USE_WORLD_COORDS = "world"
+        CONVERT_BACK_UNITS = "convert-back-units"
+        def set(self, key, value):
+            pass
+
+    class Geometry:
+        verts = [0.0, 0.0, 0.0]
+        faces = []
+
+    geom_module = ModuleType("ifcopenshell.geom")
+    geom_module.settings = Settings
+    geom_module.create_shape = lambda settings, entity: type(
+        "Shape", (), {"geometry": Geometry()}
+    )()
+    ifcopenshell.geom = geom_module
+    monkeypatch.setitem(sys.modules, "ifcopenshell.geom", geom_module)
+
+    batch = import_ifc_file(**_import_kwargs(source))
+
+    assert len(batch.objects) == 1
+    assert batch.objects[0].geometry_status == "FAILED"
+    assert batch.objects[0].geometry_fingerprint is None
+    assert batch.exceptions[-1].code == "GEOMETRY_EXTRACTION_FAILED"
+    assert batch.inventory_accepted is True
