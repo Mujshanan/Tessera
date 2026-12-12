@@ -421,7 +421,8 @@ def test_missing_project_units_withhold_geometry_fingerprint(tmp_path, monkeypat
 
     assert batch.unit_extraction_status == "FAILED"
     assert batch.length_unit_to_metre is None
-    assert batch.objects[0].geometry_status == "FAILED"
+    assert batch.objects[0].geometry_status == "WITHHELD_UNKNOWN_UNITS"
+    assert batch.objects[0].placement_status == "WITHHELD_UNKNOWN_UNITS"
     assert batch.objects[0].geometry_fingerprint is None
     assert any(issue.code == "LENGTH_UNIT_EXTRACTION_FAILED" for issue in batch.exceptions)
 
