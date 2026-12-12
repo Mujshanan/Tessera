@@ -100,9 +100,24 @@ class ProjectLifecycleService:
         safe_name = file_name.replace("\\", "/").rsplit("/", 1)[-1].strip()
         if not safe_name or safe_name in {".", ".."} or any(ch in safe_name for ch in "\\r\\n\\x00"):
             raise ValueError("Invalid evidence filename")
+        if not self.store.branch_head(project_id):
+            raise KeyError(project_id)
+        objects = self.project_snapshot(project_id).get("objects", {})
+        for related_id in related_record_ids:
+            if related_id not in objects:
+                raise ValueError(f"Unknown related record: {related_id}")
         digest, size = self.evidence_store.put(content)
+        stable_id = evidence_id or f"EV-{digest[:24]}"
+        if stable_id in objects and evidence_id is None:
+            existing = EvidenceRecord.model_validate({
+                key: value for key, value in objects[stable_id].items()
+                if key != "record_type"
+            })
+            if existing.sha256 != digest:
+                raise ValueError("Evidence ID collision")
+            return existing, self.store.branch_head(project_id)["revision_id"]
         record = EvidenceRecord(
-            id=evidence_id or f"EV-{digest[:24]}",
+            id=stable_id,
             project_id=project_id,
             created_by=created_by,
             file_name=safe_name,
