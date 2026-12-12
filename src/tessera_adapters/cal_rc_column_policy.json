@@ -1,0 +1,17 @@
+{
+  "schema": "TESSERA-CAL-RC-COLUMN-POLICY-0.1",
+  "operation": "rc_column.nominal_cloud.reconcile",
+  "scope": "execute",
+  "verifier": "tessera.rc-column.nominal-cloud-independent-parity",
+  "pass_condition": "all declared nominal point-cloud fields agree with the independent implementation within finite non-negative tolerances and the declared grid order is preserved",
+  "fail_condition": "one or more finite numerical parity checks exceed tolerance or point-cloud identity differs",
+  "abstain_condition": "missing, malformed, non-finite, unsupported, or uncheckable inputs",
+  "downstream_release": "PASS releases only nominal-cloud parity evidence; never a design certificate",
+  "limitations": [
+    "nominal section calculations only",
+    "not an ACI 318-25 compliance check",
+    "no phi factors, axial caps, design envelope, slenderness, second-order effects, shear, detailing, or seismic checks",
+    "no physical validation",
+    "engineer review and approval remain mandatory"
+  ]
+}
