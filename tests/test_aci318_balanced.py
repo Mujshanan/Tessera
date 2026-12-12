@@ -21,8 +21,8 @@ def _design():
         "design_code": "ACI318-25",
         "design_code_edition": "2025",
         "jurisdiction_and_amendments": "Synthetic test only",
-        "width_mm": 400.0,
-        "depth_mm": 400.0,
+        "width_mm": 500.0,
+        "depth_mm": 350.0,
         "unsupported_height_mm": 3300.0,
         "effective_height_mm": 2475.0,
         "effective_height_basis": "Synthetic test only",
@@ -33,14 +33,14 @@ def _design():
         "reinforcement_specified_yield_strength_mpa": 460.0,
         "longitudinal_bar_diameter_mm": 20.0,
         "longitudinal_bar_coordinates": [
-            {"x_mm": -142.0, "y_mm": -142.0},
-            {"x_mm": 0.0, "y_mm": -142.0},
-            {"x_mm": 142.0, "y_mm": -142.0},
-            {"x_mm": -142.0, "y_mm": 0.0},
-            {"x_mm": 142.0, "y_mm": 0.0},
-            {"x_mm": -142.0, "y_mm": 142.0},
-            {"x_mm": 0.0, "y_mm": 142.0},
-            {"x_mm": 142.0, "y_mm": 142.0},
+            {"x_mm": -180.0, "y_mm": -110.0},
+            {"x_mm": -20.0, "y_mm": -110.0},
+            {"x_mm": 160.0, "y_mm": -110.0},
+            {"x_mm": -180.0, "y_mm": 20.0},
+            {"x_mm": 160.0, "y_mm": 20.0},
+            {"x_mm": -180.0, "y_mm": 100.0},
+            {"x_mm": -20.0, "y_mm": 100.0},
+            {"x_mm": 160.0, "y_mm": 100.0},
         ],
         "nominal_cover_to_link_outer_face_mm": 40.0,
         "link_diameter_mm": 8.0,
@@ -116,8 +116,11 @@ def test_balanced_phi_inputs_match_independent_section_reference(angle):
         reference["pn_kN"], abs=1e-9
     )
     assert reference["maximum_tensile_steel_strain"] == pytest.approx(eps_ty, abs=1e-12)
-    assert actual.one_tenth_fc_ag_kN_candidate == pytest.approx(480.0)
-    assert actual.gross_area_mm2 == pytest.approx(160000.0)
+    assert actual.one_tenth_fc_ag_kN_candidate == pytest.approx(
+        0.1 * design.concrete_specified_compressive_strength_mpa
+        * design.width_mm * design.depth_mm / 1000.0
+    )
+    assert actual.gross_area_mm2 == pytest.approx(175000.0)
     assert actual.status == "MECHANICS_DERIVED_CANDIDATE_NOT_CODE_APPROVED"
 
 
