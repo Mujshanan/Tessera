@@ -349,12 +349,17 @@ def test_placement_and_geometry_are_normalized_to_si_and_fingerprinted(tmp_path,
 
     class Settings:
         USE_WORLD_COORDS = "use-world-coords"
+        CONVERT_BACK_UNITS = "convert-back-units"
         def set(self, key, value):
-            assert key == self.USE_WORLD_COORDS
-            assert value is True
+            if key == self.USE_WORLD_COORDS:
+                assert value is True
+            elif key == self.CONVERT_BACK_UNITS:
+                assert value is False
+            else:
+                raise AssertionError(key)
 
     class Geometry:
-        verts = [0.0, 0.0, 0.0, 1000.0, 0.0, 0.0, 0.0, 1000.0, 0.0]
+        verts = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
         faces = [0, 1, 2]
 
     geom_module = ModuleType("ifcopenshell.geom")
