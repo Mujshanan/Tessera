@@ -8,7 +8,7 @@ from typing import TypeVar
 from pydantic import BaseModel
 
 from .evidence_store import EvidenceBlobStore
-from .project_records import EvidenceRecord, ProjectRecord, RecordBase, StructuralElementRecord
+from .project_records import (\n    EvidenceRecord, ProjectRecord, RecordBase, RecordDependencyRecord,\n    StructuralElementRecord,\n)
 from .versioning import ProjectVersionStore
 
 RecordT = TypeVar("RecordT", bound=RecordBase)
@@ -130,6 +130,50 @@ class ProjectLifecycleService:
         return record, revision_id
 
     @_serialized
+    def get_dependency_impact(self, project_id: str, record_id: str) -> dict:
+        objects = self.project_snapshot(project_id).get("objects", {})
+        if record_id not in objects:
+            raise KeyError(f"Unknown project record: {record_id}")
+        adjacency: dict[str, list[dict]] = {}
+        for item in objects.values():
+            if item.get("record_type") != "record_dependency":
+                continue
+            adjacency.setdefault(item["upstream_record_id"], []).append(item)
+
+        queue = [(record_id, 0, [record_id], [])]
+        visited = {record_id}
+        impacts = []
+        while queue:
+            current, depth, path, dependency_types = queue.pop(0)
+            for edge in sorted(adjacency.get(current, []), key=lambda x: x["downstream_record_id"]):
+                downstream = edge["downstream_record_id"]
+                if downstream in visited:
+                    continue
+                visited.add(downstream)
+                next_path = path + [downstream]
+                next_types = dependency_types + [edge["dependency_type"]]
+                impacts.append({
+                    "record_id": downstream,
+                    "record_type": objects[downstream]["record_type"],
+                    "depth": depth + 1,
+                    "dependency_path": next_path,
+                    "dependency_types": next_types,
+                    "requires_reassessment": True,
+                    "status": "POTENTIALLY_AFFECTED",
+                })
+                queue.append((downstream, depth + 1, next_path, next_types))
+        return {
+            "source_record_id": record_id,
+            "project_revision_id": self.store.branch_head(project_id)["revision_id"],
+            "impacted_records": impacts,
+            "impact_count": len(impacts),
+            "interpretation": (
+                "Potential dependency impact only. Recalculation, re-verification, "
+                "and engineering disposition remain explicit workflow decisions."
+            ),
+        }
+
+    @_serialized
     def get_evidence(self, project_id: str, evidence_id: str) -> tuple[EvidenceRecord, bytes]:
         if self.evidence_store is None:
             raise RuntimeError("Evidence blob storage is not configured")
@@ -216,3 +260,32 @@ class ProjectLifecycleService:
         for related_id in getattr(record, "related_record_ids", ()):
             if related_id not in objects:
                 raise ValueError(f"Unknown related record: {related_id}")
+        if isinstance(record, RecordDependencyRecord):
+            upstream = record.upstream_record_id
+            downstream = record.downstream_record_id
+            if upstream == downstream:
+                raise ValueError("A record cannot depend on itself")
+            if upstream not in objects or downstream not in objects:
+                raise ValueError("Dependency endpoints must exist in this project")
+            adjacency: dict[str, list[str]] = {}
+            for item in objects.values():
+                if item.get("record_type") == "record_dependency":
+                    adjacency.setdefault(item["upstream_record_id"], []).append(
+                        item["downstream_record_id"]
+                    )
+                    if (
+                        item["upstream_record_id"] == upstream
+                        and item["downstream_record_id"] == downstream
+                        and item["dependency_type"] == record.dependency_type
+                    ):
+                        raise ValueError("Duplicate record dependency")
+            pending = [downstream]
+            seen = set()
+            while pending:
+                node = pending.pop()
+                if node == upstream:
+                    raise ValueError("Dependency would create a cycle")
+                if node in seen:
+                    continue
+                seen.add(node)
+                pending.extend(adjacency.get(node, ()))
