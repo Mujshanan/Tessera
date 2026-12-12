@@ -183,3 +183,21 @@ def test_nominal_workflow_abstains_when_precheck_references_are_absent():
     assert result["precheck_status"] == "MISSING_EVIDENCE_REFERENCES"
     assert result["cal"]["cal_verdict"] == "ABSTAIN"
     assert result["calculation_status"] == "NOT_EXECUTED"
+
+
+
+def test_independent_reference_rejects_removed_provenance_row():
+    design = RCColumnDesignInput.model_validate(_design_payload())
+    result = evaluate_rc_column_precheck(design, _complete_evidence())
+    tampered = result.model_dump(mode="json")
+    for row in tampered["clause_results"]:
+        if row["clause_id"] == "CC001.PRECHECK.CODE_BASIS_REFERENCE":
+            row["source_record_id"] = None
+    reference = independently_recompute_rc_column_precheck(
+        design.model_dump(mode="json"), tampered
+    )
+    assert reference["verified"] is False
+    assert any(
+        item.startswith("precheck_source_reference:")
+        for item in reference["mismatched_metrics"]
+    )
