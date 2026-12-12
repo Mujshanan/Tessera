@@ -154,6 +154,15 @@ def evaluate_rc_column_stability_applicability(
         reasons.append("STABILITY_GLOBAL_MODEL_PROVENANCE_MISMATCH")
     if stability_input.x_axis.load_combination_id != design.load_combination_id:
         reasons.append("STABILITY_LOAD_COMBINATION_MISMATCH")
+    expected_moments = (
+        (stability_input.x_axis.end_moment_1_kNm, design.mx_end_1_uls_kNm, "STABILITY_X_END_MOMENT_1_MISMATCH"),
+        (stability_input.x_axis.end_moment_2_kNm, design.mx_end_2_uls_kNm, "STABILITY_X_END_MOMENT_2_MISMATCH"),
+        (stability_input.y_axis.end_moment_1_kNm, design.my_end_1_uls_kNm, "STABILITY_Y_END_MOMENT_1_MISMATCH"),
+        (stability_input.y_axis.end_moment_2_kNm, design.my_end_2_uls_kNm, "STABILITY_Y_END_MOMENT_2_MISMATCH"),
+    )
+    for supplied, declared, reason in expected_moments:
+        if supplied != declared:
+            reasons.append(reason)
     if review.jurisdiction_and_amendments != design.jurisdiction_and_amendments:
         reasons.append("STABILITY_JURISDICTION_BASIS_MISMATCH")
 
