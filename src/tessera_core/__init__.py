@@ -13,7 +13,8 @@ from .project_records import (
     EngineeringDecisionRecord, InspectionRecord, NCRRecord, ProjectRecord,
     RFIRecord, SiteObservationRecord, StructuralElementRecord,
 )
-from .evidence_store import EvidenceBlobStore, EvidenceIntegrityError\nfrom .project_service import ProjectLifecycleService
+from .evidence_store import EvidenceBlobStore, EvidenceIntegrityError
+from .project_service import ProjectLifecycleService
 from .parameters import ParameterRegistry, ParameterSnapshot, ParameterSpec
 from .peg import PEGObject, ProjectEngineeringGraph
 from .workflow import ExecutionLedger, TaskDef, WorkflowEngine
