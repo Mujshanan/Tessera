@@ -11,8 +11,9 @@ from pydantic import BaseModel
 
 from .evidence_store import EvidenceBlobStore
 from .project_records import (
-    EvidenceRecord, ProjectRecord, RecordBase, RecordDependencyRecord,
-    StructuralElementRecord, ReviewAssignmentRecord, ReviewDecisionRecord,
+    CalculationRevisionRecord, EvidenceRecord, ProjectRecord, RecordBase,
+    RecordDependencyRecord, StructuralElementRecord, ReviewAssignmentRecord,
+    ReviewDecisionRecord,
 )
 from .versioning import ProjectVersionStore
 
