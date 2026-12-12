@@ -199,3 +199,14 @@ class EvidenceRecord(RecordBase):
     byte_size: int = Field(gt=0)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     related_record_ids: tuple[str, ...] = ()
+
+
+class RecordDependencyRecord(RecordBase):
+    """Directed dependency: downstream depends on the upstream record."""
+
+    upstream_record_id: str = Field(min_length=1)
+    downstream_record_id: str = Field(min_length=1)
+    dependency_type: Literal[
+        "derived_from", "references", "verified_against", "supersedes"
+    ]
+    rationale: str = Field(min_length=1)
