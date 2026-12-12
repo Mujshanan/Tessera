@@ -241,9 +241,10 @@ def _extract_geometry_fingerprint(element: Any, ifcopenshell: Any, length_scale:
     try:
         if getattr(element, "Representation", None) is None:
             return None, "NO_REPRESENTATION", False
-        settings = ifcopenshell.geom.settings()
+        import ifcopenshell.geom as ifc_geom
+        settings = ifc_geom.settings()
         settings.set(settings.USE_WORLD_COORDS, True)
-        shape = ifcopenshell.geom.create_shape(settings, element)
+        shape = ifc_geom.create_shape(settings, element)
         geometry = shape.geometry
         vertices, faces = list(geometry.verts), list(geometry.faces)
         if len(vertices) % 3 or len(faces) % 3 or not vertices:
