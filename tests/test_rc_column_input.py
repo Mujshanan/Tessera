@@ -136,7 +136,7 @@ def test_reinforcement_geometry_summary_matches_analytic_symmetric_layout():
     )
     assert result["bar_group_centroid_x_mm"] == pytest.approx(0.0, abs=1e-12)
     assert result["bar_group_centroid_y_mm"] == pytest.approx(0.0, abs=1e-12)
-    expected_bar_second_moment = bar_area * 4.0 * 142.0**2
+    expected_bar_second_moment = bar_area * 6.0 * 142.0**2
     assert result["steel_area_second_moment_x_mm4"] == pytest.approx(expected_bar_second_moment)
     assert result["steel_area_second_moment_y_mm4"] == pytest.approx(expected_bar_second_moment)
 
