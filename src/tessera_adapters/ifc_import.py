@@ -26,7 +26,7 @@ from tessera_core.engineering_objects import (
 )
 
 
-ADAPTER_VERSION = "0.2.0"
+ADAPTER_VERSION = "0.3.0"
 MAX_IFC_FILE_BYTES = 256 * 1024 * 1024
 
 
@@ -83,9 +83,9 @@ class ImportedIfcObject(BaseModel):
         "SUCCEEDED_WITH_PROPERTIES", "SUCCEEDED_EMPTY", "PARTIAL", "FAILED"
     ] = "SUCCEEDED_EMPTY"
     placement_matrix_m: tuple[tuple[float, float, float, float], ...] | None = None
-    placement_status: Literal["EXTRACTED", "NOT_PRESENT", "FAILED"] = "NOT_PRESENT"
+    placement_status: Literal["EXTRACTED", "NOT_PRESENT", "FAILED", "WITHHELD_UNKNOWN_UNITS"] = "NOT_PRESENT"
     geometry_fingerprint: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
-    geometry_status: Literal["EXTRACTED", "NO_REPRESENTATION", "FAILED"] = "NO_REPRESENTATION"
+    geometry_status: Literal["EXTRACTED", "NO_REPRESENTATION", "FAILED", "WITHHELD_UNKNOWN_UNITS"] = "NO_REPRESENTATION"
 
     @field_validator("property_sets", mode="before")
     @classmethod
@@ -483,7 +483,10 @@ def import_ifc_file(
             element, "PredefinedType", entity_type=entity_type,
             source_entity_id=step_id, exceptions=exceptions,
         )
-        placement_matrix, placement_status, placement_failed = _extract_placement(element, length_scale)
+        if unit_error:
+            placement_matrix, placement_status, placement_failed = None, "WITHHELD_UNKNOWN_UNITS", False
+        else:
+            placement_matrix, placement_status, placement_failed = _extract_placement(element, length_scale)
         if placement_failed:
             exceptions.append(ExtractionException(
                 code="OBJECT_PLACEMENT_EXTRACTION_FAILED", entity_type=entity_type,
@@ -491,7 +494,7 @@ def import_ifc_file(
                 message="Object placement could not be resolved; no normalized placement was recorded.",
             ))
         if unit_error:
-            geometry_fingerprint, geometry_status, geometry_failed = None, "FAILED", True
+            geometry_fingerprint, geometry_status, geometry_failed = None, "WITHHELD_UNKNOWN_UNITS", False
         else:
             geometry_fingerprint, geometry_status, geometry_failed = _extract_geometry_fingerprint(
                 element, ifcopenshell, length_scale
