@@ -147,6 +147,10 @@ class CALRCColumnNominalGate:
               extra_inputs: Mapping[str, Any] | None = None) -> dict[str, Any]:
         task_id = f"{project_id}:{revision_id}:{run_id}:{task_suffix}"
         try:
+            if operation == _OPERATION:
+                supplied_extra = dict(extra_inputs or {})
+                if not {"precheck_result", "precheck_reference"}.issubset(supplied_extra):
+                    raise ValueError("CC-001 nominal-cloud admission requires completed independent precheck evidence")
             inputs = _json_value({
                 "design": design, "parameters": parameters, "grid": grid,
                 "absolute_tolerance": absolute_tolerance,
