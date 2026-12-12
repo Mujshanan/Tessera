@@ -67,19 +67,19 @@ theorem reachable_iff_of_active_edges_agree
   constructor
   · intro h
     induction h with
-    | refl n =>
-        exact Reachable.refl n
-    | @step x y z e he ha hs hd tail ih =>
+    | refl _ n =>
+        exact Reachable.refl s₁ n
+    | @step s x y z e he ha hs hd tail ih =>
         exact Reachable.step e he ((hActive e he).mp ha) hs hd ih
-    | @guard x y z e he hg hs tail ih =>
+    | @guard s x y z e he hg hs tail ih =>
         exact Reachable.guard e he hg hs ih
   · intro h
     induction h with
-    | refl n =>
-        exact Reachable.refl n
-    | @step x y z e he ha hs hd tail ih =>
+    | refl _ n =>
+        exact Reachable.refl s₀ n
+    | @step s x y z e he ha hs hd tail ih =>
         exact Reachable.step e he ((hActive e he).mpr ha) hs hd ih
-    | @guard x y z e he hg hs tail ih =>
+    | @guard s x y z e he hg hs tail ih =>
         exact Reachable.guard e he hg hs ih
 
 theorem closure_equal_of_active_edges_agree
