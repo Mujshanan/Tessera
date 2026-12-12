@@ -1,7 +1,14 @@
-"""FastAPI transport for the versioned Tessera project lifecycle service."""
+"""FastAPI transport for the versioned Tessera project lifecycle service.
+
+Authentication is supplied by the deployment boundary. The injected authorizer
+must derive principals from a trusted identity provider, not trust arbitrary
+client-supplied headers on an internet-exposed deployment.
+"""
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException, status
+from collections.abc import Callable
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 
 from tessera_core.project_records import (
     DocumentRevisionRecord, InspectionRecord, NCRRecord, ProjectRecord,
@@ -10,11 +17,33 @@ from tessera_core.project_records import (
 from tessera_core.project_service import ProjectLifecycleService
 from tessera_core.versioning import ConcurrentUpdateError
 
+Authorizer = Callable[[str, str, str], bool]
 
-def create_app(service: ProjectLifecycleService) -> FastAPI:
+
+def create_app(
+    service: ProjectLifecycleService,
+    *,
+    authorize: Authorizer,
+) -> FastAPI:
+    """Create the API with a mandatory host-provided authorization policy.
+
+    The authorizer receives (principal, HTTP method, URL path). It must return
+    True only after authenticating the principal and authorizing that operation.
+    """
+
+    def authorize_request(
+        request: Request,
+        principal: str | None = Header(default=None, alias="X-Tessera-Principal"),
+    ) -> None:
+        if not principal:
+            raise HTTPException(status_code=401, detail="Authenticated principal required")
+        if not authorize(principal, request.method, request.url.path):
+            raise HTTPException(status_code=403, detail="Operation not authorized")
+
     app = FastAPI(
         title="Tessera Project Lifecycle API",
         version="0.1.0",
+        dependencies=[Depends(authorize_request)],
         description=(
             "Versioned structural project records. This API does not grant "
             "engineering approval or convert CAL verification into approval."
