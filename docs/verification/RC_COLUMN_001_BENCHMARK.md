@@ -22,14 +22,14 @@ This benchmark is a software-development fixture. It is not an issued design or 
 | Frame classification | Braced | Assumption to substantiate |
 | End restraint | Fixed / fixed | Idealisation to substantiate |
 | Concrete specified compressive strength f'c | 30 | MPa; synthetic placeholder only, not converted from cube strength |
-| Reinforcement grade | 460 | N/mm² characteristic yield strength |
-| Longitudinal reinforcement | 8T20 | Eight 20 mm diameter bars |
+| Reinforcement specified yield strength fy | 460 | MPa; grade/product certification not supplied |
+| Longitudinal reinforcement | 8 × 20 | mm diameter bars |
 | Nominal cover | 40 | mm; intended to outer face of links, confirm |
 | Links | 8 mm at 200 | mm spacing |
-| Ultimate axial action | 1,200 | kN compression |
-| Ultimate moment about x | 90 | kNm |
-| Ultimate moment about y | 45 | kNm |
-| Ultimate shear in x | 45 | kN |
+| Factored axial action | 1,200 | kN compression |
+| Factored moment about x | 90 | kN·m |
+| Ultimate moment about y | 45 | kN·m |
+| Factored shear in x | 45 | kN |
 | Ultimate shear in y | 25 | kN |
 
 The five ULS actions are intended to act simultaneously in one declared load combination. The combination identifier, action sign convention, and whether these are already factored design actions must be recorded in the frozen input.
