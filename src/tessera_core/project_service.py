@@ -121,3 +121,12 @@ class ProjectLifecycleService:
         supersedes_id = getattr(record, "supersedes_revision_id", None)
         if supersedes_id is not None:
             require_record(supersedes_id, "document_revision", "superseded document revision")
+        subject_id = getattr(record, "subject_id", None)
+        if subject_id is not None and subject_id not in objects:
+            raise ValueError(f"Unknown engineering decision subject: {subject_id}")
+        subject_revision_id = getattr(record, "subject_revision_id", None)
+        if subject_revision_id is not None and subject_revision_id not in objects:
+            raise ValueError(f"Unknown subject revision record: {subject_revision_id}")
+        for affected_id in getattr(record, "affected_record_ids", ()):
+            if affected_id not in objects:
+                raise ValueError(f"Unknown affected record: {affected_id}")
