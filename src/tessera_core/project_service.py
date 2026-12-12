@@ -244,7 +244,21 @@ class ProjectLifecycleService:
             require_record(observation_id, "site_observation", "site observation")
         supersedes_id = getattr(record, "supersedes_revision_id", None)
         if supersedes_id is not None:
-            require_record(supersedes_id, "document_revision", "superseded document revision")
+            expected_type = (
+                "calculation_revision"
+                if isinstance(record, CalculationRevisionRecord)
+                else "document_revision"
+            )
+            superseded = require_record(
+                supersedes_id, expected_type, "superseded revision"
+            )
+            logical_id_field = (
+                "calculation_id"
+                if expected_type == "calculation_revision"
+                else "document_id"
+            )
+            if superseded.get(logical_id_field) != getattr(record, logical_id_field):
+                raise ValueError("Superseded revision must belong to the same logical record")
         subject_id = getattr(record, "subject_id", None)
         if subject_id is not None and subject_id not in objects:
             raise ValueError(f"Unknown engineering decision subject: {subject_id}")
@@ -305,12 +319,39 @@ class ProjectLifecycleService:
         ).encode("utf-8")
         return hashlib.sha256(canonical).hexdigest()
 
+    @staticmethod
+    def _assert_subject_not_superseded(subject_id: str, objects: dict) -> None:
+        """Reject review of a revision with an explicit downstream supersession."""
+        subject = objects.get(subject_id)
+        if subject is None:
+            raise KeyError(f"Unknown review subject: {subject_id}")
+        subject_type = subject.get("record_type")
+        if subject_type not in {"document_revision", "calculation_revision"}:
+            return
+        superseded_ids = {subject_id}
+        changed = True
+        while changed:
+            changed = False
+            for candidate_id, candidate in objects.items():
+                if (
+                    candidate.get("record_type") == subject_type
+                    and candidate.get("supersedes_revision_id") in superseded_ids
+                    and candidate_id not in superseded_ids
+                ):
+                    superseded_ids.add(candidate_id)
+                    changed = True
+        if len(superseded_ids) > 1:
+            raise ValueError(
+                "Review subject has been superseded; create an assignment for the current revision"
+            )
+
     @_serialized
     def add_review_assignment(self, assignment: ReviewAssignmentRecord) -> str:
         objects = self.project_snapshot(assignment.project_id).get("objects", {})
         subject = objects.get(assignment.subject_record_id)
         if subject is None:
             raise KeyError(f"Unknown review subject: {assignment.subject_record_id}")
+        self._assert_subject_not_superseded(assignment.subject_record_id, objects)
         actual = self.record_fingerprint(subject)
         if actual != assignment.subject_fingerprint:
             raise ValueError("Review assignment fingerprint does not match subject record")
@@ -337,6 +378,7 @@ class ProjectLifecycleService:
         subject = objects.get(assignment.subject_record_id)
         if subject is None or self.record_fingerprint(subject) != assignment.subject_fingerprint:
             raise ValueError("Assigned subject has changed; create a new review assignment")
+        self._assert_subject_not_superseded(assignment.subject_record_id, objects)
         if any(
             item.get("record_type") == "review_decision"
             and item.get("assignment_id") == assignment.id
