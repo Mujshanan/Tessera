@@ -8,14 +8,13 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import AwareDatetime, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-from pydantic import BaseModel
 
 
 class RecordBase(BaseModel):
@@ -34,12 +33,6 @@ class ProjectRecord(RecordBase):
     description: str | None = None
     lifecycle_status: Literal["active", "on_hold", "completed", "archived"] = "active"
     schema_version: Literal["1.0"] = "1.0"
-
-    @field_validator("id")
-    @classmethod
-    def project_id_matches_record_id(cls, value: str) -> str:
-        return value
-
 
 class StructuralElementRecord(RecordBase):
     reference: str = Field(min_length=1)
