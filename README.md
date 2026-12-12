@@ -21,7 +21,8 @@ The M1–M3 software baseline is integrated on `main`. M4.1 (canonical engineeri
 - [Milestone 2 engineering version control](docs/architecture/MILESTONE_2_ENGINEERING_VERSION_CONTROL.md)
 - [Milestone 3 structural production verification](docs/verification/MILESTONE_3_STRUCTURAL_PRODUCTION_2026-12-08.md)
 - [ETABS read-only adapter boundary](docs/architecture/ETABS_READ_ONLY_INTEGRATION_SPIKE_2026-12-08.md)
-- [CAL structural integration contract](docs/architecture/CAL_STRUCTURAL_INTEGRATION_0_1.md)\n- [M4.1 IFC identity and staging import](docs/architecture/IFC_INTEROPERABILITY_M4_01.md)
+- [CAL structural integration contract](docs/architecture/CAL_STRUCTURAL_INTEGRATION_0_1.md)
+- [M4.1 IFC identity and staging import](docs/architecture/IFC_INTEROPERABILITY_M4_01.md)
 
 ## Quick start
 
@@ -33,7 +34,9 @@ pytest
 ```
 
 The regression suite covers:
-- Typed parameter validation, snapshots and simple geometry regeneration.\n- Canonical engineering-object, representation-link, property-provenance and IFC snapshot contracts.\n- IFC4 C01 staging import using IfcOpenShell in the IFC-enabled CI job.
+- Typed parameter validation, snapshots and simple geometry regeneration.
+- Canonical engineering-object, representation-link, property-provenance and IFC snapshot contracts.
+- IFC4 C01 staging import using IfcOpenShell in the IFC-enabled CI job.
 - PEG relationships, cycle rejection and dependency invalidation.
 - Workflow cache reuse and upstream-change invalidation.
 - OpenSeesPy cantilever and 2D truss numerical benchmarks.
