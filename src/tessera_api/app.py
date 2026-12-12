@@ -238,6 +238,8 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ConcurrentUpdateError as exc:
+            raise HTTPException(status_code=409, detail="Concurrent project update") from exc
 
     @app.post("/api/v1/projects/{project_id}/review-decisions", status_code=status.HTTP_201_CREATED)
     def create_review_decision(project_id: str, record: ReviewDecisionRecord, request: Request):
@@ -258,6 +260,8 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ConcurrentUpdateError as exc:
+            raise HTTPException(status_code=409, detail="Concurrent project update") from exc
 
     @app.post("/api/v1/projects/{project_id}/changes", status_code=status.HTTP_201_CREATED)
     def create_change(project_id: str, record: ChangeRecord):
