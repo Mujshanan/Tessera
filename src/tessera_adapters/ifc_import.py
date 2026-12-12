@@ -26,7 +26,7 @@ from tessera_core.engineering_objects import (
 )
 
 
-ADAPTER_VERSION = "0.3.0"
+ADAPTER_VERSION = "0.4.0"
 MAX_IFC_FILE_BYTES = 256 * 1024 * 1024
 
 
@@ -65,6 +65,37 @@ class ExtractionSummary(BaseModel):
         return self
 
 
+class GeometryBoundsM(BaseModel):
+    """Global axis-aligned bounds of the world-coordinate mesh, in metres."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    min_x_m: float
+    min_y_m: float
+    min_z_m: float
+    max_x_m: float
+    max_y_m: float
+    max_z_m: float
+    dx_m: float = Field(ge=0)
+    dy_m: float = Field(ge=0)
+    dz_m: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> "GeometryBoundsM":
+        values = (self.min_x_m, self.min_y_m, self.min_z_m, self.max_x_m, self.max_y_m, self.max_z_m, self.dx_m, self.dy_m, self.dz_m)
+        if any(not math.isfinite(v) for v in values):
+            raise ValueError("geometry bounds must be finite")
+        if self.max_x_m < self.min_x_m or self.max_y_m < self.min_y_m or self.max_z_m < self.min_z_m:
+            raise ValueError("geometry maxima must not be below minima")
+        if not math.isclose(self.dx_m, self.max_x_m - self.min_x_m, abs_tol=1e-9):
+            raise ValueError("invalid dx_m")
+        if not math.isclose(self.dy_m, self.max_y_m - self.min_y_m, abs_tol=1e-9):
+            raise ValueError("invalid dy_m")
+        if not math.isclose(self.dz_m, self.max_z_m - self.min_z_m, abs_tol=1e-9):
+            raise ValueError("invalid dz_m")
+        return self
+
+
 class ImportedIfcObject(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -86,6 +117,14 @@ class ImportedIfcObject(BaseModel):
     placement_status: Literal["EXTRACTED", "NOT_PRESENT", "FAILED", "WITHHELD_UNKNOWN_UNITS"] = "NOT_PRESENT"
     geometry_fingerprint: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     geometry_status: Literal["EXTRACTED", "NO_REPRESENTATION", "FAILED", "WITHHELD_UNKNOWN_UNITS"] = "NO_REPRESENTATION"
+    geometry_bounds_m: GeometryBoundsM | None = None
+    geometry_bounds_status: Literal["EXTRACTED", "NO_REPRESENTATION", "FAILED", "WITHHELD_UNKNOWN_UNITS"] = "NO_REPRESENTATION"
+    representation_identifiers: tuple[str, ...] = ()
+    representation_provenance_status: Literal["EXTRACTED", "NOT_PRESENT", "FAILED"] = "NOT_PRESENT"
+    mesh_vertex_count: int | None = Field(default=None, ge=0)
+    mesh_triangle_count: int | None = Field(default=None, ge=0)
+    mesh_degenerate_triangle_count: int | None = Field(default=None, ge=0)
+    mesh_validation_status: Literal["VALID", "VALID_WITH_DEGENERATE_TRIANGLES", "FAILED", "NOT_PRESENT", "WITHHELD_UNKNOWN_UNITS"] = "NOT_PRESENT"
 
     @field_validator("property_sets", mode="before")
     @classmethod
