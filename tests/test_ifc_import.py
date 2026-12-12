@@ -357,12 +357,13 @@ def test_placement_and_geometry_are_normalized_to_si_and_fingerprinted(tmp_path,
         verts = [0.0, 0.0, 0.0, 1000.0, 0.0, 0.0, 0.0, 1000.0, 0.0]
         faces = [0, 1, 2]
 
-    ifcopenshell.geom = type("Geom", (), {
-        "settings": Settings,
-        "create_shape": staticmethod(lambda settings, entity: type(
-            "Shape", (), {"geometry": Geometry()}
-        )()),
-    })()
+    geom_module = ModuleType("ifcopenshell.geom")
+    geom_module.settings = Settings
+    geom_module.create_shape = lambda settings, entity: type(
+        "Shape", (), {"geometry": Geometry()}
+    )()
+    ifcopenshell.geom = geom_module
+    monkeypatch.setitem(sys.modules, "ifcopenshell.geom", geom_module)
 
     batch = import_ifc_file(**_import_kwargs(source))
     imported = batch.objects[0]
@@ -386,15 +387,16 @@ def test_geometry_failure_is_warning_and_does_not_discard_staging_object(tmp_pat
     element.Representation = object()
     _install_fake_ifcopenshell(monkeypatch, [element])
     import ifcopenshell
-    ifcopenshell.geom = type("Geom", (), {
-        "settings": lambda: type("Settings", (), {
-            "USE_WORLD_COORDS": "world",
-            "set": lambda self, key, value: None,
-        })(),
-        "create_shape": staticmethod(lambda settings, entity: (_ for _ in ()).throw(
-            RuntimeError("synthetic tessellation failure")
-        )),
+    geom_module = ModuleType("ifcopenshell.geom")
+    geom_module.settings = lambda: type("Settings", (), {
+        "USE_WORLD_COORDS": "world",
+        "set": lambda self, key, value: None,
     })()
+    geom_module.create_shape = lambda settings, entity: (_ for _ in ()).throw(
+        RuntimeError("synthetic tessellation failure")
+    )
+    ifcopenshell.geom = geom_module
+    monkeypatch.setitem(sys.modules, "ifcopenshell.geom", geom_module)
 
     batch = import_ifc_file(**_import_kwargs(source))
 
