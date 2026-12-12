@@ -1,6 +1,6 @@
 # VS-002 — ACI 318 Reinforced-Concrete Column Verification
 
-**Status:** Scope specification; implementation not yet started  
+**Status:** Scope specification; ACI 318-25 frozen as the initial code target; implementation not yet started  
 **Repository:** Tessera  
 **Branch:** `feature/vs-002-aci318-column`  
 **Parent baseline:** M1–M3 on `main`, including the governed three-member truss workflow  
@@ -63,7 +63,7 @@ If an input or condition falls outside the supported domain, the workflow must r
 
 The project input must identify:
 
-- exact ACI 318 edition and applicable errata/addenda;
+- **ACI CODE-318-25 (2025 edition)** as the initial code target, including applicable errata, addenda, official interpretations and jurisdictional adoption status;
 - jurisdiction and any adopted amendments;
 - units and unit-conversion policy;
 - design method and load-combination source;
@@ -73,7 +73,7 @@ The project input must identify:
 - factored axial force and moment, sign convention and bending axis;
 - all assumptions needed by the selected provisions.
 
-**Blocking decision:** the ACI 318 edition is not yet frozen. Do not implement or label a check as ACI-compliant until the edition, amendments and authoritative provision references have been confirmed. Do not copy copyrighted code text into the repository; maintain a clause-to-implementation register with licensed/source references and concise implementation notes.
+**Edition decision:** ACI CODE-318-25 (2025 edition) is frozen as the initial implementation target. Before any check is labelled ACI 318-25-compliant, confirm the official publication, applicable errata/addenda/interpretations, jurisdictional adoption and amendments, and authoritative provision references. The project design basis must still record the jurisdiction and adopted edition; where the jurisdiction has not adopted ACI 318-25, the workflow must not represent it as the governing local code. Do not copy copyrighted code text into the repository; maintain a clause-to-implementation register with licensed/source references and concise implementation notes.
 
 The benchmark's (25\,\text{MPa}) concrete strength is fixed for the first demonstration fixture, not a default for all projects.
 
