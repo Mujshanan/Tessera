@@ -97,6 +97,7 @@ class DocumentRevisionRecord(RecordBase):
     status: Literal["draft", "in_review", "approved", "released", "superseded"]
     supersedes_revision_id: str | None = None
     related_element_ids: tuple[str, ...] = ()
+    evidence_id: str | None = None
 
 
 class CalculationRevisionRecord(RecordBase):
@@ -109,6 +110,7 @@ class CalculationRevisionRecord(RecordBase):
         "draft", "computed", "verified", "in_review", "approved", "superseded"
     ] = "draft"
     related_element_ids: tuple[str, ...] = ()
+    evidence_ids: tuple[str, ...] = ()
 
 
 class InspectionRecord(RecordBase):
@@ -187,3 +189,13 @@ class ChangeRecord(RecordBase):
         "not_assessed", "in_progress", "complete", "blocked"
     ] = "not_assessed"
     status: Literal["proposed", "under_review", "approved", "rejected", "implemented"] = "proposed"
+
+
+class EvidenceRecord(RecordBase):
+    """Immutable metadata for a content-addressed project evidence blob."""
+
+    file_name: str = Field(min_length=1, max_length=255)
+    media_type: str = Field(min_length=1, max_length=127)
+    byte_size: int = Field(gt=0)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    related_record_ids: tuple[str, ...] = ()
