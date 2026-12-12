@@ -50,13 +50,33 @@ class CALRCColumnNominalGate:
         # Additional local code dependencies are bound into VersionManifest.software_version.
         # The same fingerprint is rechecked before verification, so mid-run code changes
         # cannot silently reuse an admission created under a different execution basis.
+        import cal
+        import cal.attestation
+        import cal.contracts
+        import cal.external_assurance
+        import cal.governance
+        import cal.ledger
+
         self.dependency_files = {
+            # Recheck the four CAL-attested roles at verification time as well.
+            "solver": self.artifact_files["solver"],
+            "verifier": self.artifact_files["verifier"],
+            "policy": self.artifact_files["policy"],
+            "configuration": self.artifact_files["configuration"],
+            # Tessera's complete local execution/verification chain.
             "section_kernel": core_dir / "aci318_section.py",
             "design_input_contract": core_dir / "rc_column.py",
             "independent_reference": core_dir / "aci318_section_verifier.py",
             "gate_adapter": self.adapter_dir / "cal_rc_column_engine.py",
             "shared_cal_adapter": self.adapter_dir / "cal_engine.py",
             "sidecar_host": self.adapter_dir / "cal_sidecar_host.py",
+            # Actual installed CAL protocol and attestation implementation.
+            "cal_package": Path(cal.__file__),
+            "cal_attestation": Path(cal.attestation.__file__),
+            "cal_contracts": Path(cal.contracts.__file__),
+            "cal_external_assurance": Path(cal.external_assurance.__file__),
+            "cal_governance": Path(cal.governance.__file__),
+            "cal_ledger": Path(cal.ledger.__file__),
             "dependency_manifest": self.adapter_dir.parent.parent / "pyproject.toml",
         }
         for role, path in {**self.artifact_files, **self.dependency_files}.items():
