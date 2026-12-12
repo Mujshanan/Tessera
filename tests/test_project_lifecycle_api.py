@@ -138,7 +138,7 @@ def test_inspection_rejects_unknown_element_or_non_drawing_revision(tmp_path):
 
 
 def test_api_requires_authenticated_authorized_principal(tmp_path):
-    client, _ = make_client()
+    client, _ = make_client(tmp_path)
     missing = client.get("/api/v1/projects/PRJ-001")
     assert missing.status_code == 401
 
@@ -150,7 +150,7 @@ def test_api_requires_authenticated_authorized_principal(tmp_path):
 
 
 def test_path_project_must_match_record_project(tmp_path):
-    client, _ = make_client()
+    client, _ = make_client(tmp_path)
     create_project(client)
     payload = {
         "id": "COL-001",
@@ -167,7 +167,7 @@ def test_path_project_must_match_record_project(tmp_path):
 
 
 def test_duplicate_record_identity_is_rejected_without_mutating_history(tmp_path):
-    client, store = make_client()
+    client, store = make_client(tmp_path)
     create_project(client)
     payload = {
         "id": "COL-001",
