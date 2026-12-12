@@ -17,7 +17,6 @@ from pydantic import (
 )
 
 
-
 def _freeze_json(value: Any) -> Any:
     """Validate and recursively freeze a JSON object."""
     try:
@@ -39,6 +38,7 @@ def _thaw_json(value: Any) -> Any:
     if isinstance(value, tuple):
         return [_thaw_json(item) for item in value]
     return value
+
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
@@ -75,9 +75,9 @@ class StructuralElementRecord(RecordBase):
     attributes: dict[str, object] = Field(default_factory=dict)
     lifecycle_status: Literal["active", "replaced", "retired"] = "active"
 
-    @field_validator("attributes", mode="before")
+    @field_validator("attributes")
     @classmethod
-    def attributes_are_frozen_json(cls, value: Any) -> Any:
+    def attributes_are_frozen_json(cls, value: dict[str, object]) -> Any:
         return _freeze_json(value)
 
     @field_serializer("attributes")
@@ -125,9 +125,9 @@ class InspectionRecord(RecordBase):
     measurements: dict[str, object] = Field(default_factory=dict)
     evidence_ids: tuple[str, ...] = ()
 
-    @field_validator("measurements", mode="before")
+    @field_validator("measurements")
     @classmethod
-    def measurements_are_frozen_json(cls, value: Any) -> Any:
+    def measurements_are_frozen_json(cls, value: dict[str, object]) -> Any:
         return _freeze_json(value)
 
     @field_serializer("measurements")
