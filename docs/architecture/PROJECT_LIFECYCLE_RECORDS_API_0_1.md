@@ -37,6 +37,7 @@ contracts.
 - NCRRecord
 - EngineeringDecisionRecord
 - ChangeRecord
+- EvidenceRecord
 
 The existing `EngineeringObject`, `Representation`, `RepresentationLink`,
 and `PropertyRecord` contracts remain the canonical cross-application
@@ -79,6 +80,41 @@ Endpoints:
 - `POST /api/v1/projects/{project_id}/engineering-decisions`
 - `POST /api/v1/projects/{project_id}/changes`
 
+
+## Evidence storage
+
+Binary evidence is stored outside the SQLite revision snapshots in an injected
+`EvidenceBlobStore`. The first implementation uses a local filesystem
+content-addressed layout:
+
+`<evidence-root>/<sha256-prefix>/<sha256>`
+
+The project snapshot stores only immutable evidence metadata: project-scoped
+evidence ID, sanitized filename, media type, byte size, SHA-256 digest, creator,
+timestamp, and linked project-record IDs. A document revision may reference an
+evidence record; its declared SHA-256 must match the stored evidence digest.
+Inspection, observation, calculation, and decision evidence links must resolve
+to evidence records before they can be committed.
+
+The API accepts raw binary request bodies to avoid a multipart dependency:
+
+- `POST /api/v1/projects/{project_id}/evidence`
+  - Body: raw file bytes
+  - Headers: `X-Filename`, `Content-Type`, authenticated principal
+  - Optional repeated query parameter: `related_record_ids`
+  - Default maximum upload size: 25 MiB (configurable on EvidenceBlobStore)
+- `GET /api/v1/projects/{project_id}/evidence/{evidence_id}`
+  - Returns the original bytes as an attachment
+  - Includes SHA-256 in `ETag` and `X-Content-SHA256`
+
+The default storage adapter is intended for local/offline deployments and
+single-node use. Production deployments still need storage backup/restore,
+quota management, malware scanning, retention policy, object-store adapter
+support, and garbage collection for orphaned blobs. Content addressing detects
+corruption on read; it does not provide encryption, access control, or a
+digital signature by itself. Project authorization is enforced by the API's
+injected policy.
+
 ## Authority and assurance boundaries
 
 - The API persists records; it does not infer engineering correctness.
@@ -95,7 +131,7 @@ Endpoints:
 `tests/test_project_lifecycle_api.py` covers project creation, structural
 element registration, drawing revision linkage, inspection linkage, immutable
 revision history, duplicate IDs, mismatched project IDs, missing relationships,
-and authorization denial.
+and authorization denial. Evidence tests cover bounded uploads, content-addressed retrieval, hash integrity, idempotent retries, project scoping, and document-to-blob digest matching.
 
 Install the API extra with the test extra:
 
