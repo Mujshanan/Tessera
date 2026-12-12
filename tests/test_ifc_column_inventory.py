@@ -118,3 +118,21 @@ def test_excluded_or_unclassifiable_source_candidates_prevent_acceptance(tmp_pat
     assert inventory.summary.column_count == 1
     assert inventory.summary.excluded_count == 1
     assert inventory.inventory_accepted is False
+
+
+def test_multi_storey_ifc4_fixture_extracts_columns_and_excludes_beam():
+    import pytest
+
+    pytest.importorskip("ifcopenshell")
+    fixture = Path(__file__).parent / "fixtures" / "ifc" / "building_structural_inventory.ifc"
+    inventory = build_structural_column_inventory(_import(fixture))
+
+    assert inventory.summary.candidate_count == 3
+    assert inventory.summary.column_count == 2
+    assert inventory.summary.non_column_count == 1
+    assert inventory.inventory_accepted is True
+    assert [row.tag for row in inventory.records] == ["C01", "C02"]
+    assert [row.storey_global_id for row in inventory.records] == [
+        "2CCCCCCCCCCCCCCCCCCCCC",
+        "3DDDDDDDDDDDDDDDDDDDDD",
+    ]
