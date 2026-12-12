@@ -1,4 +1,4 @@
-"""Generic strain-compatibility section response; not a BS 8110 design check.
+"""Generic strain-compatibility section response; not an ACI 318 design check.
 
 Compression stress/strain are positive. The caller supplies the complete
 piecewise-linear constitutive curves; no code factors or material laws are
