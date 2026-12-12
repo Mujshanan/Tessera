@@ -13,7 +13,11 @@ def make_client(tmp_path):
     service = ProjectLifecycleService(store, evidence_store)
     app = create_app(
         service,
-        authorize=lambda principal, method, path: principal == "engineer-1",
+        authorize=lambda principal, method, path: principal in {"engineer-1", "checker-1", "agent-1"},
+        authorize_capability=lambda principal, capability: (
+            (principal == "engineer-1" and capability == "review.assign")
+            or (principal == "checker-1" and capability == "review.decide")
+        ),
     )
     return TestClient(app), store
 
@@ -446,3 +450,110 @@ def test_dependency_impact_traversal_and_cycle_rejection(tmp_path):
     )
     assert rejected.status_code == 409
     assert "cycle" in rejected.json()["detail"]
+
+
+
+def test_review_decision_is_human_capability_gated_and_fingerprint_bound(tmp_path):
+    client, store = make_client(tmp_path)
+    create_project(client)
+    element = {
+        "id": "COL-REVIEW-001",
+        "project_id": "PRJ-001",
+        "created_by": "engineer-1",
+        "reference": "COL-REVIEW-001",
+        "element_type": "reinforced_concrete_column",
+    }
+    created = client.post(
+        "/api/v1/projects/PRJ-001/elements", headers=headers(), json=element
+    )
+    assert created.status_code == 201
+
+    fingerprint = client.get(
+        "/api/v1/projects/PRJ-001/records/COL-REVIEW-001/fingerprint",
+        headers=headers(),
+    ).json()["fingerprint"]
+    assignment = {
+        "id": "REV-ASSIGN-001",
+        "project_id": "PRJ-001",
+        "created_by": "engineer-1",
+        "subject_record_id": "COL-REVIEW-001",
+        "subject_fingerprint": fingerprint,
+        "assigned_reviewer": "checker-1",
+        "review_scope": "engineering_approval",
+    }
+    assigned = client.post(
+        "/api/v1/projects/PRJ-001/review-assignments",
+        headers=headers(), json=assignment,
+    )
+    assert assigned.status_code == 201, assigned.text
+
+    decision = {
+        "id": "REV-DECISION-001",
+        "project_id": "PRJ-001",
+        "created_by": "checker-1",
+        "assignment_id": "REV-ASSIGN-001",
+        "subject_record_id": "COL-REVIEW-001",
+        "subject_fingerprint": fingerprint,
+        "outcome": "accepted",
+        "rationale": "Independent engineering check completed against this exact revision.",
+    }
+    agent_attempt = client.post(
+        "/api/v1/projects/PRJ-001/review-decisions",
+        headers={"X-Tessera-Principal": "agent-1"}, json={**decision, "created_by": "agent-1"},
+    )
+    assert agent_attempt.status_code == 403
+
+    reviewer_headers = {"X-Tessera-Principal": "checker-1"}
+    accepted = client.post(
+        "/api/v1/projects/PRJ-001/review-decisions",
+        headers=reviewer_headers, json=decision,
+    )
+    assert accepted.status_code == 201, accepted.text
+
+    duplicate = client.post(
+        "/api/v1/projects/PRJ-001/review-decisions",
+        headers=reviewer_headers, json={**decision, "id": "REV-DECISION-002"},
+    )
+    assert duplicate.status_code == 409
+
+    history = store.history("PRJ-001")
+    assert any("review_assignment" in item.get("message", "") for item in history)
+    assert any("review_decision" in item.get("message", "") for item in history)
+
+
+def test_review_assignment_rejects_self_review_and_wrong_fingerprint(tmp_path):
+    client, _ = make_client(tmp_path)
+    create_project(client)
+    element = {
+        "id": "COL-REVIEW-002",
+        "project_id": "PRJ-001",
+        "created_by": "engineer-1",
+        "reference": "COL-REVIEW-002",
+        "element_type": "reinforced_concrete_column",
+    }
+    assert client.post(
+        "/api/v1/projects/PRJ-001/elements", headers=headers(), json=element
+    ).status_code == 201
+    fingerprint = client.get(
+        "/api/v1/projects/PRJ-001/records/COL-REVIEW-002/fingerprint",
+        headers=headers(),
+    ).json()["fingerprint"]
+    base = {
+        "id": "REV-ASSIGN-002",
+        "project_id": "PRJ-001",
+        "created_by": "engineer-1",
+        "subject_record_id": "COL-REVIEW-002",
+        "subject_fingerprint": fingerprint,
+        "assigned_reviewer": "checker-1",
+        "review_scope": "engineering_check",
+    }
+    wrong_hash = client.post(
+        "/api/v1/projects/PRJ-001/review-assignments",
+        headers=headers(), json={**base, "subject_fingerprint": "0" * 64},
+    )
+    assert wrong_hash.status_code == 409
+    self_review = client.post(
+        "/api/v1/projects/PRJ-001/review-assignments",
+        headers=headers(), json={**base, "assigned_reviewer": "engineer-1"},
+    )
+    assert self_review.status_code == 409
