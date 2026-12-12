@@ -109,7 +109,9 @@ class StructuralLoadCase2D(StructuralIRRecord):
 class StructuralModel2D(StructuralIRRecord):
     """Canonical SI planar-truss model for TSIAB-01 phase A."""
 
-    schema_version: Literal["TESSERA-STRUCTURAL-IR-0.1"] = Field(\n        default="TESSERA-STRUCTURAL-IR-0.1", alias="schema"\n    )
+    schema_version: Literal["TESSERA-STRUCTURAL-IR-0.1"] = Field(
+        default="TESSERA-STRUCTURAL-IR-0.1", alias="schema"
+    )
     model_id: str = Field(min_length=1)
     project_id: str = Field(min_length=1)
     revision_id: str = Field(min_length=1)
