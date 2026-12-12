@@ -9,6 +9,10 @@ from cal import TaskSpec, Verdict, VerificationResult
 from tessera_core.aci318_interaction import ACI318NominalInteractionGrid
 from tessera_core.aci318_section import ACI318SectionParameters
 from tessera_core.rc_column import RCColumnDesignInput
+from tessera_core.rc_column_precheck import RCColumnPrecheckResult
+from tessera_core.rc_column_precheck_verifier import (
+    independently_recompute_rc_column_precheck,
+)
 from tessera_core.aci318_section_verifier import independently_sample_nominal_interaction_cloud
 
 
@@ -30,6 +34,17 @@ class ACI318NominalCloudVerifier:
             if (not math.isfinite(absolute) or absolute < 0
                     or not math.isfinite(relative) or relative < 0):
                 raise ValueError("invalid finite non-negative tolerances")
+            precheck = RCColumnPrecheckResult.model_validate(inputs["precheck_result"])
+            if precheck.summary.verdict != "PASS":
+                raise ValueError("CC-001 input-readiness precheck is not PASS")
+            precheck_reference = independently_recompute_rc_column_precheck(
+                inputs["design"], inputs["precheck_result"],
+                absolute_tolerance=absolute, relative_tolerance=relative,
+            )
+            if not precheck_reference["verified"]:
+                raise ValueError("independent CC-001 precheck reference failed")
+            if precheck_reference != inputs["precheck_reference"]:
+                raise ValueError("CC-001 precheck reference payload mismatch")
             cloud = output["nominal_cloud"]
             if cloud.get("status") != "NOMINAL_POINT_CLOUD_NOT_DESIGN_ENVELOPE":
                 raise ValueError("unexpected nominal cloud status")
@@ -69,6 +84,8 @@ class ACI318NominalCloudVerifier:
                 "verification_scope": "INDEPENDENT_NOMINAL_POINT_CLOUD_NUMERICAL_PARITY",
                 "checks": {name: {"passed": value, "max_abs_error": maxima[name]} for name, value in checks.items()},
                 "point_count": len(points),
+                "precheck_reference_verified": True,
+                "precheck_scope": "INPUT_READINESS_ONLY_NOT_CODE_COMPLIANCE",
                 "absolute_tolerance": absolute,
                 "relative_tolerance": relative,
                 "input_hash": task.input_hash,
