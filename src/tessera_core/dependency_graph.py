@@ -89,20 +89,26 @@ class DependencyGraph:
 
     def effective_deps(self, cert: str, values: Mapping[str, Any]) -> set[str]:
         """Return transitive active dependencies plus every conditional guard input."""
-        adjacency: dict[str, set[str]] = {}
+        adjacency: dict[str, list[DepEdge]] = {}
         for edge in self.edges:
-            # Guard inputs are dependencies regardless of whether the branch fires.
-            adjacency.setdefault(edge.src, set()).update(edge.guard_deps)
-            if self.active(edge, values):
-                adjacency.setdefault(edge.src, set()).add(edge.dst)
+            adjacency.setdefault(edge.src, []).append(edge)
         seen: set[str] = set()
-        pending = list(adjacency.get(cert, ()))
+        pending = [cert]
+        visited: set[str] = set()
         while pending:
-            node = pending.pop()
-            if node == cert or node in seen:
+            src = pending.pop()
+            if src in visited:
                 continue
-            seen.add(node)
-            pending.extend(adjacency.get(node, ()))
+            visited.add(src)
+            for edge in adjacency.get(src, ()):
+                # Guard inputs are dependencies regardless of branch activity.
+                for guard_dep in edge.guard_deps:
+                    if guard_dep != cert and guard_dep not in seen:
+                        seen.add(guard_dep)
+                        pending.append(guard_dep)
+                if self.active(edge, values) and edge.dst != cert and edge.dst not in seen:
+                    seen.add(edge.dst)
+                    pending.append(edge.dst)
         return seen
 
     def active_signature(self, cert: str, values: Mapping[str, Any]) -> set[tuple[str, str, str]]:
