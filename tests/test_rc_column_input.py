@@ -280,3 +280,91 @@ def test_independent_section_verifier_rejects_corrupted_result():
     }
     independent["mx_kNm"] = 10.5
     assert compare_section_responses(production, independent)["passed"] is False
+
+
+def test_gauss_reference_matches_midpoint_solver_for_asymmetric_biaxial_case():
+    from tessera_core.rc_section_response import (
+        PiecewiseLinearCurve,
+        evaluate_section_response,
+    )
+    from tessera_core.rc_section_verifier import (
+        gauss_legendre_section_reference,
+        compare_section_responses,
+    )
+
+    payload = valid_column_payload()
+    payload["longitudinal_bar_coordinates"][0] = {"x_mm": -130.0, "y_mm": -142.0}
+    payload["longitudinal_bar_coordinates"][3] = {"x_mm": -142.0, "y_mm": 12.0}
+    design = validate(payload)
+    concrete_points = ((-0.002, -24.0), (0.002, 24.0))
+    steel_points = ((-0.02, -460.0), (0.02, 460.0))
+    concrete = PiecewiseLinearCurve(concrete_points)
+    steel = PiecewiseLinearCurve(steel_points)
+    state = (0.0002, 1.1e-6, -0.8e-6)
+
+    midpoint = evaluate_section_response(
+        design,
+        concrete_curve=concrete,
+        steel_curve=steel,
+        axial_strain=state[0],
+        curvature_x_per_mm=state[1],
+        curvature_y_per_mm=state[2],
+        fibres_x=80,
+        fibres_y=80,
+    )
+    gauss = gauss_legendre_section_reference(
+        design,
+        concrete_points=concrete_points,
+        steel_points=steel_points,
+        axial_strain=state[0],
+        curvature_x_per_mm=state[1],
+        curvature_y_per_mm=state[2],
+    )
+    assert compare_section_responses(
+        midpoint, gauss, absolute_tolerance=2e-7, relative_tolerance=2e-9
+    )["passed"] is True
+    assert abs(gauss["mx_kNm"]) > 0.0
+    assert abs(gauss["my_kNm"]) > 0.0
+
+
+def test_midpoint_mesh_refinement_converges_to_gauss_reference_for_smooth_curve():
+    from tessera_core.rc_section_response import (
+        PiecewiseLinearCurve,
+        evaluate_section_response,
+    )
+    from tessera_core.rc_section_verifier import gauss_legendre_section_reference
+
+    design = validate(valid_column_payload())
+    concrete_points = ((-0.002, -24.0), (0.002, 24.0))
+    steel_points = ((-0.02, -460.0), (0.02, 460.0))
+    concrete = PiecewiseLinearCurve(concrete_points)
+    steel = PiecewiseLinearCurve(steel_points)
+    state = (0.00015, 1.3e-6, -0.7e-6)
+    reference = gauss_legendre_section_reference(
+        design,
+        concrete_points=concrete_points,
+        steel_points=steel_points,
+        axial_strain=state[0],
+        curvature_x_per_mm=state[1],
+        curvature_y_per_mm=state[2],
+    )
+    errors = []
+    for n in (8, 16, 32):
+        result = evaluate_section_response(
+            design,
+            concrete_curve=concrete,
+            steel_curve=steel,
+            axial_strain=state[0],
+            curvature_x_per_mm=state[1],
+            curvature_y_per_mm=state[2],
+            fibres_x=n,
+            fibres_y=n,
+        )
+        errors.append(
+            abs(result.axial_kN - reference["axial_kN"])
+            + abs(result.mx_kNm - reference["mx_kNm"])
+            + abs(result.my_kNm - reference["my_kNm"])
+        )
+    assert errors[2] <= errors[1] + 1e-10
+    assert errors[1] <= errors[0] + 1e-10
+    assert errors[2] < 0.05
