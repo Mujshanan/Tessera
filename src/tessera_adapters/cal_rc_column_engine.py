@@ -12,7 +12,6 @@ import tempfile
 from typing import Any, Mapping
 import uuid
 
-from cal.external_assurance import descriptors_attestation_hash
 from cal import TaskSpec
 from tessera_adapters.cal_engine import _canonical_json, _content_hash, _file_digest, _json_value
 
@@ -64,7 +63,7 @@ class CALRCColumnNominalGate:
             hashes[verifier_id] = _file_digest(path)[0]
         config = {
             "ledger_path": str(self.ledger_path), "principal_id": self.principal_id,
-            "grants": self._grant_payload(), "artifact_roots": [str(self.adapter_dir)],
+            "grants": self._grant_payload(), "artifact_roots": [str(self.adapter_dir.parent)],
             "verifier_sha256_by_id": hashes,
         }
         fd, name = tempfile.mkstemp(prefix="tessera-cal-rc-", suffix=".json",
