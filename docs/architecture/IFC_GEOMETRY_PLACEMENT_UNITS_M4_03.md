@@ -9,7 +9,7 @@
 
 - Resolve the project LENGTHUNIT through IfcOpenShell unit utilities.
 - Retain the source unit label and the conversion factor to metres.
-- Normalize placement translations and tessellated coordinates to metres; rotations remain dimensionless.
+- Normalize placement translations to metres; rotations remain dimensionless. IfcOpenShell geometry output is already SI metres by default, so geometry conversion-back-units is explicitly disabled and the project scale is not applied a second time.
 - If project length units cannot be resolved, do not publish values labelled as SI. Placement matrices and geometry fingerprints are marked WITHHELD_UNKNOWN_UNITS.
 - A missing representation is distinct from failed tessellation.
 
@@ -23,7 +23,7 @@
 ## Geometry fingerprint contract
 
 - Tessellate with world coordinates enabled so object placement is reflected in the fingerprint.
-- Normalize coordinates to metres and round to 1e-9 m for stable serialization.
+- Consume IfcOpenShell's default SI-metre coordinates (with convert-back-units explicitly disabled) and round to 1e-9 m for stable serialization.
 - Canonicalize vertices and triangle coordinate tuples, then SHA-256 hash canonical JSON.
 - Fingerprints are tessellation-derived identifiers, not proof of geometric equivalence. Different tessellation settings or kernel versions may produce different fingerprints for equivalent boundary representations.
 - Missing representation yields NO_REPRESENTATION. Tessellation/canonicalization failure yields FAILED and a warning; the staging object is retained.
