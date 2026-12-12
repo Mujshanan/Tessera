@@ -286,3 +286,38 @@ def test_entity_type_accessor_failure_is_blocking_and_accounted_for(tmp_path, mo
     assert batch.inventory_accepted is False
     assert batch.exceptions[0].code == "ENTITY_TYPE_EXTRACTION_FAILED"
     assert batch.exceptions[0].severity == "BLOCKING"
+
+def test_optional_metadata_accessor_failure_is_warning_and_preserves_object(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "model.ifc"
+    source.write_bytes(b"IFC SOURCE")
+
+    class BrokenNameElement(_FakeElement):
+        @property
+        def Name(self):
+            raise RuntimeError("synthetic Name accessor failure")
+
+        @Name.setter
+        def Name(self, value):
+            pass
+
+    _install_fake_ifcopenshell(
+        monkeypatch, [BrokenNameElement("GUID-METADATA", step_id=41)]
+    )
+
+    batch = import_ifc_file(**_import_kwargs(source))
+
+    assert len(batch.objects) == 1
+    assert batch.objects[0].representation.native_object_id == "GUID-METADATA"
+    assert batch.objects[0].name is None
+    assert batch.summary.extracted_count == 1
+    assert batch.summary.excluded_count == 0
+    assert batch.summary.warning_count == 1
+    assert batch.summary.blocking_exception_count == 0
+    assert batch.inventory_accepted is True
+    issue = batch.exceptions[0]
+    assert issue.code == "OPTIONAL_METADATA_EXTRACTION_FAILED"
+    assert issue.severity == "WARNING"
+    assert "Name" in issue.message
+
