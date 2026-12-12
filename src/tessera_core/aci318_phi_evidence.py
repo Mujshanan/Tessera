@@ -30,7 +30,7 @@ def _hash(payload: object) -> str:
 
 def _close(actual: float, expected: float, atol: float, rtol: float) -> tuple[bool, float]:
     if not math.isfinite(actual) or not math.isfinite(expected):
-        return False, float("inf")
+        return False, 1e308
     error = abs(actual - expected)
     return error <= atol + rtol * max(abs(actual), abs(expected)), error
 
