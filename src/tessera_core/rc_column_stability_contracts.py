@@ -36,7 +36,7 @@ class StabilityClauseApplicability(StrictModel):
     rationale: str = Field(min_length=1)
     source_record_id: str = Field(min_length=1)
     reviewed_by: str = Field(min_length=1)
-    reviewed_on: str = Field(pattern=r"^\\d{4}-\\d{2}-\\d{2}$")
+    reviewed_on: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
 class RCColumnStabilityReviewEvidence(StrictModel):
