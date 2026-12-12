@@ -1,0 +1,88 @@
+"""Independent CAL verifier for the bounded RC-column nominal-cloud operation."""
+from __future__ import annotations
+
+import math
+from typing import Any, Mapping
+
+from cal import TaskSpec, Verdict, VerificationResult
+from tessera_core.aci318_interaction import ACI318NominalInteractionGrid
+from tessera_core.aci318_section import ACI318SectionParameters
+from tessera_core.rc_column import RCColumnDesignInput
+from tessera_core.aci318_section_verifier import independently_sample_nominal_interaction_cloud
+
+
+class ACI318NominalCloudVerifier:
+    verifier_id = "tessera.rc-column.nominal-cloud-independent-parity"
+    verifier_sha256 = ""
+
+    def verify(self, task: TaskSpec, output: Mapping[str, Any]) -> VerificationResult:
+        try:
+            inputs = task.inputs
+            design = RCColumnDesignInput.model_validate(inputs["design"])
+            parameters = ACI318SectionParameters.model_validate(inputs["parameters"])
+            grid = ACI318NominalInteractionGrid.model_validate(inputs["grid"])
+            absolute = float(inputs["absolute_tolerance"])
+            relative = float(inputs["relative_tolerance"])
+            if (not math.isfinite(absolute) or absolute < 0
+                    or not math.isfinite(relative) or relative < 0):
+                raise ValueError("invalid finite non-negative tolerances")
+            cloud = output["nominal_cloud"]
+            if cloud.get("status") != "NOMINAL_POINT_CLOUD_NOT_DESIGN_ENVELOPE":
+                raise ValueError("unexpected nominal cloud status")
+            points = cloud["points"]
+            expected = independently_sample_nominal_interaction_cloud(
+                design, alpha1=parameters.alpha1, beta1=parameters.beta1,
+                epsilon_cu=parameters.epsilon_cu,
+                steel_modulus_mpa=parameters.steel_modulus_mpa,
+                neutral_axis_depths_mm=grid.neutral_axis_depths_mm,
+                compression_angles_rad=grid.compression_angles_rad,
+            )
+            if len(points) != len(expected):
+                raise ValueError("nominal cloud point count differs from declared grid")
+            fields = (
+                "pn_kN", "mnx_kNm", "mny_kNm", "concrete_pn_kN", "steel_pn_kN",
+                "compression_block_area_mm2", "compression_block_centroid_x_mm",
+                "compression_block_centroid_y_mm", "maximum_steel_strain",
+                "minimum_steel_strain", "maximum_tensile_steel_strain",
+            )
+            maxima = {name: 0.0 for name in fields}
+            checks = {}
+            for index, (actual, reference) in enumerate(zip(points, expected)):
+                if (actual["neutral_axis_depth_mm"] != grid.neutral_axis_depths_mm[index // len(grid.compression_angles_rad)]
+                        or actual["compression_angle_rad"] != grid.compression_angles_rad[index % len(grid.compression_angles_rad)]):
+                    raise ValueError("point order or sampling coordinates differ from declared grid")
+                result = actual["result"]
+                for name in fields:
+                    a, b = float(result[name]), float(reference[name])
+                    if not math.isfinite(a) or not math.isfinite(b):
+                        raise ValueError(f"non-finite field: {name}")
+                    error = abs(a - b)
+                    maxima[name] = max(maxima[name], error)
+                    allowance = absolute + relative * max(abs(a), abs(b))
+                    checks[name] = checks.get(name, True) and error <= allowance
+            passed = all(checks.values()) and cloud.get("parameter_review_status") == parameters.review_status
+            evidence = {
+                "verification_scope": "INDEPENDENT_NOMINAL_POINT_CLOUD_NUMERICAL_PARITY",
+                "checks": {name: {"passed": value, "max_abs_error": maxima[name]} for name, value in checks.items()},
+                "point_count": len(points),
+                "absolute_tolerance": absolute,
+                "relative_tolerance": relative,
+                "input_hash": task.input_hash,
+                "calculation_status": "NOMINAL_ONLY_NOT_CODE_APPROVED",
+                "aci_code_compliance": "NOT_ASSESSED",
+                "engineer_approval": "REQUIRED",
+            }
+            return VerificationResult(
+                verdict=Verdict.PASS if passed else Verdict.FAIL,
+                verifier_id=self.verifier_id,
+                reason=("Independent nominal RC-column point-cloud parity passed."
+                        if passed else "Independent nominal RC-column point-cloud parity failed."),
+                evidence=evidence,
+            )
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
+            return VerificationResult(
+                verdict=Verdict.ABSTAIN, verifier_id=self.verifier_id,
+                reason=f"RC-column nominal-cloud verification rejected input: {type(exc).__name__}: {exc}",
+                evidence={"verification_scope": "INDEPENDENT_NOMINAL_POINT_CLOUD_NUMERICAL_PARITY",
+                          "aci_code_compliance": "NOT_ASSESSED"},
+            )
