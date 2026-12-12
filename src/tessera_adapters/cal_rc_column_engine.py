@@ -158,7 +158,7 @@ class CALRCColumnNominalGate:
                 raise ValueError("tolerances must be finite and non-negative")
             input_hash = _content_hash(inputs)
             policy_hash = _file_digest(self.artifact_files["policy"])[0]
-            verifier_hash = _file_digest(self.artifact_files["verifier"])[0]
+            verifier_hash = _file_digest(self.adapter_dir / "cal_aci318_phi_verifier.py")[0] if verifier_id == _PHI_VERIFIER else _file_digest(self.artifact_files["verifier"])[0]
             dependency_hashes = {
                 role: _file_digest(path)[0]
                 for role, path in sorted(self.dependency_files.items())
@@ -224,7 +224,7 @@ class CALRCColumnNominalGate:
                 "cal_task_id": task_id, "cal_admission_id": response["admission_id"],
                 "cal_binding_hash": response["binding_hash"], "run_id": run_id,
                 "cal_dependency_fingerprint": dependency_fingerprint,
-                "task_suffix": task_suffix,
+                "task_suffix": task_suffix, "operation": operation, "verifier_id": verifier_id,
                 "cal_ledger_valid": True}
 
     def verify(self, *, admission: Mapping[str, Any], nominal_cloud: Mapping[str, Any] | None = None,
@@ -243,7 +243,7 @@ class CALRCColumnNominalGate:
                 "cal_binding_hash": admission.get("cal_binding_hash"),
                 "cal_ledger_valid": False,
                 "cal_closure_valid": False,
-                "calculation_status": "NOMINAL_ONLY_NOT_CODE_APPROVED",
+                "calculation_status": ("CANDIDATE_NOT_CODE_APPROVED" if admission.get("task_suffix") == "rc-column-pointwise-phi" else "NOMINAL_ONLY_NOT_CODE_APPROVED"),
                 "aci_code_compliance": "NOT_ASSESSED",
                 "engineer_approval": "REQUIRED",
             }
