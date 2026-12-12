@@ -147,3 +147,65 @@ def test_reinforcement_geometry_summary_responds_to_bar_layout_change():
     design = validate(payload)
     result = reinforcement_geometry_summary(design)
     assert result["bar_group_centroid_x_mm"] != pytest.approx(0.0)
+
+
+def test_generic_section_response_uniform_compression_equilibrium():
+    from tessera_core.rc_section_response import (
+        PiecewiseLinearCurve,
+        evaluate_section_response,
+    )
+
+    design = validate(valid_column_payload())
+    concrete = PiecewiseLinearCurve(((-0.001, 10.0), (0.001, 10.0)))
+    steel = PiecewiseLinearCurve(((-0.001, 200.0), (0.001, 200.0)))
+    response = evaluate_section_response(
+        design,
+        concrete_curve=concrete,
+        steel_curve=steel,
+        axial_strain=0.0,
+        curvature_x_per_mm=0.0,
+        curvature_y_per_mm=0.0,
+        fibres_x=40,
+        fibres_y=40,
+    )
+
+    import math
+
+    steel_area = 8.0 * math.pi * 20.0**2 / 4.0
+    gross_area = 400.0 * 400.0
+    expected_n = (10.0 * (gross_area - steel_area) + 200.0 * steel_area) / 1000.0
+    assert response.axial_kN == pytest.approx(expected_n, rel=1e-10)
+    assert response.mx_kNm == pytest.approx(0.0, abs=1e-10)
+    assert response.my_kNm == pytest.approx(0.0, abs=1e-10)
+    assert response.concrete_axial_kN + response.steel_axial_kN == pytest.approx(
+        response.axial_kN
+    )
+
+
+def test_generic_section_response_rejects_strain_outside_declared_curve():
+    from tessera_core.rc_section_response import (
+        PiecewiseLinearCurve,
+        evaluate_section_response,
+    )
+
+    design = validate(valid_column_payload())
+    curve = PiecewiseLinearCurve(((-0.001, 0.0), (0.001, 30.0)))
+    steel = PiecewiseLinearCurve(((-0.01, -460.0), (0.01, 460.0)))
+    with pytest.raises(ValueError, match="SECTION_STRAIN_OUTSIDE_MATERIAL_CURVE"):
+        evaluate_section_response(
+            design,
+            concrete_curve=curve,
+            steel_curve=steel,
+            axial_strain=0.002,
+            curvature_x_per_mm=0.0,
+            curvature_y_per_mm=0.0,
+            fibres_x=10,
+            fibres_y=10,
+        )
+
+
+def test_piecewise_material_curve_requires_strictly_increasing_strain():
+    from tessera_core.rc_section_response import PiecewiseLinearCurve
+
+    with pytest.raises(ValueError, match="MATERIAL_CURVE_STRAIN_MUST_INCREASE"):
+        PiecewiseLinearCurve(((0.0, 0.0), (0.0, 10.0)))
