@@ -295,7 +295,7 @@ def test_rc_column_cal_attests_full_local_execution_dependency_set(tmp_path):
             "solver", "verifier", "policy", "configuration",
             "section_kernel", "design_input_contract", "independent_reference",
             "balanced_phi_inputs", "table_phi_candidate", "axial_phi_cap_candidate",
-            "pointwise_phi_composition", "pointwise_phi_independent_evidence",
+            "pointwise_phi_composition", "pointwise_phi_independent_evidence", "pointwise_phi_cal_verifier",
             "gate_adapter", "workflow_orchestrator", "shared_cal_adapter", "sidecar_host",
             "cal_package", "cal_attestation", "cal_contracts",
             "cal_external_assurance", "cal_governance", "cal_ledger",
@@ -454,5 +454,76 @@ def test_end_to_end_rc_column_workflow_closes_failed_calculation(tmp_path, monke
         assert integrity.valid
         assert [e.payload["verdict"] for e in events
                 if e.event_type == "cal.external.verified"] == ["FAIL"]
+    finally:
+        gate.close()
+
+
+
+def test_cal_rc_column_pointwise_phi_is_separate_admitted_operation(tmp_path):
+    from math import pi
+    from test_aci318_section import _design, _parameters
+    from tessera_adapters.cal_rc_column_engine import CALRCColumnNominalGate
+    from tessera_adapters.rc_column_workflow import run_rc_column_phi_cal_workflow
+    from tessera_core.aci318_design_phi import (
+        ACI318PointDesignPhiInput, evaluate_aci318_25_cloud_phi_candidate,
+    )
+    from tessera_core.aci318_interaction import (
+        ACI318NominalInteractionGrid, generate_nominal_interaction_cloud,
+    )
+
+    principal = "tessera-rc-column-runtime"
+    authorization = AuthorizationService({
+        principal: AuthorizationGrant(
+            principal_id=principal,
+            operations=frozenset({
+                "rc_column.nominal_cloud.reconcile",
+                "rc_column.pointwise_phi.reconcile",
+            }),
+            scopes=frozenset({"execute"}),
+        )
+    })
+    ledger_path = tmp_path / "cal-rc-column-phi.sqlite"
+    gate = CALRCColumnNominalGate(
+        ledger_path, authorization_service=authorization, principal_id=principal
+    )
+    design, parameters = _design(), _parameters()
+    grid = ACI318NominalInteractionGrid(
+        neutral_axis_depths_mm=(50.0, 200.0, 500.0),
+        compression_angles_rad=(0.0, pi / 4, pi / 2),
+    )
+    cloud = generate_nominal_interaction_cloud(
+        design, parameters=parameters, grid=grid
+    )
+    assumptions = ACI318PointDesignPhiInput(
+        yield_strain_limit=0.0023,
+        transverse_reinforcement="OTHER",
+        use_compression_controlled_phi_in_transition=False,
+        balanced_nominal_axial_strength_kN=1800.0,
+        one_tenth_fc_ag_kN=480.0,
+        nonprestressed_member=True,
+    )
+    production_phi = evaluate_aci318_25_cloud_phi_candidate(
+        cloud, assumptions=assumptions
+    )
+    try:
+        result = run_rc_column_phi_cal_workflow(
+            gate=gate, project_id="CC-001", revision_id="REV-A",
+            run_id="CC-001-PHI-CAL-001", design=design, parameters=parameters,
+            nominal_cloud=cloud, phi_assumptions=assumptions,
+            production_phi=production_phi,
+        )
+        assert result["workflow_status"] == "VERIFIED_POINTWISE_PHI_PARITY", result
+        assert result["admission"]["operation"] == "rc_column.pointwise_phi.reconcile"
+        assert result["admission"]["verifier_id"] == "tessera.rc-column.pointwise-phi-independent-parity"
+        assert result["cal"]["cal_verdict"] == "PASS"
+        assert result["cal"]["cal_closure_valid"] is True
+        assert result["phi_evidence"]["verification_status"] == "PASS"
+        assert result["calculation_status"] == "CANDIDATE_NOT_CODE_APPROVED"
+        assert result["aci_code_compliance"] == "NOT_ASSESSED"
+        assert result["engineer_approval"] == "REQUIRED"
+        events, integrity = read_cal_events(ledger_path)
+        assert integrity.valid
+        assert [e.payload["verdict"] for e in events
+                if e.event_type == "cal.external.verified"] == ["PASS"]
     finally:
         gate.close()
