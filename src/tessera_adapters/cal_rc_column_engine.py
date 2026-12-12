@@ -68,6 +68,7 @@ class CALRCColumnNominalGate:
             "design_input_contract": core_dir / "rc_column.py",
             "independent_reference": core_dir / "aci318_section_verifier.py",
             "gate_adapter": self.adapter_dir / "cal_rc_column_engine.py",
+            "workflow_orchestrator": self.adapter_dir / "rc_column_workflow.py",
             "shared_cal_adapter": self.adapter_dir / "cal_engine.py",
             "sidecar_host": self.adapter_dir / "cal_sidecar_host.py",
             # Actual installed CAL protocol and attestation implementation.
