@@ -108,6 +108,23 @@ class CbMomentDiagramEvidence(StrictContractModel):
         return 12.5 * self.m_max_abs_nm / denominator
 
 
+class WSectionProperties(StrictContractModel):
+    """SI section properties required by the bounded rolled-W F2 calculation."""
+
+    bf_m: float = Field(gt=0, allow_inf_nan=False)
+    tf_m: float = Field(gt=0, allow_inf_nan=False)
+    tw_m: float = Field(gt=0, allow_inf_nan=False)
+    web_clear_height_m: float = Field(gt=0, allow_inf_nan=False)
+    ho_m: float = Field(gt=0, allow_inf_nan=False)
+    Zx_m3: float = Field(gt=0, allow_inf_nan=False)
+    Sx_m3: float = Field(gt=0, allow_inf_nan=False)
+    ry_m: float = Field(gt=0, allow_inf_nan=False)
+    Iy_m4: float = Field(gt=0, allow_inf_nan=False)
+    Cw_m6: float = Field(gt=0, allow_inf_nan=False)
+    J_m4: float = Field(gt=0, allow_inf_nan=False)
+    evidence: SourceEvidence
+
+
 class WBeamF2Input(StrictContractModel):
     """Versioned SI-only input; applicability remains a separate engineering gate."""
 
@@ -125,8 +142,12 @@ class WBeamF2Input(StrictContractModel):
     catalog_manifest_sha256: str
 
     material_id: str = Field(min_length=1)
+    material_standard: str = Field(min_length=1)
+    material_grade: str = Field(min_length=1)
     fy_pa: float = Field(gt=0, allow_inf_nan=False)
     elastic_modulus_pa: float = Field(gt=0, allow_inf_nan=False)
+    material_evidence: SourceEvidence
+    section_properties: WSectionProperties
 
     design_method: Literal["LRFD", "ASD"]
     bending_axis: Literal["major_x"]
@@ -164,6 +185,14 @@ class WBeamF2Input(StrictContractModel):
                 raise ValueError("LRFD_REQUIRES_MU_AND_FORBIDS_MA")
         elif self.ma_nm is None or self.mu_nm is not None:
             raise ValueError("ASD_REQUIRES_MA_AND_FORBIDS_MU")
+        segment_demand = self.mu_nm if self.design_method == "LRFD" else self.ma_nm
+        if segment_demand is not None and not math.isclose(
+            segment_demand,
+            self.cb_moment_diagram.m_max_abs_nm,
+            rel_tol=1e-6,
+            abs_tol=1e-9,
+        ):
+            raise ValueError("SEGMENT_DEMAND_MUST_MATCH_MOMENT_DIAGRAM_MAXIMUM")
         return self
 
 
