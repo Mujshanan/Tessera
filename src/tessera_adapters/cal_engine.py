@@ -396,11 +396,13 @@ class CALWColumnGate(CALStructuralGate):
                 project_id, revision_id, run_id,
             )):
                 raise ValueError("project, revision and run identities are required")
+            if not isinstance(w_col_input, Mapping):
+                raise ValueError("w_col_input must be an object")
             inputs = _json_value({"w_col_input": w_col_input})
             input_hash = _content_hash(inputs)
-            model_fingerprint = _content_hash(w_col_input)
+            model_fingerprint = _content_hash(inputs["w_col_input"])
             manifest, attestation = self._manifest_and_attestation(model_fingerprint)
-        except (TypeError, ValueError) as exc:
+        except (OSError, TypeError, ValueError) as exc:
             return {
                 "status": "VERIFICATION_ABSTAINED", "cal_verdict": "ABSTAIN",
                 "cal_reason": f"W-column CAL admission rejected: {type(exc).__name__}: {exc}",
@@ -471,11 +473,23 @@ class CALWColumnGate(CALStructuralGate):
         execution_succeeded: bool = True,
     ) -> dict[str, Any]:
         try:
+            if not isinstance(admission, Mapping) or admission.get("status") != "ADMITTED":
+                raise ValueError("CAL_ADMISSION_NOT_VALID")
+            required_identity = (
+                "project_id", "revision_id", "run_id", "external_system",
+                "adapter_id", "adapter_version", "operation", "input_hash",
+                "model_fingerprint", "cal_admission_id", "cal_binding_hash",
+            )
+            if any(
+                not isinstance(admission.get(key), str) or not admission[key].strip()
+                for key in required_identity
+            ):
+                raise ValueError("CAL_ADMISSION_IDENTITY_INCOMPLETE")
             output = _json_value({"result": result})
-        except (TypeError, ValueError) as exc:
+        except (KeyError, OSError, TypeError, ValueError) as exc:
             return {
                 "status": "VERIFICATION_ABSTAINED", "cal_verdict": "ABSTAIN",
-                "cal_reason": f"W-column result serialization rejected: {type(exc).__name__}: {exc}",
+                "cal_reason": f"W-column CAL verification request rejected: {type(exc).__name__}: {exc}",
                 "cal_closure_valid": False, "cal_ledger_valid": False,
             }
         execution_result = {
