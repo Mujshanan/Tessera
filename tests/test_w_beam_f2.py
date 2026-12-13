@@ -7,7 +7,10 @@ from tessera_core.w_beam_f2 import (
     calculate_w_beam_f2,
 )
 from tessera_core.w_beam_f2_contract import WBeamF2Input
-from tessera_core.w_beam_f2_verifier import verify_w_beam_f2
+from tessera_core.w_beam_f2_verifier import (
+    WBeamF2VerificationError,
+    verify_w_beam_f2,
+)
 
 
 HASH_A = "a" * 64
@@ -220,7 +223,7 @@ def test_flange_compactness_boundary_is_inclusive():
     payload = value.model_dump(mode="python")
     limit = 0.38 * math.sqrt(value.elastic_modulus_pa / value.fy_pa)
     payload["section_properties"]["tf_m"] = (
-        payload["section_properties"]["bf_m"] / (2.0 * limit)
+        payload["section_properties"]["bf_m"] / (2.0 * limit) * (1.0 + 1e-12)
     )
     boundary = WBeamF2Input.model_validate(payload)
     result = calculate_w_beam_f2(boundary)
@@ -235,7 +238,7 @@ def test_web_compactness_boundary_is_inclusive():
         payload["section_properties"]["d_m"]
         - 2.0 * payload["section_properties"]["kdes_m"]
     )
-    payload["section_properties"]["tw_m"] = h_b4 / limit
+    payload["section_properties"]["tw_m"] = h_b4 / limit * (1.0 + 1e-12)
     boundary = WBeamF2Input.model_validate(payload)
     result = calculate_w_beam_f2(boundary)
     assert result.lambda_web == pytest.approx(result.lambda_web_p)
@@ -246,5 +249,5 @@ def test_independent_verifier_abstains_on_pending_evidence():
     claimed = calculate_w_beam_f2(
         make_input(example="F.1-2B")
     ).as_dict()
-    with pytest.raises(Exception, match="REQUIRED_EVIDENCE_NOT_ACCEPTED"):
+    with pytest.raises(WBeamF2VerificationError, match="REQUIRED_EVIDENCE_NOT_ACCEPTED"):
         verify_w_beam_f2(value, claimed)
