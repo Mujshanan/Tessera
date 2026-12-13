@@ -62,9 +62,9 @@ def test_piecewise_partial_span_load_and_unloaded_segment():
     # V(3)=0; M(3)=4. Start V=4, M=0.
     result = recover(
         [LoadInterval(0.0, 1.0, (0.0,)), LoadInterval(1.0, 3.0, (2.0,))],
-        L=3.0, v0=4.0, m0=0.0, vend=0.0, mend=4.0,
+        L=3.0, v0=4.0, m0=0.0, vend=0.0, mend=8.0,
     )
-    assert result.maximum_absolute_moment == pytest.approx(4.0)
+    assert result.maximum_absolute_moment == pytest.approx(8.0)
     assert result.x_at_maximum == pytest.approx(3.0)
 
 
@@ -81,10 +81,10 @@ def test_discontinuous_load_between_intervals_is_supported_by_partition():
     # q jumps at x=2; shear/moment remain continuous.
     result = recover(
         [LoadInterval(0.0, 2.0, (1.0,)), LoadInterval(2.0, 4.0, (0.0,))],
-        v0=2.0, m0=0.0, vend=0.0, mend=4.0,
+        v0=2.0, m0=0.0, vend=0.0, mend=2.0,
     )
     assert result.terminal_shear == pytest.approx(0.0)
-    assert result.terminal_moment == pytest.approx(4.0)
+    assert result.terminal_moment == pytest.approx(2.0)
 
 
 def test_quadratic_load_abstains():
