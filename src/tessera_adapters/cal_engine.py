@@ -75,6 +75,9 @@ class CALStructuralGate:
         if not math.isfinite(self.timeout) or self.timeout <= 0:
             raise ValueError("sidecar timeout must be positive and finite")
         self.adapter_dir = Path(__file__).resolve().parent
+        self.artifact_roots = (self.adapter_dir,)
+        self.task_version = "truss-reconciliation-0.2"
+        self.verifier_id = "tessera.truss-independent-reconciliation"
         self.artifact_files = {
             "solver": self.adapter_dir / "opensees_truss.py",
             "verifier": self.adapter_dir / "cal_truss_verifier.py",
@@ -100,8 +103,10 @@ class CALStructuralGate:
             "ledger_path": str(self.ledger_path),
             "principal_id": self.principal_id,
             "grants": self._grant_payload(),
-            "artifact_roots": [str(self.adapter_dir)],
-            "verifier_sha256": _file_digest(self.artifact_files["verifier"])[0],
+            "artifact_roots": [str(root) for root in self.artifact_roots],
+            "verifier_sha256s": {
+                self.verifier_id: _file_digest(self.artifact_files["verifier"])[0],
+            },
         }
         fd, config_name = tempfile.mkstemp(
             prefix="tessera-cal-sidecar-", suffix=".json", dir=self.ledger_path.parent
@@ -153,7 +158,7 @@ class CALStructuralGate:
         verifier_hash, _ = _file_digest(self.artifact_files["verifier"])
         manifest = {
             "contract_version": "tessera-cal-sidecar-0.1",
-            "task_version": "truss-reconciliation-0.2",
+            "task_version": self.task_version,
             "model_version": model_fingerprint,
             "software_version": "tessera-engineering-0.1.0",
             "policy_version": policy_hash,
@@ -231,7 +236,7 @@ class CALStructuralGate:
                     "artifact_attestation": attestation,
                 },
                 "verifier": {
-                    "verifier_id": "tessera.truss-independent-reconciliation",
+                    "verifier_id": self.verifier_id,
                     "verifier_version": manifest["verifier_version"],
                     "verifier_sha256": manifest["verifier_version"],
                 },
@@ -255,7 +260,16 @@ class CALStructuralGate:
             "cal_binding_hash": response["binding_hash"],
             "cal_ledger_valid": True, "cal_ledger_head": response["ledger"]["event_hash"],
             "cal_manifest_hash": attestation["manifest_hash"],
+            # Preserve the complete admitted identity for the verification phase.
+            "project_id": project_id,
+            "revision_id": revision_id,
             "run_id": run_id,
+            "external_system": "OpenSeesPy",
+            "adapter_id": _ADAPTER_ID,
+            "adapter_version": _ADAPTER_VERSION,
+            "operation": _OPERATION,
+            "input_hash": input_hash,
+            "model_fingerprint": model_fingerprint,
         }
 
     def verify(
@@ -281,8 +295,15 @@ class CALStructuralGate:
                 "admission_id": admission["cal_admission_id"],
                 "binding_hash": admission["cal_binding_hash"],
                 "execution_result": {
-                    "external_system": "OpenSeesPy", "adapter_id": _ADAPTER_ID,
+                    "project_id": admission["project_id"],
+                    "revision_id": admission["revision_id"],
                     "run_id": admission["run_id"],
+                    "external_system": admission["external_system"],
+                    "adapter_id": admission["adapter_id"],
+                    "adapter_version": admission["adapter_version"],
+                    "operation": admission["operation"],
+                    "input_hash": admission["input_hash"],
+                    "model_fingerprint": admission["model_fingerprint"],
                     "status": "SUCCEEDED" if solver_succeeded else "FAILED",
                     "return_code": 0 if solver_succeeded else 1,
                     "output": output,
@@ -319,3 +340,192 @@ class CALStructuralGate:
     def close(self) -> None:
         """No persistent CAL process or ledger handle is held by the Tessera client."""
         return None
+
+
+class CALWColumnGate(CALStructuralGate):
+    """CAL sidecar client for the restricted AISC 360-22 E3 W-column template.
+
+    Transport, artifact attestation, host authorization and evidence closure are
+    inherited from CALStructuralGate. Only engineering task semantics differ.
+    """
+
+    operation = "steel.w_col.aisc360.e3.evaluate"
+    verifier_id = "tessera.w-col-aisc360-e3-independent"
+    adapter_id = "tessera.w_col_aisc360_braced"
+    adapter_version = "0.1.0"
+
+    def __init__(
+        self,
+        ledger_path: str | Path,
+        *,
+        authorization_service: Any,
+        principal_id: str,
+        sidecar_timeout_seconds: float = 30.0,
+    ) -> None:
+        super().__init__(
+            ledger_path,
+            authorization_service=authorization_service,
+            principal_id=principal_id,
+            sidecar_timeout_seconds=sidecar_timeout_seconds,
+        )
+        self.task_version = "w-col-aisc360-e3-0.1"
+        self.verifier_id = type(self).verifier_id
+        self.artifact_roots = (self.adapter_dir, Path(__file__).resolve().parents[1] / "tessera_core")
+        self.artifact_files = {
+            "solver": Path(__file__).resolve().parents[1] / "tessera_core" / "w_col_aisc360_braced.py",
+            "verifier": self.adapter_dir / "cal_w_col_verifier.py",
+            "policy": self.adapter_dir / "cal_w_col_policy.json",
+            "configuration": self.adapter_dir / "cal_w_col_integration.json",
+        }
+        for role, artifact in self.artifact_files.items():
+            if not artifact.is_file() or artifact.is_symlink():
+                raise FileNotFoundError(
+                    f"CAL W-column {role} artifact is missing or not a regular file: {artifact}"
+                )
+
+    def admit(
+        self,
+        *,
+        project_id: str,
+        revision_id: str,
+        run_id: str,
+        w_col_input: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        try:
+            if not all(isinstance(value, str) and value.strip() for value in (
+                project_id, revision_id, run_id,
+            )):
+                raise ValueError("project, revision and run identities are required")
+            inputs = _json_value({"w_col_input": w_col_input})
+            input_hash = _content_hash(inputs)
+            model_fingerprint = _content_hash(w_col_input)
+            manifest, attestation = self._manifest_and_attestation(model_fingerprint)
+        except (TypeError, ValueError) as exc:
+            return {
+                "status": "VERIFICATION_ABSTAINED", "cal_verdict": "ABSTAIN",
+                "cal_reason": f"W-column CAL admission rejected: {type(exc).__name__}: {exc}",
+                "cal_closure_valid": False, "cal_ledger_valid": False,
+            }
+
+        task_id = f"{project_id}:{revision_id}:{run_id}:w-col-aisc360-e3"
+        request = {
+            "protocol": _PROTOCOL,
+            "request_id": str(uuid.uuid4()),
+            "operation": "admit_execution",
+            "payload": {
+                "schema_version": 1,
+                "execution": {
+                    "project_id": project_id,
+                    "revision_id": revision_id,
+                    "run_id": run_id,
+                    "external_system": "Tessera",
+                    "adapter_id": self.adapter_id,
+                    "adapter_version": self.adapter_version,
+                    "operation": self.operation,
+                    "input": inputs,
+                    "input_hash": input_hash,
+                    "model_fingerprint": model_fingerprint,
+                },
+                "cal_binding": {
+                    "task": {
+                        "task_id": task_id, "operation": self.operation,
+                        "inputs": inputs, "input_hash": input_hash,
+                    },
+                    "version_manifest": manifest,
+                    "artifact_attestation": attestation,
+                },
+                "verifier": {
+                    "verifier_id": self.verifier_id,
+                    "verifier_version": manifest["verifier_version"],
+                    "verifier_sha256": manifest["verifier_version"],
+                },
+            },
+        }
+        response = self._request(request)
+        if response.get("decision") != "ADMIT":
+            ledger = response.get("ledger", {})
+            return {
+                "status": "VERIFICATION_ABSTAINED", "cal_verdict": "ABSTAIN",
+                "cal_reason": response.get("error_code", response.get("decision", "CAL admission rejected")),
+                "cal_task_id": task_id, "cal_manifest_hash": attestation["manifest_hash"],
+                "cal_ledger_valid": ledger.get("integrity_valid", False),
+                "cal_ledger_head": ledger.get("event_hash"), "cal_closure_valid": False,
+            }
+        return {
+            "status": "ADMITTED", "cal_verdict": "ADMIT", "cal_task_id": task_id,
+            "cal_admission_id": response["admission_id"],
+            "cal_binding_hash": response["binding_hash"],
+            "cal_ledger_valid": True, "cal_ledger_head": response["ledger"]["event_hash"],
+            "cal_manifest_hash": attestation["manifest_hash"],
+            "project_id": project_id, "revision_id": revision_id, "run_id": run_id,
+            "external_system": "Tessera", "adapter_id": self.adapter_id,
+            "adapter_version": self.adapter_version, "operation": self.operation,
+            "input_hash": input_hash, "model_fingerprint": model_fingerprint,
+        }
+
+    def verify(
+        self,
+        *,
+        admission: Mapping[str, Any],
+        result: Mapping[str, Any],
+        execution_succeeded: bool = True,
+    ) -> dict[str, Any]:
+        try:
+            output = _json_value({"result": result})
+        except (TypeError, ValueError) as exc:
+            return {
+                "status": "VERIFICATION_ABSTAINED", "cal_verdict": "ABSTAIN",
+                "cal_reason": f"W-column result serialization rejected: {type(exc).__name__}: {exc}",
+                "cal_closure_valid": False, "cal_ledger_valid": False,
+            }
+        execution_result = {
+            key: admission[key] for key in (
+                "project_id", "revision_id", "run_id", "external_system",
+                "adapter_id", "adapter_version", "operation", "input_hash",
+                "model_fingerprint",
+            )
+        }
+        execution_result.update({
+            "status": "SUCCEEDED" if execution_succeeded else "FAILED",
+            "return_code": 0 if execution_succeeded else 1,
+            "output": output,
+            "result_payload_sha256": _content_hash(output),
+            "adapter_diagnostics_sha256": _content_hash({}),
+        })
+        request = {
+            "protocol": _PROTOCOL,
+            "request_id": str(uuid.uuid4()),
+            "operation": "verify_external_result",
+            "payload": {
+                "schema_version": 1,
+                "admission_id": admission["cal_admission_id"],
+                "binding_hash": admission["cal_binding_hash"],
+                "execution_result": execution_result,
+            },
+        }
+        response = self._request(request)
+        decision = response.get("decision", "ABSTAIN")
+        ledger = response.get("ledger", {})
+        verdict = response.get("verdict", {})
+        status = {
+            "PASS": "VERIFICATION_PASSED",
+            "FAIL": "VERIFICATION_FAILED",
+            "ABSTAIN": "VERIFICATION_ABSTAINED",
+        }.get(decision, "VERIFICATION_ABSTAINED")
+        evidence = dict(verdict.get("evidence", {}))
+        verification = evidence.get("verification", {})
+        return {
+            "status": status, "method": verdict.get("verifier_id"),
+            "cal_verdict": decision,
+            "cal_reason": verdict.get("reason", response.get("error_code", "CAL sidecar abstained")),
+            "cal_task_id": admission.get("cal_task_id"),
+            "cal_run_id": admission.get("cal_admission_id"),
+            "cal_binding_hash": admission.get("cal_binding_hash"),
+            "cal_manifest_hash": admission.get("cal_manifest_hash"),
+            "cal_ledger_head": ledger.get("event_hash"),
+            "cal_ledger_valid": ledger.get("closure_valid", ledger.get("integrity_valid", False)),
+            "cal_closure_valid": ledger.get("closure_valid", False),
+            "verified_manifest_sha256": verification.get("verified_manifest_sha256"),
+            "verified_input_sha256": verification.get("verified_input_sha256"),
+            "evidence": evidence,
+        }
