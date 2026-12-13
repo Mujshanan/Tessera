@@ -5,12 +5,15 @@
 
 ## Purpose
 
-Capture the raw result of OpenSeesPy's element response query
-`eleResponse(element_tag, "localForce")` into a deterministic, hash-bound
-artifact. Preserve the solver response as returned; do not infer vector layout
-or engineering meaning from the tag alone.
+Capture raw OpenSeesPy element responses into deterministic, hash-bound
+artifacts while keeping response interpretation formulation-specific and
+fail-closed.
 
-## Contract
+## Current capture contract
+
+The native end-force capture module queries
+`eleResponse(element_tag, "localForce")` and preserves the returned vector
+without assigning universal ordering or sign semantics.
 
 Each element declaration requires:
 - native element tag;
@@ -31,28 +34,50 @@ The artifact binds:
 Rows are sorted by element tag before hashing, so declaration order does not
 change the artifact digest.
 
+## Interior section-response finding
+
+The official OpenSees documentation lists `section <sectionNumber> ...` and
+`integrationPoints` as supported `forceBeamColumn` element responses. Section
+numbers identify integration points from node I to node J. The Element Recorder
+documentation also describes `sectionX x` as selecting the section closest to
+a requested physical location; it does not promise a continuously evaluated
+section response at every x.
+
+Sources:
+- [Force-Based Beam Column Element](https://opensees.github.io/OpenSeesDocumentation/user/manual/model/elements/forceBeamColumn.html)
+- [Element Recorder: section response and sectionX](https://opensees.github.io/OpenSeesDocumentation/user/manual/output/ElementRecorder.html)
+- [Beam Integration: locations and weights](https://opensees.github.io/OpenSeesDocumentation/user/manual/model/beamIntegration.html)
+
+A live 2D `forceBeamColumn` regression now uses five-point Lobatto integration
+on a 4 m cantilever under a 1 kN/m uniform transverse load. It checks the
+section-force moment magnitudes at the root, midpoint integration point, and
+free end against the analytical elastic values (8, 2, and 0 kN·m).
+
+This establishes that the selected OpenSeesPy build exposes usable section
+responses at those integration points for this formulation and fixture. It
+does **not** establish the continuous moment envelope between integration
+points, nor does it validate other integration rules, element formulations,
+nonlinear states, or load patterns.
+
 ## Deliberate limitations
 
 This prototype does **not**:
 - run an analysis or prove that the supplied result digest identifies the
   current OpenSees domain state;
 - authenticate the solver executable or its build;
-- provide a general force-vector interpretation registry;
+- provide a universal force-vector interpretation registry;
 - transform local forces into global axes;
-- recover element section forces at interior stations;
-- reconstruct distributed-load effects or a continuous moment diagram;
-- independently verify the complete assembled model equilibrium or compare
+- turn a finite set of section integration-point samples into a certified
+  continuous moment diagram;
+- independently verify complete assembled model equilibrium or compare
   against a second solver;
 - authorize a W-beam F2 calculation or issue a CAL verdict.
 
-The live cantilever fixture checks the six-entry response against the
-analytical end-action magnitudes and the equal/opposite end-shear relation.
-This is a bounded regression for one 2D `elasticBeamColumn` formulation and
-one load case, not a universal sign/layout contract.
-
 Element-end forces alone are insufficient to establish the interior
-bending-moment envelope for a member under distributed loading. The W-beam F2
-adapter must continue to ABSTAIN for cases where the continuous moment diagram
+bending-moment envelope for a member under distributed loading. Integration
+point section forces are useful native samples, but maxima between samples
+still require a separately justified recovery or bounding method. The W-beam
+F2 adapter must continue to ABSTAIN whenever the continuous moment envelope
 is not independently established.
 
 ## Tests
@@ -66,13 +91,22 @@ OpenSees response provider to test:
 - artifact tamper detection.
 
 `tests/test_opensees_native_force_capture_live.py` runs a live 2D cantilever
-analysis with OpenSeesPy 3.8.0.0 and checks the captured response against the
-analytical shear and fixed-end moment magnitudes. CI has executed the full
-suite on Python 3.12 and 3.13, plus an IFC-enabled Python 3.12 job.
+analysis with OpenSeesPy 3.8.0.0 and checks end-force magnitudes and end-shear
+equilibrium against the analytical solution.
 
-Promotion still requires:
+`tests/test_opensees_forcebeamcolumn_section_response_live.py` runs a live
+uniform-load cantilever using `forceBeamColumn` and checks section-force
+moments at three known Lobatto integration points.
+
+The previous CI run on commit `215d02165f8733b7d2f3fdf48648c724783e9a8f`
+passed Python 3.12 (107 passed, 2 skipped), Python 3.13 (107 passed, 2
+skipped), and IFC-enabled Python 3.12 (109 passed). The new forceBeamColumn
+section-response fixture is awaiting CI execution.
+
+## Promotion gates
+
 - supported-formulation-specific response layouts and local-axis definitions;
 - distributed-load and additional element-formulation fixtures;
 - independent source-to-export parity and assembled equilibrium checks;
-- interior section-force sampling or a verified polynomial recovery method;
+- a verified continuous-force recovery or conservative envelope bound;
 - CI execution on every declared Python/OpenSeesPy version.
