@@ -52,6 +52,10 @@ def valid_input(**overrides):
             "reviewer_disposition": "ACCEPTED",
         },
         "section_properties": {
+            "shape_family": "W",
+            "manufacturing_process": "ROLLED",
+            "symmetry": "DOUBLY_SYMMETRIC",
+            "is_modified": false,
             "bf_m": 7.50 * 0.0254,
             "tf_m": 0.570 * 0.0254,
             "tw_m": 0.355 * 0.0254,
@@ -222,6 +226,13 @@ def test_invalid_cb_diagram_provenance_is_rejected(patch):
         WBeamF2Input.model_validate(
             valid_input(cb_moment_diagram=cb_evidence(**patch))
         )
+
+
+def test_non_w_shape_family_is_rejected():
+    data = valid_input()
+    data["section_properties"]["shape_family"] = "HSS"
+    with pytest.raises(ValidationError):
+        WBeamF2Input.model_validate(data)
 
 
 def test_unknown_fields_are_rejected():
