@@ -173,3 +173,25 @@ def test_lipschitz_validator_exception_abstains():
         raise RuntimeError("certificate store unavailable")
     result = evaluate(lipschitz_validator=broken)
     assert result.verdict is TemplateVerdict.ABSTAIN
+
+
+def test_retryable_exception_can_be_propagated_to_outer_execution_controller():
+    from cal.agent_execution import RunnerTimeoutError
+
+    def timed_out(_params):
+        raise RunnerTimeoutError("solver timeout")
+
+    with pytest.raises(RunnerTimeoutError):
+        evaluate(
+            check_fn=timed_out,
+            propagate_exceptions=(RunnerTimeoutError,),
+        )
+
+
+def test_unclassified_exception_still_abstains_by_default():
+    def unavailable(_params):
+        raise RuntimeError("reference unavailable")
+
+    result = evaluate(check_fn=unavailable)
+    assert result.verdict is TemplateVerdict.ABSTAIN
+    assert "DETERMINISTIC_CHECK_ERROR:RuntimeError" in result.reasons
