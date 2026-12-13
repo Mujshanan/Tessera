@@ -26,6 +26,17 @@ def _canonical_hash(value: Any) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+
+
+
+def _observed_number(value: Any, field: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{field}_MUST_BE_NUMERIC")
+    if not math.isfinite(value):
+        raise ValueError(f"{field}_MUST_BE_FINITE")
+    return float(value)
+
+
 def _positive(value: Any, field: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{field}_MUST_BE_NUMERIC")
@@ -151,27 +162,27 @@ def _independently_verify_result(result: Mapping[str, Any]) -> dict[str, Any]:
         if not math.isfinite(pc) or pc <= 0:
             raise ValueError("INDEPENDENT_CAPACITY_INVALID")
         if not math.isclose(
-            pc, float(result["available_strength_n"]), rel_tol=1e-12, abs_tol=1e-8
+            pc, _observed_number(result["available_strength_n"], "AVAILABLE_STRENGTH"), rel_tol=1e-12, abs_tol=1e-8
         ):
             raise ValueError("AVAILABLE_STRENGTH_MISMATCH")
 
         lower = max(0.0, data["axial_demand_n"] - data["demand_radius_n"])
         upper = data["axial_demand_n"] + data["demand_radius_n"]
         observed_demand = result["demand_interval_n"]
-        if len(observed_demand) != 2 or any(
-            not math.isclose(a, float(b), rel_tol=1e-12, abs_tol=1e-8)
+        if not isinstance(observed_demand, (list, tuple)) or len(observed_demand) != 2 or any(
+            not math.isclose(a, _observed_number(b, "DEMAND_ENCLOSURE"), rel_tol=1e-12, abs_tol=1e-8)
             for a, b in zip((lower, upper), observed_demand)
         ):
             raise ValueError("DEMAND_ENCLOSURE_MISMATCH")
         expected_dcr = (lower / pc, upper / pc)
         observed_dcr = result["dcr_interval"]
-        if len(observed_dcr) != 2 or any(
-            not math.isclose(a, float(b), rel_tol=1e-12, abs_tol=1e-12)
+        if not isinstance(observed_dcr, (list, tuple)) or len(observed_dcr) != 2 or any(
+            not math.isclose(a, _observed_number(b, "DCR_ENCLOSURE"), rel_tol=1e-12, abs_tol=1e-12)
             for a, b in zip(expected_dcr, observed_dcr)
         ):
             raise ValueError("DCR_ENCLOSURE_MISMATCH")
         if not math.isclose(
-            1.0 / pc, float(result["lipschitz_constant_per_n"]),
+            1.0 / pc, _observed_number(result["lipschitz_constant_per_n"], "LIPSCHITZ_CONSTANT"),
             rel_tol=1e-12, abs_tol=1e-18,
         ):
             raise ValueError("LIPSCHITZ_CONSTANT_MISMATCH")
@@ -181,15 +192,15 @@ def _independently_verify_result(result: Mapping[str, Any]) -> dict[str, Any]:
             raise ValueError("PRODUCTION_CALCULATION_MISSING")
         nominal = diagnostics["nominal_compressive_strength_n"]
         if not math.isclose(
-            pc, float(production["available_strength_n"]), rel_tol=1e-12, abs_tol=1e-8
+            pc, _observed_number(production["available_strength_n"], "PRODUCTION_AVAILABLE_STRENGTH"), rel_tol=1e-12, abs_tol=1e-8
         ) or not math.isclose(
-            nominal, float(production["nominal_strength_n"]), rel_tol=1e-12, abs_tol=1e-8
+            nominal, _observed_number(production["nominal_strength_n"], "PRODUCTION_NOMINAL_STRENGTH"), rel_tol=1e-12, abs_tol=1e-8
         ):
             raise ValueError("PRODUCTION_STRENGTH_DIAGNOSTICS_MISMATCH")
         observed_calculation = production["calculation"]
         if not isinstance(observed_calculation, Mapping) or any(
             not math.isclose(
-                expected, float(observed_calculation[key]),
+                expected, _observed_number(observed_calculation[key], f"PRODUCTION_DIAGNOSTIC_{key}"),
                 rel_tol=1e-12, abs_tol=1e-8,
             )
             for key, expected in diagnostics.items()
