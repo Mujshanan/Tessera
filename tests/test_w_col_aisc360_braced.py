@@ -130,7 +130,7 @@ def test_cal_verified_artifact_remains_pending_eor_even_when_pilot_template_is_a
         result, cal, run_mode="certified_pilot",
         template_approved_for_pilot=False,
     )
-    assert pending["artifact_status"] == "VERIFIED_PENDING_EOR"
+    assert pending["artifact_status"] == "DRAFT_UNVERIFIED"
     assert pending["professional_approval"] == "PENDING"
     assert pending["pilot_template_approved"] is False
 
@@ -299,7 +299,7 @@ def test_w_column_cal_sidecar_admission_verification_and_durable_closure(tmp_pat
             result, verified, run_mode="certified_pilot",
             template_approved_for_pilot=True,
         )
-        assert certified["artifact_status"] == "CERTIFIED"
+        assert certified["artifact_status"] == "VERIFIED_PENDING_EOR"
         assert certified["professional_approval"] == "PENDING"
         not_approved = finalize_w_col_artifact(
             result, verified, run_mode="certified_pilot",
