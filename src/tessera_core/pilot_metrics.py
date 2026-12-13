@@ -135,6 +135,26 @@ def build_pilot_metrics(
         run.telemetry.get("human_review_hours", 0.0), "human_review_hours"
     )
     pilot_hours = sum(hours.values()) + human_review_hours
+    reference_audit_records = [
+        {
+            "item_id": row.item_id,
+            "reference_verdict": audit_by_id[row.item_id]["reference_verdict"].value,
+            "reference_verifier_id": audit_by_id[row.item_id]["reference_verifier_id"],
+            "reference_evidence_sha256": audit_by_id[row.item_id]["reference_evidence_sha256"],
+        }
+        for row in audited_passes
+    ]
+    escalation_review_records = [
+        {
+            "item_id": row.item_id,
+            "verdict": row.verdict.value,
+            "review_minutes": float(audit_by_id[row.item_id]["review_minutes"]),
+        }
+        for row in run.artifact_rows
+        if row.item_id in audit_by_id
+        and row.verdict in (TemplateVerdict.ABSTAIN, TemplateVerdict.FAIL)
+        and "review_minutes" in audit_by_id[row.item_id]
+    ]
     values = {
         "item_count": total,
         "coverage_rate": (total - abstains) / total,
@@ -147,6 +167,8 @@ def build_pilot_metrics(
         "false_feasible_audited_pass_count": len(resolved_reference_passes),
         "reference_unresolved_pass_count": unresolved_reference_count,
         "reference_audit_coverage": len(audited_passes) / len(passes) if passes else None,
+        "reference_audit_records": reference_audit_records,
+        "escalation_review_records": escalation_review_records,
         "false_feasible_rate": false_feasible / len(resolved_reference_passes) if resolved_reference_passes else None,
         "false_feasible_status": "MEASURED" if resolved_reference_passes else "NOT_MEASURED",
         "escalation_resolution_minutes": {
