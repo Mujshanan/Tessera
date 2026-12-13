@@ -56,12 +56,14 @@ def test_false_feasible_uses_only_independently_audited_passes():
     assert metrics.values["false_feasible_count"] == 1
     assert metrics.values["false_feasible_audited_pass_count"] == 2
     assert metrics.values["false_feasible_rate"] == pytest.approx(0.5)
+    assert metrics.values["false_feasible_status"] == "MEASURED"
     assert metrics.values["reference_audit_coverage"] == 1.0
 
 
 def test_unverified_passes_do_not_get_reported_as_zero_false_feasible():
     metrics = build_pilot_metrics(make_run(), item_audits=[])
     assert metrics.values["false_feasible_rate"] is None
+    assert metrics.values["false_feasible_status"] == "NOT_MEASURED"
     assert metrics.values["false_feasible_count"] == 0
 
 
@@ -74,6 +76,7 @@ def test_reference_abstain_is_unresolved_not_a_confirmed_false_feasible():
     )
     assert metrics.values["false_feasible_count"] == 0
     assert metrics.values["false_feasible_rate"] is None
+    assert metrics.values["false_feasible_status"] == "NOT_MEASURED"
     assert metrics.values["reference_unresolved_pass_count"] == 1
 
 
