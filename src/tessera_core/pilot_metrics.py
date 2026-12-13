@@ -137,6 +137,7 @@ def build_pilot_metrics(
     pilot_hours = sum(hours.values()) + human_review_hours
     reference_audit_records = [
         {
+            "run_id": run.run_id,
             "item_id": row.item_id,
             "reference_verdict": audit_by_id[row.item_id]["reference_verdict"].value,
             "reference_verifier_id": audit_by_id[row.item_id]["reference_verifier_id"],
@@ -146,6 +147,7 @@ def build_pilot_metrics(
     ]
     escalation_review_records = [
         {
+            "run_id": run.run_id,
             "item_id": row.item_id,
             "verdict": row.verdict.value,
             "review_minutes": float(audit_by_id[row.item_id]["review_minutes"]),
@@ -329,10 +331,10 @@ def aggregate_pilot_metrics(
                 "MEASURED" if audited_resolved_passes else "NOT_MEASURED"
             ),
             "reference_audit_records": sorted(
-                reference_records, key=lambda record: record["item_id"]
+                reference_records, key=lambda record: (record["run_id"], record["item_id"])
             ),
             "escalation_review_records": sorted(
-                review_records, key=lambda record: (record["verdict"], record["item_id"])
+                review_records, key=lambda record: (record["verdict"], record["run_id"], record["item_id"])
             ),
             "escalation_resolution_minutes": {
                 verdict: {
