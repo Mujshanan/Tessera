@@ -95,3 +95,21 @@ passed all jobs on commit `a50623249f88997ef9b35a6a8825e9fadf536346`:
 - IFC-enabled Python 3.12: 108 passed.
 
 The canonical evidence hashing tests are included in these totals.
+
+
+## Exact profile export for AISC F1-1 handoff
+
+The result now retains the integrated polynomial for every load interval and
+provides `moment_at(x)` plus `f1_1_segment_ordinates(a,b)`. The latter
+evaluates the signed cubic profile at the quarter, midpoint and three-quarter
+stations, and computes the absolute maximum from interval endpoints and every
+analytically established stationary point inside the requested unbraced
+segment. It does not reduce a curved profile to a piecewise-linear station
+approximation.
+
+The returned ordinates can populate the existing W-beam
+`CbMomentDiagramEvidence` contract only after the integration adapter binds
+them to the same solver result hash, model fingerprint, member, load
+combination, units and segment identity. This module deliberately does not
+import the W-beam package or create a CAL disposition. A separate adapter
+integration and independent verifier check are still required.
