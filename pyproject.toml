@@ -18,7 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=8,<10"]
-cal = ["movingspace @ git+https://github.com/Mujshanan/MovingSpace.git@integration/cal-sidecar-mainline-001"]
+cal = ["movingspace @ git+https://github.com/Mujshanan/MovingSpace.git@d18f388ba643e7bc58a5b1b186c6b23bff662df2"]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
