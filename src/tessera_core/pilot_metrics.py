@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 import json
 import math
+import re
 from typing import Any, Mapping, Sequence
 
 from .run_audit import RunAudit, RunMode
@@ -85,8 +86,15 @@ def build_pilot_metrics(
         ref = record.get("reference_verdict")
         if audited and not isinstance(ref, TemplateVerdict):
             raise ValueError("audited item requires an independent TemplateVerdict")
-        if not audited and ref is not None:
-            raise ValueError("reference_verdict requires reference_audited=True")
+        if audited:
+            verifier_id = record.get("reference_verifier_id")
+            evidence_sha256 = record.get("reference_evidence_sha256")
+            if not isinstance(verifier_id, str) or not verifier_id.strip():
+                raise ValueError("audited item requires reference_verifier_id")
+            if not isinstance(evidence_sha256, str) or re.fullmatch(r"[0-9a-f]{64}", evidence_sha256) is None:
+                raise ValueError("audited item requires a valid reference_evidence_sha256")
+        elif ref is not None or record.get("reference_verifier_id") is not None or record.get("reference_evidence_sha256") is not None:
+            raise ValueError("reference evidence fields require reference_audited=True")
         audit_by_id[item_id] = record
 
     passes = [row for row in run.artifact_rows if row.verdict is TemplateVerdict.PASS]
@@ -142,14 +150,14 @@ def build_pilot_metrics(
         "baseline_manual_hours": baseline,
         "pilot_hours": {**hours, "human_review": human_review_hours, "total": pilot_hours},
         "net_review_hours_saved": baseline - pilot_hours if baseline is not None else None,
-        "retraining_abstain_count": sum(
-            row.retraining_bucket.value == "abstain_isolated"
+        "abstain_retraining_contamination_count": sum(
+            row.verdict is TemplateVerdict.ABSTAIN
+            and row.retraining_bucket.value == "retrain_eligible"
             for row in run.artifact_rows
         ),
-        "artifact_integrity": all(
-            row.manifest_sha256 == run.manifest_sha256
-            and len(run.manifest_sha256) == 64
-            for row in run.artifact_rows
+        "artifact_integrity": (
+            re.fullmatch(r"[0-9a-f]{64}", run.manifest_sha256) is not None
+            and all(row.manifest_sha256 == run.manifest_sha256 for row in run.artifact_rows)
         ),
         "stratification": {
             "run_mode": run.run_mode.value,
