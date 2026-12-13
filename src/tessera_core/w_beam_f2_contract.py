@@ -63,6 +63,7 @@ class CbMomentDiagramEvidence(StrictContractModel):
     downstream verifier must independently inspect/recompute the diagram.
     """
 
+    segment_id: str = Field(min_length=1)
     source_result_sha256: str
     unbraced_segment_start_m: float = Field(ge=0, allow_inf_nan=False)
     unbraced_segment_end_m: float = Field(gt=0, allow_inf_nan=False)
