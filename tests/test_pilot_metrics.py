@@ -243,10 +243,10 @@ def test_aggregate_recomputes_escalation_percentiles_from_item_records():
     )
     second = build_pilot_metrics(
         make_run(run_id="RUN-B"),
-        item_audits=[{"item_id": "D", "review_minutes": 90}],
+        item_audits=[{"item_id": "C", "review_minutes": 90}],
     )
     aggregate, = aggregate_pilot_metrics([first, second])
-    assert aggregate.values["escalation_resolution_minutes"]["FAIL"]["median"] == 90
+    assert aggregate.values["escalation_resolution_minutes"]["FAIL"]["median"] == 10
     assert aggregate.values["escalation_resolution_minutes"]["FAIL"]["p95"] == 90
     assert aggregate.values["escalation_resolution_minutes"]["ABSTAIN"]["median"] is None
 
