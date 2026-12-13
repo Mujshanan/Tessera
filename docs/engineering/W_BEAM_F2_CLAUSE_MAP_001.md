@@ -286,7 +286,7 @@ The current Pydantic contract is a data-shape boundary, not an engineering appli
 | Material | Grade, standard/specification, (F_y), (E), source certificate or accepted project material record |
 | Unbraced length | Segment endpoints, brace points, compression-flange lateral restraint / twist restraint evidence |
 | Moment diagram | Analysis model fingerprint, solver/version, result hash, load combination, station values and interpolation rule |
-| Cb | Structured `CbMomentDiagramEvidence`: unbraced segment endpoints, absolute `Mmax`, `MA`, `MB`, `MC`, derivation method, and source result SHA-256; source hash must equal `analysis_identity.result_sha256`. The deterministic calculation derives Cb; the independent verifier must independently inspect/recompute the diagram. |
+| Cb | Structured `CbMomentDiagramEvidence`: stable segment ID, unbraced segment endpoints, absolute `Mmax`, `MA`, `MB`, `MC`, derivation method, and source result SHA-256; source hash must equal `analysis_identity.result_sha256`. The deterministic calculation derives Cb; the independent verifier must independently inspect/recompute the diagram. |
 | Method and demand | Explicit LRFD (M_u) or ASD (M_a), nonnegative magnitude (zero is valid; `None` means missing) and exact analysis provenance |
 | Units | Canonical SI internally; explicit source units and validated conversions |
 | Review state | Evidence disposition; PENDING/REJECTED cannot satisfy an admissibility gate |
@@ -364,6 +364,10 @@ A failed applicability or evidence gate is not a design FAIL; it is ABSTAIN.
 | Evidence | PENDING/REJECTED reviewer state; wrong result hash; changed brace layout; changed analysis run |
 | Independent assurance | Golden vectors; mutation of each intermediate; differential/property-based tests; clean environment |
 | Lifecycle | Any governing input or dependency change invalidates dependent evidence |
+
+### Segment granularity
+
+One `WBeamF2Input` instance represents **one unbraced segment** of a member, identified by `cb_moment_diagram.segment_id`. The workflow must create one calculation instance for every distinct unbraced segment, bind each instance to its own segment endpoints, moment ordinates and segment-specific demand, then aggregate the member result using the governing (lowest) available flexural strength / highest applicable demand-to-capacity ratio. A single center-segment check must not be presented as verification of the entire beam. The member-level aggregator and its evidence are a separate implementation/release gate.
 
 ### 10.1 Selected authoritative benchmark vectors
 
