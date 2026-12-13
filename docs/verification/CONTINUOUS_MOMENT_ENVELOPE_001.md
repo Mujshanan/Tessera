@@ -1,6 +1,6 @@
 # Continuous Moment Envelope Recovery 001
 
-**Status:** Bounded prototype; independent validation pending.  
+**Status:** Bounded prototype; regression CI passed on Python 3.12, Python 3.13 and IFC-enabled Python 3.12 (workflow `49120975896`). Independent source-evidence binding remains pending.  
 **Scope:** Straight 2D Euler-Bernoulli member equilibrium under piecewise-constant
 or piecewise-linear distributed transverse loading.
 
@@ -59,3 +59,18 @@ The tests cover uniform load, linearly varying load with an interior shear
 zero, partial-span and piecewise loads, sign reversal, load discontinuity,
 unsupported polynomial degree, malformed partitions, end-action equilibrium
 mismatch, and missing/unsupported provenance.
+
+
+## CI validation
+
+Workflow [49120975896](https://github.com/Mujshanan/Tessera/actions/runs/49120975896)
+passed all three jobs:
+
+- Python 3.12: 103 passed, 2 skipped.
+- Python 3.13: 103 passed, 2 skipped.
+- IFC-enabled Python 3.12: 105 passed.
+
+The first run exposed an interval-state capture defect in the integration routine.
+The fix freezes each interval's starting shear and moment before computing its
+terminal actions. The passing run is on commit
+`78ce1c9b4fb42467eb2f2f1af8de26bc2e6e995c`.
