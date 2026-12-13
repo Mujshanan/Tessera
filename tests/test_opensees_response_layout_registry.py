@@ -35,7 +35,7 @@ def test_registry_resolves_only_the_explicitly_registered_layout():
     assert MODULE.registered_layout_ids() == (LAYOUT_ID,)
     layout = resolve()
     assert layout.component_slots == ("N_i", "V_i", "M_i", "N_j", "V_j", "M_j")
-    assert len(layout.validated_fixtures) == 2
+    assert len(layout.validated_fixtures) == 3
     assert "no axis transformation" in layout.interpretation_scope
 
 
