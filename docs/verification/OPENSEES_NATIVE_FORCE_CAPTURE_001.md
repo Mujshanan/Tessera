@@ -87,6 +87,32 @@ The section fixture establishes usable responses at those integration points
 for this formulation and load case. It does **not** establish the continuous
 moment envelope between integration points.
 
+## Versioned response-layout registry (initial)
+
+`prototypes/opensees_response_layout_registry.py` introduces an exact-match,
+fail-closed registry. Its first entry is
+`OPENSEES-ELASTICBEAMCOLUMN-2D-LOCALFORCE-0.1`, scoped to the six-slot
+2D `elasticBeamColumn` `localForce` vector:
+
+`[N_i, V_i, M_i, N_j, V_j, M_j]`.
+
+The registry requires an exact match on solver, element formulation, response
+query, model dimension, DOFs per node, and response length. Unknown IDs and
+context mismatches are rejected. Slot mapping preserves the raw numerical
+values and signs; it does not transform local actions to global axes or
+interpret engineering demand.
+
+The entry records the aligned-axis and 30-degree rotated live fixtures as its
+current validation evidence. This is not evidence for arbitrary orientations,
+reversed connectivity, 3D elements, or other formulations. No
+`forceBeamColumn` end-force layout is registered yet.
+
+**Integration boundary:** the raw capture function still records the declared
+layout ID without invoking this registry. The registry is a separately tested
+interpretation contract; connecting capture artifacts to registry resolution
+and adding a formulation/axis-aware adapter is a subsequent promotion step.
+Until then, raw capture remains `NOT_INTERPRETED`.
+
 ## Deliberate limitations
 
 This prototype does **not**:
@@ -117,18 +143,19 @@ is not independently established.
   tip-load cantilever with analytical end-action and support-reaction checks.
 - `tests/test_opensees_native_force_capture_rotated_live.py`: live 30-degree
   elasticBeamColumn cantilever with geometry-derived local/global reaction parity.
+- `tests/test_opensees_response_layout_registry.py`: exact-match registry
+  resolution, unsupported-context rejection, and sign-preserving slot mapping.
 - `tests/test_opensees_forcebeamcolumn_section_response_live.py`: live
   forceBeamColumn uniform-load cantilever with section-moment checks at three
   Lobatto integration points.
 
-CI run `49113418050` passed before the rotated-member fixture was added:
-- Python 3.12: 108 passed, 2 IFC-dependent tests skipped.
-- Python 3.13: 108 passed, 2 IFC-dependent tests skipped.
-- IFC-enabled Python 3.12: 110 passed.
+CI run `49113835502` passed with the rotated-member fixture:
+- Python 3.12: 109 passed, 2 IFC-dependent tests skipped.
+- Python 3.13: 109 passed, 2 IFC-dependent tests skipped.
+- IFC-enabled Python 3.12: 111 passed.
 
-The aligned-axis support-reaction/source-to-export assertions are included in
-that successful run. The rotated-member fixture is a subsequent change and
-requires its own CI execution.
+The registry and its tests were added after that run and require a fresh CI
+execution.
 
 ## Promotion gates
 
