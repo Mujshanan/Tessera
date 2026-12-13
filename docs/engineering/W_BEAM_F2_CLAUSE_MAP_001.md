@@ -1,7 +1,7 @@
 # W-Beam AISC 360-22 F2 Clause Map — 001
 
 **Work item:** W-BEAM-F2-001  
-**Status:** ENGINEERING CLAUSE MAP DRAFT — NOT APPROVED FOR CALCULATION IMPLEMENTATION  
+**Status:** CALCULATION AND INDEPENDENT-VERIFIER PROTOTYPES IMPLEMENTED — NOT APPROVED FOR ENGINEERING USE  
 **Template:** `w_beam_aisc360_f2`  
 **Target code:** ANSI/AISC 360-22, including applicable published errata  
 **Target member family:** rolled, doubly symmetric W-shapes; major-axis flexure only  
@@ -120,7 +120,7 @@ If λf exceeds λpf, the section is not in this F2 template's compact-flange dom
 For rolled sections, (h) is the clear distance between flanges less the fillet at each flange:
 
 [
-lambda_w = rac{h}{t_w}
+lambda_w = rac{d-2k_{des}}{t_w}
 ]
 
 Compact web requirement:
@@ -275,7 +275,7 @@ The method-specific required moment must be compared to the corresponding availa
 
 ## 7. Input and evidence requirements
 
-The current Pydantic contract is a data-shape boundary, not an engineering applicability proof. Before production calculation, ensure the following are explicit and bound into the canonical input/evidence:
+The current Pydantic contract is a data-shape boundary, not an engineering applicability proof. It now carries material standard/grade evidence and an SI W-section property record. For rolled W-shapes, the B4 web slenderness dimension is derived as h = d - 2k_des; do not substitute the tabulated toe-to-toe dimension T. Before production calculation, ensure the following are explicit and bound into the canonical input/evidence:
 
 | Data | Minimum evidence / rule |
 |---|---|
@@ -389,7 +389,7 @@ One `WBeamF2Input` instance represents **one unbraced segment** of a member, ide
 | Nominal strength (M_n) | 338 kip-ft |
 | Available strength | LRFD: 304 kip-ft; ASD: 202 kip-ft |
 
-The Companion reports the center span governs because it has the higher required strength and lower (C_b). The normalized moment ordinates may be scaled by the segment's absolute (M_{max}) when creating a test vector; retain the normalization and scale factor as source metadata. The official example is a reference result, not proof that the software implementation is correct.
+The Companion reports the center span governs because it has the higher required strength and lower (C_b). The normalized moment ordinates are scaled by the segment maximum in the calculation fixture. With unrounded F1-1 ordinates and section properties, the prototype computes C_b ≈ 1.01362, L_p ≈ 5.828 ft, L_r ≈ 16.961 ft, and M_n ≈ 340.20 kip-ft. The Companion prints rounded intermediate values (C_b = 1.01, L_p = 5.83 ft, L_r = 16.9 ft) and reports M_n = 338 kip-ft. The approximately 0.65% difference is retained as a rounding-reconciliation item, not hidden by hardcoding the Companion output. The current test uses a 1% comparison tolerance and is a provisional rounded-example regression, not a precision golden vector.
 
 **Secondary — Example F.1-3B, W-shape flexural member in major-axis bending, braced at midspan.** Official AISC V16.0 Companion, printed pages F-14–F-15 (PDF pages 71–72). This is a direct Specification calculation for the elastic LTB branch.
 
@@ -407,22 +407,30 @@ The Companion reports the center span governs because it has the higher required
 
 Source: https://www.aisc.org/globalassets/aisc/university-programs/teaching-aids/first-semester-design-examples---v16.0.pdf
 
-Before freezing golden vectors, transcribe all source inputs and intermediate calculations with the printed precision, independently convert units, and reconcile rounding. Do not substitute the F.1-2A table-based example for F.1-2B's direct F2 calculation.
+The prototype reproduces the F.1-3B rounded values: F_cr ≈ 43.175 ksi (Companion 43.2 ksi), M_n ≈ 319.855 kip-ft (Companion 320 kip-ft). These are provisional rounded-example regression checks. F.1-2B retains the explicit 0.65% rounding discrepancy described above. Do not describe either vector as an exact golden vector until the Companion's intermediate rounding has been fully reconciled. Do not substitute the F.1-2A table-based example for F.1-2B's direct F2 calculation.
 
 ## 11. Release gates
 
-No production F2 equations until all of the following are complete:
+The calculation and independent-verifier code now exists as a prototype. The following gates remain before engineering release:
 
 - [ ] Official AISC 360-22 controlled copy acquired and exact revision recorded.
 - [x] AISC 360-22 errata lists issued January 2025 and September 23, 2026 reviewed; no B4.1/F1/F2/Table B4.1b correction identified.
 - [ ] Clause map reviewed by an independent qualified steel-design reviewer.
 - [ ] AISC Shapes Database v16.0 source authorization and byte identity established.
 - [ ] Catalog extraction, units, source-row identity and sample records independently validated.
-- [ ] Contract corrections (zero demand, Cb derivation/provenance, material traceability) implemented and tested.
-- [x] Matching AISC Companion F2 worked examples selected (F.1-2B and F.1-3B); [ ] source transcription, unit conversion and independently checked golden vectors completed.
-- [ ] Production calculation and independent verifier designed as separate implementations.
+- [x] Contract corrections (zero demand, Cb derivation/provenance, material and section-property traceability) implemented; [ ] full CI and source-record validation pending.
+- [x] Matching AISC Companion F2 worked examples selected and transcribed into provisional rounded-example regression tests; [ ] exact F.1-2B rounding reconciliation and approved golden vectors pending.
+- [x] Production F2 calculator and separately implemented verifier added; [ ] clean CI run and independent code review pending.
 
-After those gates: implement, test, integrate GHRS–SCALE/CAL, generate outputs, and obtain separate EoR review/authorization. CAL PASS is not code-compliance certification or professional approval.
+Next: run full CI, reconcile the F.1-2B rounding discrepancy, verify W18×50 properties against the actual AISC workbook, then implement member-level segment aggregation and CAL evidence. EoR review/authorization remains separate. CAL PASS is not code-compliance certification or professional approval.
+
+### Prototype implementation status
+
+- Production calculator: `src/tessera_core/w_beam_f2.py`; implements compactness screening, F1-1 Cb, F2-1 through F2-7, the three LTB regimes, LRFD/ASD resistance and segment DCR.
+- Independent verifier: `src/tessera_core/w_beam_f2_verifier.py`; recomputes the equations separately and compares intermediate/result fields. It does not import the production calculator and cannot issue CAL PASS.
+- Regression tests: `tests/test_w_beam_f2.py`; includes F.1-2B and F.1-3B rounded-example checks, LRFD/ASD, zero demand, evidence blocking, compactness rejection, branch boundaries, verifier parity and tamper detection.
+- Section property fixture: W18×50 candidate values include d=18 in., bf=7.50 in., tf=0.570 in., tw=0.355 in., kdes=0.972 in., Sx=88.9 in³, Zx=101 in³, ry=1.65 in., Iy=40.1 in⁴, Cw=3,040 in⁶, J=1.24 in⁴ and ho=17.4 in. These values are test-fixture inputs only until the downloaded official AISC Shapes Database v16.0 workbook is hash-pinned, extracted and independently checked.
+- One input/result represents one unbraced segment. The member-level segment aggregator is not yet implemented; this prototype is not a complete beam design.
 
 ## 12. Source references
 
