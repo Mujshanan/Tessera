@@ -1,0 +1,42 @@
+schema_version: "ghrs-scale.project-preset.v0.1"
+preset_id: "ksa_villa_standard_v1"
+project_type: "residential_villa"
+code_standard: "ACI 318-25 SI"
+ml_role: "candidate_proposer_only"
+
+defaults:
+  slab:
+    default_type: "ribbed"
+    solid_zone_overrides:
+      - "wet_areas_and_toilets"
+      - "stair_and_elevator_cores"
+      - "cantilever_balconies_and_shades"
+    in_scope_span_m: [3.0, 7.5]
+
+  footings:
+    default_type: "isolated"
+    combined_footing_rule:
+      enabled: true
+      max_center_spacing_m: 3.2
+      min_center_spacing_m: 0.6
+      require_same_story_and_soil_zone: true
+      max_axial_ratio_diff: 0.35
+
+  column_grouping:
+    enabled: true
+    group_by_story: true
+    max_dimension_diff_mm: 50.0
+    max_rebar_area_diff_pct: 15.0
+    max_dcr_delta_after_grouping: 0.08
+
+gating_and_fallback:
+  precedence: ["ABSTAIN", "FAIL", "PASS"]
+  limit_tau: 1.0
+  on_out_of_scope: "ABSTAIN"
+  on_budget_exhausted: "ABSTAIN"
+  on_grouping_exceeds_tolerance: "ABSTAIN"
+  exclude_abstain_from_retrain_set: true
+
+governance:
+  non_pass_artifact_status: "DRAFT_UNVERIFIED"
+  eor_sign_off_required_for_final_package_and_exceptions: true
