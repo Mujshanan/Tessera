@@ -27,6 +27,7 @@ Official source links:
 - September 23, 2026 AISC 360-22 errata PDF: https://www.aisc.org/media/kgjb33g5/errata_360-22_09232026.pdf
 - AISC 360-22 announcement / standard identity: https://www.aisc.org/news/aisc-releases-new-version-of-specification-for-structural-steel-buildings-ansiaisc-360-22/
 - 16th Edition Companion: https://www.aisc.org/globalassets/aisc/university-programs/teaching-aids/first-semester-design-examples---v16.0.pdf
+- Official V16.0 Companion Volume 1 errata (issued June 2, 2025): https://www.aisc.org/media/12lltkmv/manual-companion-v160_vol-1-errata.pdf. Reviewed; listed corrections are on pages IIA-149, IIA-150, IIA-288 and IIA-289, with no correction to examples F.1-2B or F.1-3B.
 
 A searchable copy of the 2022 specification was consulted to locate the clauses, but it is hosted outside the AISC domain. It is a navigation aid only, not the controlled source of record. The official AISC publication and its errata govern. The January 23, 2025 errata PDF and the September 23, 2026 errata PDF were both inspected. The September 2026 list corrects items on pages 16.1-lvi, 83, 109, 120, 202, 603 and 630; it contains no correction to B4.1, F1, F2 or Table B4.1b. The January 2025 list likewise contains no B4.1/F1/F2 correction. This closes the specific errata-content review gate for the identified two published lists, but does not replace verification against a controlled copy of ANSI/AISC 360-22 or independent engineering review.
 
