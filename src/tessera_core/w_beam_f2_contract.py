@@ -111,10 +111,11 @@ class CbMomentDiagramEvidence(StrictContractModel):
 class WSectionProperties(StrictContractModel):
     """SI section properties required by the bounded rolled-W F2 calculation."""
 
+    d_m: float = Field(gt=0, allow_inf_nan=False)
     bf_m: float = Field(gt=0, allow_inf_nan=False)
     tf_m: float = Field(gt=0, allow_inf_nan=False)
     tw_m: float = Field(gt=0, allow_inf_nan=False)
-    web_clear_height_m: float = Field(gt=0, allow_inf_nan=False)
+    kdes_m: float = Field(gt=0, allow_inf_nan=False)
     ho_m: float = Field(gt=0, allow_inf_nan=False)
     Zx_m3: float = Field(gt=0, allow_inf_nan=False)
     Sx_m3: float = Field(gt=0, allow_inf_nan=False)
@@ -123,6 +124,17 @@ class WSectionProperties(StrictContractModel):
     Cw_m6: float = Field(gt=0, allow_inf_nan=False)
     J_m4: float = Field(gt=0, allow_inf_nan=False)
     evidence: SourceEvidence
+
+    @model_validator(mode="after")
+    def validate_rolled_w_dimensions(self) -> "WSectionProperties":
+        if 2.0 * self.kdes_m >= self.d_m:
+            raise ValueError("KDES_MUST_BE_LESS_THAN_HALF_DEPTH")
+        return self
+
+    @property
+    def h_b4_m(self) -> float:
+        """Rolled-W clear web slenderness dimension: d - 2*kdes."""
+        return self.d_m - 2.0 * self.kdes_m
 
 
 class WBeamF2Input(StrictContractModel):
