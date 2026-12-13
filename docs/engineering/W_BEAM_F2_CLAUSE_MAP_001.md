@@ -1,0 +1,391 @@
+# W-Beam AISC 360-22 F2 Clause Map — 001
+
+**Work item:** W-BEAM-F2-001  
+**Status:** ENGINEERING CLAUSE MAP DRAFT — NOT APPROVED FOR CALCULATION IMPLEMENTATION  
+**Template:** `w_beam_aisc360_f2`  
+**Target code:** ANSI/AISC 360-22, including applicable published errata  
+**Target member family:** rolled, doubly symmetric W-shapes; major-axis flexure only  
+**Branch:** `feature/w-beam-aisc360-f2-contract-001`  
+**Related contract:** `docs/engineering/W_BEAM_AISC360_F2_CONTRACT_001.md`
+
+> This document is an implementation map and paraphrase, not a replacement for ANSI/AISC 360-22. Equation identifiers below point to the governing specification. Verify every equation, definition, limitation, and erratum against the licensed/current AISC publication before implementation or project use. Engineering review is still required.
+
+## 1. Governing source set and source control
+
+| Source | Role | Status |
+|---|---|---|
+| ANSI/AISC 360-22, Specification for Structural Steel Buildings, Sections B4.1, F1, F2; Table B4.1b | Governing requirements and equations | Primary source identified; controlled copy and errata review required |
+| AISC official Current Standards page | Official acquisition/download route | Official landing page identified |
+| AISC 360-22 errata page | Edition corrections | Must be checked and pinned before implementation |
+| AISC 16th Edition Steel Construction Manual / Companion design examples | Independent worked-example benchmark source | Specific matching W-shape F2 benchmark not yet selected |
+| AISC Shapes Database v16.0 | Section properties | Candidate only; authorization, exact bytes, extraction and record validation pending |
+
+Official source links:
+
+- Current Standards: https://www.aisc.org/aisc/publications/current-standards/
+- AISC 360-22 errata: https://www.aisc.org/aisc/publications/revisions-and-errata/
+- AISC 360-22 announcement / standard identity: https://www.aisc.org/news/aisc-releases-new-version-of-specification-for-structural-steel-buildings-ansiaisc-360-22/
+- 16th Edition Companion: https://www.aisc.org/globalassets/aisc/university-programs/teaching-aids/first-semester-design-examples---v16.0.pdf
+
+A searchable copy of the 2022 specification was consulted to locate the clauses, but it is hosted outside the AISC domain. It is a navigation aid only, not the controlled source of record. The official AISC publication and its errata govern.
+
+## 2. Applicability decision
+
+### 2.1 F2 domain
+
+AISC 360-22 Section F2 applies to doubly symmetric I-shaped members and channels bent about their major axis when both web and flange elements are compact under Section B4.1 for flexure.
+
+This template deliberately narrows that domain to rolled W-shapes. It does not generalize F2 to every shape covered by the section.
+
+Required applicability predicates:
+
+1. Exact section record resolves to one approved rolled W-shape in the pinned catalog.
+2. The section is doubly symmetric about the relevant principal axes and is unmodified (no cover plates, flange caps, cut-outs, or other alterations that change the section family/properties).
+3. Bending is about the major x-axis, with the member coordinate convention explicitly mapped to AISC x/y axes.
+4. Both flanges are continuously connected to the web as required by B4.1.
+5. Flange and web slenderness are both compact under Table B4.1b at the specified material (F_y).
+6. Material grade and specified minimum yield stress (F_y) are traceable to project material evidence.
+7. The unbraced segment and its brace points are identified; the assumed brace condition is supported by accepted evidence.
+8. The beam satisfies the Chapter F simple-bending assumptions, including the applicable support/load-point restraint against twist and support restraint against rotation about the member longitudinal axis.
+9. Demand and moment-diagram evidence come from the same immutable analysis revision/run as the input identity.
+10. All required section properties, units, axis conventions, and source records are verified.
+
+Any failed, missing, contradictory, or unreviewed predicate returns **ABSTAIN**. Do not route an out-of-domain shape to F2 by convenience.
+
+### 2.2 Out-of-domain routing
+
+| Condition | Required disposition |
+|---|---|
+| Doubly symmetric W-shape; compact flange and web; major-axis flexure | Eligible for this F2 template, subject to all other gates |
+| Compact web but noncompact/slender flange | Outside F2; F3 is the relevant Chapter F route |
+| Noncompact web or other I-shape case covered by F4 | Outside this F2 template; specialist route required |
+| Slender web | Outside F2; F5 route may apply |
+| Minor-axis flexure | Outside F2; review F6 |
+| Axial force with flexure / biaxial bending | Outside this template; review Chapter H |
+| Torsion, fatigue, shear, connections, local concentrated forces, web crippling, serviceability, fire, vibration, or construction-stage effects | Not checked by this F2 vertical slice; separate checks required |
+| Built-up, singly symmetric, altered, or non-W section | ABSTAIN; unsupported shape family |
+
+F2 is a flexural-strength calculation, not a complete beam design or whole-member approval.
+
+## 3. Clause-to-equation implementation map
+
+| ID | Requirement / calculation | AISC reference | Implementation obligation | Independent review |
+|---|---|---|---|---|
+| F2-SCOPE-01 | F2 applicability: doubly symmetric I-shape/channel, major-axis bending, compact web and flange | F2 opening; B4.1 | Explicit scope gate before calculation | PENDING |
+| B4-CLASS-01 | Flexural element classification | B4.1; Table B4.1b | Compute both flange and web width/thickness ratios from verified dimensions | PENDING |
+| B4-FLANGE-10 | Rolled I-shape flange compactness | Table B4.1b, Case 10 | Check (b/t=b_f/(2t_f)), λp = 0.38√(E/Fy), λr = 1.0√(E/Fy) | PENDING |
+| B4-WEB-15 | Doubly symmetric I-shape web compactness | Table B4.1b, Case 15 | Check (h/t_w), λp = 3.76√(E/Fy), λr = 5.70√(E/Fy) | PENDING |
+| F1-FACTOR-01 | LRFD / ASD flexural factors | F1(a) | LRFD ϕb = 0.90; ASD Ωb = 1.67 | PENDING |
+| F1-CB-01 | Moment-gradient factor | F1(c), Eq. F1-1 | Derive Cb from the actual unbraced-segment moment diagram when the equation's conditions hold | PENDING |
+| F2-YIELD-01 | Plastic moment / yielding | F2.1, Eq. F2-1 | Compute Mp = Fy Zx | PENDING |
+| F2-LTB-01 | LTB not governing for short unbraced segment | F2.2(a) | If Lb ≤ Lp, omit LTB reduction; retain yielding cap | PENDING |
+| F2-LTB-02 | Inelastic LTB | F2.2(b), Eq. F2-2 | Evaluate interpolation between Mp and 0.7FySx, multiply by Cb, cap at Mp | PENDING |
+| F2-LTB-03 | Elastic LTB | F2.2(c), Eq. F2-3 | Compute FcrSx, cap at Mp | PENDING |
+| F2-FCR-01 | Elastic critical stress | Eq. F2-4 | Evaluate the complete square-root expression, with c for the section family | PENDING |
+| F2-LP-01 | Limiting unbraced length for yielding | Eq. F2-5 | Compute Lp from ry, E and Fy | PENDING |
+| F2-LR-01 | Limiting unbraced length for inelastic LTB | Eq. F2-6 | Compute Lr from rts, E, Fy, J, c, Sx and ho | PENDING |
+| F2-RTS-01 | Effective radius parameter | Eq. F2-7 | Compute rts from Iy, Cw and Sx | PENDING |
+| F2-C-01 | Section coefficient c | Eq. F2-8a | For doubly symmetric I-shapes, c = 1 | PENDING |
+| F1-AVAILABLE-01 | Available flexural strength | F1(a) | ϕbMn for LRFD; Mn/Ωb for ASD | PENDING |
+| DCR-01 | Demand/capacity ratio | Project software contract; not an AISC equation | Compare the correct method-specific required moment with available strength | PENDING |
+
+## 4. Classification equations and definitions
+
+### 4.1 Flange — Table B4.1b, Case 10
+
+For a rolled I-shaped section, the outstanding flange element width is one-half the full flange width:
+
+[
+lambda_f = rac{b_f}{2t_f}
+]
+
+Compact flange requirement:
+
+[
+lambda_f leq lambda_{pf}
+= 0.38sqrt{rac{E}{F_y}}
+]
+
+Noncompact/slender boundary:
+
+[
+lambda_{rf}=1.0sqrt{rac{E}{F_y}}
+]
+
+If λf exceeds λpf, the section is not in this F2 template's compact-flange domain, even if it is still noncompact rather than slender.
+
+### 4.2 Web — Table B4.1b, Case 15
+
+For rolled sections, (h) is the clear distance between flanges less the fillet at each flange:
+
+[
+lambda_w = rac{h}{t_w}
+]
+
+Compact web requirement:
+
+[
+lambda_w leq lambda_{pw}
+= 3.76sqrt{rac{E}{F_y}}
+]
+
+Noncompact/slender boundary:
+
+[
+lambda_{rw}=5.70sqrt{rac{E}{F_y}}
+]
+
+Use the B4.1 definition of (h), not an unqualified overall depth or a guessed clear depth. For tapered rolled flanges, apply the B4.1 thickness convention. All dimensions and derived ratios must be traceable to the approved section record.
+
+## 5. F1 general provisions
+
+### 5.1 Available-strength factors
+
+For Chapter F:
+
+- LRFD: (phi_b=0.90)
+- ASD: (Omega_b=1.67)
+
+The software shall preserve nominal strength (M_n), selected factor, and available strength as separate result fields.
+
+### 5.2 Cb calculation — Equation F1-1
+
+For the applicable doubly symmetric member case with both ends of the unbraced segment braced:
+
+[
+C_b =
+rac{12.5|M_{max}|}
+{2.5|M_{max}|+3|M_A|+4|M_B|+3|M_C|}
+]
+
+where (M_A), (M_B), and (M_C) are the absolute moments at the quarter, midspan, and three-quarter points of the unbraced segment, and (M_{max}) is the maximum absolute moment in that segment.
+
+Implementation rules:
+
+- Sample/interpolate the signed moment diagram at the exact segment stations, then take absolute values as specified.
+- Preserve the source moment diagram, station coordinates, segment endpoints, and analysis result hash.
+- The engine/verifier should derive (C_b) from these data. Do not trust an AI-supplied (C_b) scalar as authoritative.
+- If the analysis result cannot establish the segment diagram and stations, ABSTAIN.
+- Do not silently clamp (C_b) to 1.0 or 1.5. Do not invent a cap absent an applicable governing provision.
+- The equation's conditions and the applicable Commentary must be reviewed for the intended loading and boundary conditions.
+- F1 separately states (C_b=1.0) for the specified cantilever case; cantilevers are outside the initial template.
+
+## 6. F2 strength equations
+
+### 6.1 Yielding — Equation F2-1
+
+[
+M_p=F_yZ_x
+]
+
+[
+M_{n,mathrm{yield}}=M_p
+]
+
+The input (F_y) is the specified minimum yield stress of the material. (Z_x) is the verified plastic section modulus about the major x-axis.
+
+### 6.2 Inelastic lateral-torsional buckling — Equation F2-2
+
+For (L_p < L_b leq L_r):
+
+[
+M_{n,mathrm{LTB,inel}} =
+C_bleft[
+M_p-(M_p-0.7F_yS_x)
+left(rac{L_b-L_p}{L_r-L_p}ight)
+ight]
+leq M_p
+]
+
+The interpolation is bounded above by (M_p). The implementation must retain the uncapped intermediate value and the capped result for auditability.
+
+### 6.3 Elastic lateral-torsional buckling — Equations F2-3 and F2-4
+
+For (L_b>L_r):
+
+[
+M_{n,mathrm{LTB,el}}=F_{cr}S_xleq M_p
+]
+
+[
+F_{cr} =
+rac{C_bpi^2E}{(L_b/r_{ts})^2}
+sqrt{
+1+0.078rac{Jc}{S_xh_o}(L_b/r_{ts})^2
+}
+]
+
+AISC includes a user note that the square-root term may conservatively be taken as 1.0. The initial implementation shall use the full expression; any simplified mode must be an explicit, separately identified conservative option, not a hidden substitution.
+
+### 6.4 Limiting unbraced lengths — Equations F2-5 and F2-6
+
+[
+L_p=1.76r_ysqrt{rac{E}{F_y}}
+]
+
+[
+L_r =
+1.95r_{ts}rac{E}{0.7F_y}
+sqrt{
+rac{Jc}{S_xh_o}
++
+sqrt{
+left(rac{Jc}{S_xh_o}ight)^2
++6.76left(rac{0.7F_y}{E}ight)^2
+}
+}
+]
+
+### 6.5 Effective radius and coefficient — Equations F2-7 and F2-8a
+
+[
+r_{ts}^{,2}=rac{sqrt{I_yC_w}}{S_x}
+]
+
+For doubly symmetric I-shapes:
+
+[
+c=1
+]
+
+The channel expression in F2-8b is not used by this W-shape-only template. It must not be accidentally selected by a generic shape branch.
+
+### 6.6 Governing nominal and available strength
+
+The F2 nominal strength is the lower value from yielding and the applicable LTB limit state:
+
+[
+M_n = min(M_{n,mathrm{yield}},M_{n,mathrm{LTB}})
+]
+
+For (L_bleq L_p), LTB does not apply and the yielding limit controls within F2.
+
+Then:
+
+[
+M_{available} =
+egin{cases}
+phi_b M_n & 	ext{LRFD}\
+M_n/Omega_b & 	ext{ASD}
+end{cases}
+]
+
+The method-specific required moment must be compared to the corresponding available strength. Do not compare LRFD demand to ASD resistance or vice versa.
+
+## 7. Input and evidence requirements
+
+The current Pydantic contract is a data-shape boundary, not an engineering applicability proof. Before production calculation, ensure the following are explicit and bound into the canonical input/evidence:
+
+| Data | Minimum evidence / rule |
+|---|---|
+| Member and project identity | Stable project, revision, run, member IDs |
+| Code identity | AISC 360-22 plus errata snapshot/revision and policy version |
+| Section identity | Exact W designation, approved catalog manifest, source record ID |
+| Section properties | (Z_x,S_x,r_y,I_y,J,C_w,h_o,b_f,t_f,t_w,h), units, source/derivation and independent validation |
+| Material | Grade, standard/specification, (F_y), (E), source certificate or accepted project material record |
+| Unbraced length | Segment endpoints, brace points, compression-flange lateral restraint / twist restraint evidence |
+| Moment diagram | Analysis model fingerprint, solver/version, result hash, load combination, station values and interpolation rule |
+| Cb | Recomputed from moment diagram; preserve all four ordinates and formula inputs |
+| Method and demand | Explicit LRFD (M_u) or ASD (M_a), nonnegative magnitude and exact analysis provenance |
+| Units | Canonical SI internally; explicit source units and validated conversions |
+| Review state | Evidence disposition; PENDING/REJECTED cannot satisfy an admissibility gate |
+
+### Contract corrections identified before coding
+
+1. The existing `mu_nm` and `ma_nm` fields use strictly positive constraints. A zero moment is physically valid and should be representable as a nonnegative demand, while absence remains `None`. Update the contract and tests before relying on the schema.
+2. The current `cb` scalar is insufficient as a trusted input. Add a structured Cb provenance object (segment, (M_{max}), (M_A), (M_B), (M_C), source result hash, derivation method) or compute Cb directly from the analysis result in the deterministic engine. The independent verifier must recompute it.
+3. Material designation and numeric (F_y) / (E) are not enough. Bind material standard/grade and accepted source evidence.
+4. Catalog byte identity alone is not catalog validity. Section extraction, units, row identity and engineering suitability remain independent gates.
+
+## 8. Dimensional and numerical controls
+
+Use a single canonical SI representation internally:
+
+- Stress: Pa
+- Length: m
+- Area: m²
+- Second moment / warping / torsional properties with their correct dimensions
+- Elastic/plastic section modulus: m³
+- Moment: N·m
+
+Dimensional checks:
+
+- (M_p=F_yZ_x) has units N·m.
+- (L_p) and (L_r) have units m.
+- (r_{ts}^2) has units m².
+- (F_{cr}) has units Pa.
+- (F_{cr}S_x) has units N·m.
+- (J/(S_xh_o)) is dimensionless.
+
+Reject non-finite, non-positive required section/material/length properties, invalid square-root radicands, inconsistent units, and impossible or contradictory section-property records. Never repair invalid inputs by clipping them silently.
+
+Numerical branch handling must be explicit at (L_b=L_p) and (L_b=L_r). Test exact equality and values immediately on both sides. Do not divide by (L_r-L_p) unless the validity and ordering of the two limits have been established.
+
+## 9. Independent verifier contract
+
+The verifier must be a separately implemented calculation and must not import or call the production F2 calculation function.
+
+It independently verifies:
+
+1. W-shape identity and approved catalog manifest/record.
+2. Major-axis and doubly symmetric applicability.
+3. Flange/web compactness using independently sourced dimensions and (F_y).
+4. Material provenance and units.
+5. Brace segment and (L_b) definition.
+6. Moment-diagram provenance and (C_b) recomputation.
+7. (M_p,L_p,L_r,r_{ts},F_{cr}), applicable branch and (M_n).
+8. LRFD/ASD factor and available strength.
+9. Demand, DCR, and all intermediate reported values.
+10. Canonical input/evidence hashes, implementation digests and stale-evidence invalidation.
+
+Output policy:
+
+- **PASS:** all declared scope, evidence, calculation and independent agreement obligations pass.
+- **FAIL:** an independently established design requirement is violated.
+- **ABSTAIN:** unsupported scope, missing/unreviewed evidence, invalid data, unresolved interpretation, calculation error, or non-reconcilable production/reference disagreement.
+
+A failed applicability or evidence gate is not a design FAIL; it is ABSTAIN.
+
+## 10. Test and benchmark matrix
+
+| Test group | Required cases |
+|---|---|
+| Scope | W-shape accepted; S/M/C/channel/built-up/altered shape rejected or abstained; minor-axis and combined-force requests abstain |
+| Compactness | Compact flange/web; exact λp; just above λp; exact λr; just above λr; tapered flange handling |
+| F2-1 | Yielding calculation; property and unit mutations |
+| F2-2 | (L_p<L_b<L_r); exact endpoints; Cb sensitivity; cap at (M_p) |
+| F2-3/F2-4 | (L_b>L_r); full root term; conservative user-note option only if explicitly enabled |
+| F2-5/F2-6 | Positive finite lengths; unit conversions; invalid (L_p/L_r) ordering |
+| F2-7/F2-8a | (r_{ts}) and c; independent section-property calculation / source comparison |
+| F1-1 | Uniform moment; reverse curvature; one end moment zero; varied moment diagram; segment-station and sign handling |
+| LRFD/ASD | Correct factor and demand pairing; mismatched method/demand rejected |
+| Demand | Zero, positive, absent, negative, non-finite, stale and tampered demand |
+| Evidence | PENDING/REJECTED reviewer state; wrong result hash; changed brace layout; changed analysis run |
+| Independent assurance | Golden vectors; mutation of each intermediate; differential/property-based tests; clean environment |
+| Lifecycle | Any governing input or dependency change invalidates dependent evidence |
+
+Benchmark selection must include at least one AISC 16th Edition Companion worked example that exactly matches the supported W-shape, compactness, restraint, and major-axis F2 scope. Record its example identifier, source edition/page, all inputs, and expected intermediate results. Do not invent a benchmark or cite an unrelated F4/F5 example as an F2 validation.
+
+## 11. Release gates
+
+No production F2 equations until all of the following are complete:
+
+- [ ] Official AISC 360-22 controlled copy acquired and exact revision recorded.
+- [ ] AISC errata applicable to 360-22 reviewed and incorporated into the clause map.
+- [ ] Clause map reviewed by an independent qualified steel-design reviewer.
+- [ ] AISC Shapes Database v16.0 source authorization and byte identity established.
+- [ ] Catalog extraction, units, source-row identity and sample records independently validated.
+- [ ] Contract corrections (zero demand, Cb derivation/provenance, material traceability) implemented and tested.
+- [ ] Matching AISC Companion F2 benchmark selected and transcribed into internal test vectors under permitted use.
+- [ ] Production calculation and independent verifier designed as separate implementations.
+
+After those gates: implement, test, integrate GHRS–SCALE/CAL, generate outputs, and obtain separate EoR review/authorization. CAL PASS is not code-compliance certification or professional approval.
+
+## 12. Source references
+
+1. American Institute of Steel Construction, ANSI/AISC 360-22, *Specification for Structural Steel Buildings*, August 1, 2022 (revised September 2023), Sections B4.1, F1, F2, Table B4.1b. Official acquisition: https://www.aisc.org/aisc/publications/current-standards/
+2. AISC, Revisions and Errata: https://www.aisc.org/aisc/publications/revisions-and-errata/
+3. AISC, *Companion to the 16th Edition Steel Construction Manual — Design Examples*: https://www.aisc.org/globalassets/aisc/university-programs/teaching-aids/first-semester-design-examples---v16.0.pdf
+4. AISC, 2022 Specification Interactive Reference List: https://www.aisc.org/aisc/publications/current-standards/aisc-360/2022-specification-interactive-reference-list/
+
+**Review status:** All rows remain PENDING until an identified reviewer records disposition, date, and evidence. This file is a draft engineering specification, not authorization to design or release a member.
