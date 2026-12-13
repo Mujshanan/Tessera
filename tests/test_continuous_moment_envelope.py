@@ -17,7 +17,13 @@ P = RecoveryProvenance(
     load_sha256="c" * 64,
     end_actions_sha256="d" * 64,
     analysis_result_sha256="f" * 64,
-    units="kN,m",
+    solver="OpenSeesPy",
+    solver_version="3.8.0.0",
+    member_id="B1",
+    load_combination_id="LC-01",
+    moment_component="LOCAL_MAJOR_AXIS_MX",
+    units="N,m",
+    
     local_axis_id="member-local-y-positive",
 )
 
@@ -113,7 +119,12 @@ def test_missing_provenance_digest_abstains():
         load_sha256="c" * 64,
         end_actions_sha256="d" * 64,
         analysis_result_sha256="f" * 64,
-        units="kN,m",
+        solver="OpenSeesPy",
+        solver_version="3.8.0.0",
+        member_id="B1",
+        load_combination_id="LC-01",
+        moment_component="LOCAL_MAJOR_AXIS_MX",
+        units="N,m",
         local_axis_id="local-y",
     )
     with pytest.raises(MomentEnvelopeAbstain, match="PROVENANCE"):
@@ -132,7 +143,12 @@ def test_unsupported_formulation_abstains():
         load_sha256="c" * 64,
         end_actions_sha256="d" * 64,
         analysis_result_sha256="f" * 64,
-        units="kN,m",
+        solver="OpenSeesPy",
+        solver_version="3.8.0.0",
+        member_id="B1",
+        load_combination_id="LC-01",
+        moment_component="LOCAL_MAJOR_AXIS_MX",
+        units="N,m",
         local_axis_id="local-y",
         formulation_id="FORCE_BEAM_COLUMN_INTERPOLATION_UNKNOWN",
     )
@@ -161,7 +177,12 @@ def test_provenance_factory_hashes_four_artifact_payloads():
         end_actions_artifact={"artifact_type": "END_ACTIONS", "member_id": "B1", "vi": 4.0, "mi": 0.0, "vj": 0.0, "mj": 8.0},
         model_fingerprint_sha256="a" * 64,
         analysis_result_sha256="f" * 64,
-        units="kN,m",
+        solver="OpenSeesPy",
+        solver_version="3.8.0.0",
+        member_id="B1",
+        load_combination_id="LC-01",
+        moment_component="LOCAL_MAJOR_AXIS_MX",
+        units="N,m",
         local_axis_id="member-local-y-positive",
     )
     for digest in (
@@ -219,3 +240,19 @@ def test_moment_query_outside_member_abstains():
     )
     with pytest.raises(MomentEnvelopeAbstain, match="OUTSIDE_MEMBER"):
         result.moment_at(4.01)
+
+
+def test_provenance_requires_complete_solver_member_and_load_identity():
+    from dataclasses import replace
+
+    bad = replace(P, member_id=" ", load_combination_id="")
+    with pytest.raises(MomentEnvelopeAbstain, match="PROVENANCE_IDENTITY_OR_UNITS_MISSING"):
+        recover_continuous_moment_envelope(
+            member_length=4.0,
+            intervals=[LoadInterval(0.0, 4.0, (1.0,))],
+            start_shear=4.0,
+            start_moment=0.0,
+            expected_end_shear=0.0,
+            expected_end_moment=8.0,
+            provenance=bad,
+        )
