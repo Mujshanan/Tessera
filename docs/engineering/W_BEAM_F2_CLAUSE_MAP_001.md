@@ -290,11 +290,11 @@ The current Pydantic contract is a data-shape boundary, not an engineering appli
 | Units | Canonical SI internally; explicit source units and validated conversions |
 | Review state | Evidence disposition; PENDING/REJECTED cannot satisfy an admissibility gate |
 
-### Contract corrections identified before coding
+### Contract corrections and implementation status
 
-1. The existing `mu_nm` and `ma_nm` fields use strictly positive constraints. A zero moment is physically valid and should be representable as a nonnegative demand, while absence remains `None`. Update the contract and tests before relying on the schema.
-2. The current `cb` scalar is insufficient as a trusted input. Add a structured Cb provenance object (segment, (M_{max}), (M_A), (M_B), (M_C), source result hash, derivation method) or compute Cb directly from the analysis result in the deterministic engine. The independent verifier must recompute it.
-3. Material designation and numeric (F_y) / (E) are not enough. Bind material standard/grade and accepted source evidence.
+1. **Implemented in the contract branch:** `mu_nm` and `ma_nm` accept nonnegative values, including zero; absence remains `None`. The method-specific exclusivity rule is unchanged.
+2. **Implemented as a provenance boundary:** the trusted scalar `cb` input has been replaced by `CbMomentDiagramEvidence`, containing the unbraced segment endpoints, absolute `Mmax`, `MA`, `MB`, `MC`, derivation method, and source result hash. The hash must match `analysis_identity.result_sha256`; the contract derives Cb from those ordinates. This validates declared structure and hash binding only: a downstream independent verifier must still inspect the actual analysis diagram and independently recompute the ordinates and Cb.
+3. Material designation and numeric `Fy` / `E` are not enough. Bind material standard/grade and accepted source evidence before calculation implementation.
 4. Catalog byte identity alone is not catalog validity. Section extraction, units, row identity and engineering suitability remain independent gates.
 
 ## 8. Dimensional and numerical controls
