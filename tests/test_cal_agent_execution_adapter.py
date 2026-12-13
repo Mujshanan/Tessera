@@ -175,3 +175,86 @@ def test_one_probe_cap_prevents_runner_retry():
     assert calls == 1
     assert result.execution.verdict is Verdict.ABSTAIN
     assert result.execution.retries_used == 0
+
+
+
+class PerItemProposer:
+    def __init__(self):
+        self.calls = []
+
+    def propose(self, item_id, context):
+        self.calls.append(item_id)
+        return CandidateProposal(
+            item_id=item_id,
+            params={"dcr": context["dcr"]},
+            box_radii={"dcr": context.get("radius", 0.1)},
+            confidence=0.95,
+        )
+
+
+def test_template_batch_aggregates_verdicts_and_queues_failures():
+    adapter = make_adapter()
+    batch = adapter.execute_batch(
+        items=(("BAY-01", {"dcr": 0.6}), ("BAY-02", {"dcr": 1.2})),
+        proposer=PerItemProposer(),
+    )
+    assert batch.verdict is Verdict.FAIL
+    assert batch.artifact_status is ArtifactStatus.DRAFT_UNVERIFIED
+    assert batch.triage_item_ids == ("BAY-02",)
+    assert len(batch.manifest_sha256) == 64
+
+
+def test_template_batch_uses_abstain_fail_pass_precedence():
+    adapter = make_adapter(
+        scope_validator=lambda candidate: candidate.item_id != "BAY-01"
+    )
+    batch = adapter.execute_batch(
+        items=(
+            ("BAY-01", {"dcr": 0.6}),
+            ("BAY-02", {"dcr": 1.2}),
+            ("BAY-03", {"dcr": 0.4}),
+        ),
+        proposer=PerItemProposer(),
+    )
+    assert batch.verdict is Verdict.ABSTAIN
+    assert batch.triage_item_ids == ("BAY-01", "BAY-02")
+    assert batch.retrain_eligible_item_ids == ()
+
+
+def test_batch_budget_exhaustion_abstains_pending_items_without_proposing():
+    proposer = PerItemProposer()
+    adapter = make_adapter(max_probes=1)
+    batch = adapter.execute_batch(
+        items=(
+            ("BAY-01", {"dcr": 0.6}),
+            ("BAY-02", {"dcr": 0.5}),
+        ),
+        proposer=proposer,
+    )
+    assert proposer.calls == ["BAY-01"]
+    assert batch.verdict is Verdict.ABSTAIN
+    assert batch.items[1].execution.reason_codes == ("BUDGET_EXHAUSTED",)
+
+
+def test_all_pass_audited_template_batch_is_computationally_certified():
+    adapter = make_adapter()
+    batch = adapter.execute_batch(
+        items=(("BAY-01", {"dcr": 0.6}), ("BAY-02", {"dcr": 0.5})),
+        proposer=PerItemProposer(),
+        human_audited_item_ids=frozenset({"BAY-01", "BAY-02"}),
+    )
+    assert batch.verdict is Verdict.PASS
+    assert batch.artifact_status is ArtifactStatus.CERTIFIED
+    assert batch.retrain_eligible_item_ids == ("BAY-01", "BAY-02")
+    assert batch.triage_item_ids == ()
+
+
+def test_invalid_batch_context_is_rejected_before_any_proposer_call():
+    proposer = PerItemProposer()
+    adapter = make_adapter()
+    with pytest.raises(ValueError, match="PROPOSER_CONTEXT_INVALID"):
+        adapter.execute_batch(
+            items=(("BAY-01", {"dcr": 0.5}), ("BAY-02", None)),
+            proposer=proposer,
+        )
+    assert proposer.calls == []
