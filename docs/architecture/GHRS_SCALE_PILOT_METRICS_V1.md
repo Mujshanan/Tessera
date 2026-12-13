@@ -32,3 +32,8 @@ Time components must use the same project/batch boundary as baseline manual hour
 Any independently confirmed false-feasible result blocks or suspends the affected certified-pilot template/version pending investigation and impact review. It does not authorize automatic widening of the parameter domain or relaxation of gates.
 
 Metrics are observational; they do not change verdict semantics, certify engineering work, or replace EoR approval. A zero observed false-feasible rate is meaningful only with disclosed independent audit coverage and sample count.
+
+
+## Multi-run aggregation
+
+Aggregate only within an exact stratum: run mode, template ID and template version. Recompute rates from summed numerators and denominators; never average per-run percentages. Recompute median and p95 from item-level escalation records rather than averaging run percentiles. Sum time components only when baselines use comparable project boundaries; if any run in a stratum lacks a baseline, aggregate net hours saved is NOT_MEASURED. Preserve source run IDs, source manifest hashes, source metrics hashes and item-level evidence references in the aggregate digest.
