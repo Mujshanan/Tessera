@@ -225,6 +225,8 @@ def verify_continuous_cb_profile(
     )
     if identity_tuple != expected_tuple:
         raise WBeamF2VerificationError("CONTINUOUS_PROFILE_IDENTITY_MISMATCH")
+    if getattr(provenance, "formulation_id", None) != "EULER_BERNOULLI_2D_EQUILIBRIUM_RECOVERY_0.1":
+        raise WBeamF2VerificationError("CONTINUOUS_PROFILE_FORMULATION_UNSUPPORTED")
     if expected_units not in ("N,m", "kN,m"):
         raise WBeamF2VerificationError("CONTINUOUS_PROFILE_UNITS_UNSUPPORTED")
     a, b = float(segment_start_m), float(segment_end_m)
@@ -255,6 +257,17 @@ def verify_continuous_cb_profile(
             if number(interval, "x_start") <= x <= number(interval, "x_end"):
                 return m_at(interval, x)
         raise WBeamF2VerificationError("CONTINUOUS_PROFILE_QUERY_NOT_COVERED")
+
+    full_cursor = 0.0
+    for interval in intervals:
+        x0, x1 = number(interval, "x_start"), number(interval, "x_end")
+        if x1 <= x0:
+            raise WBeamF2VerificationError("CONTINUOUS_PROFILE_INTERVAL_BOUNDS_INVALID")
+        if abs(x0 - full_cursor) > 1e-9:
+            raise WBeamF2VerificationError("CONTINUOUS_PROFILE_PARTITION_GAP_OR_OVERLAP")
+        full_cursor = x1
+    if abs(full_cursor - number(result, "member_length")) > 1e-9:
+        raise WBeamF2VerificationError("CONTINUOUS_PROFILE_PARTITION_DOES_NOT_COVER_MEMBER")
 
     cursor = a
     extrema = [abs(m_at_x(a)), abs(m_at_x(b))]
