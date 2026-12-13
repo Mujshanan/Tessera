@@ -201,3 +201,43 @@ def test_cal_rejects_rehashed_forged_demand_interval_and_clause():
         allow_nan=False,
     ).encode("utf-8")).hexdigest()
     assert verify_w_col_result(changed)["cal_verdict"] == "ABSTAIN"
+
+
+
+@pytest.mark.parametrize(
+    "method,expected_capacity_kips",
+    [("LRFD", 893.0), ("ASD", 594.0)],
+)
+def test_aisc_v16_example_e1c_w14x132_golden_vector(method, expected_capacity_kips):
+    # AISC v16.0 Companion, Vol. 1, Example E.1C, pp. E-8 to E-9.
+    # Published Manual-table available strengths are rounded to whole kips.
+    inch_to_m = 0.0254
+    foot_to_m = 0.3048
+    ksi_to_pa = 6_894_757.293168
+    kip_to_n = 4_448.2216152605
+    data = valid_input(
+        method=method,
+        axial_demand_n=100_000.0,
+        demand_radius_n=0.0,
+        material={
+            "designation": "ASTM A992/A992M",
+            "fy_pa": 50.0 * ksi_to_pa,
+            "elastic_modulus_pa": 29_000.0 * ksi_to_pa,
+        },
+        section={
+            "designation": "W14x132",
+            "gross_area_m2": 38.8 * inch_to_m**2,
+            "minimum_radius_of_gyration_m": 3.76 * inch_to_m,
+            "local_elements_confirmed_non_slender": True,
+        },
+        effective_length={
+            "kl_m": 30.0 * foot_to_m,
+            "justification": "AISC v16.0 Example E.1C: pinned-pinned, 30 ft both axes.",
+        },
+    )
+    result = evaluate_w_col(data)
+    assert result["verdict"] == "PASS"
+    assert result["available_strength_n"] / kip_to_n == pytest.approx(
+        expected_capacity_kips, abs=0.5,
+    )
+    assert verify_w_col_result(result)["cal_verdict"] == "PASS"
