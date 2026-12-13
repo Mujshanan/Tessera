@@ -17,7 +17,7 @@
 | ANSI/AISC 360-22, Specification for Structural Steel Buildings, Sections B4.1, F1, F2; Table B4.1b | Governing requirements and equations | Primary source identified; controlled copy and errata review required |
 | AISC official Current Standards page | Official acquisition/download route | Official landing page identified |
 | AISC 360-22 errata, January 23, 2025 and September 23, 2026 | Edition corrections | Both official errata lists inspected. September 2026 corrections are on pages 16.1-lvi, 83, 109, 120, 202, 603 and 630; none changes B4.1, F1, F2 or Table B4.1b. No F2/B4/F1 correction appears in January 2025 list. Controlled specification copy and independent clause review remain required. |
-| AISC 16th Edition Steel Construction Manual / Companion design examples | Independent worked-example benchmark source | Specific matching W-shape F2 benchmark not yet selected |
+| AISC 16th Edition Steel Construction Manual / Companion design examples | Independent worked-example benchmark source | Examples F.1-2B (inelastic LTB) and F.1-3B (elastic LTB) identified in official V16.0 Companion; transcription and independent calculation comparison pending |
 | AISC Shapes Database v16.0 | Section properties | Candidate only; authorization, exact bytes, extraction and record validation pending |
 
 Official source links:
@@ -365,7 +365,45 @@ A failed applicability or evidence gate is not a design FAIL; it is ABSTAIN.
 | Independent assurance | Golden vectors; mutation of each intermediate; differential/property-based tests; clean environment |
 | Lifecycle | Any governing input or dependency change invalidates dependent evidence |
 
-Benchmark selection must include at least one AISC 16th Edition Companion worked example that exactly matches the supported W-shape, compactness, restraint, and major-axis F2 scope. Record its example identifier, source edition/page, all inputs, and expected intermediate results. Do not invent a benchmark or cite an unrelated F4/F5 example as an F2 validation.
+### 10.1 Selected authoritative benchmark vectors
+
+**Primary — Example F.1-2B, W-shape flexural member in major-axis bending, braced at third points.** Official AISC V16.0 Companion, Vol. 1, printed pages F-10–F-11 (PDF pages 67–68). This is a direct Specification calculation and exercises F1-1, F2-5, F2-6, F2-2 and the LRFD/ASD available-strength factors.
+
+| Input / intermediate | Companion value |
+|---|---:|
+| Section / material | W18×50; ASTM A992/A992M |
+| (F_y) / (E) | 50 ksi / 29,000 ksi |
+| Required moment | (M_u=266) kip-ft; (M_a=184) kip-ft |
+| Bracing | Ends and third points; center segment governs |
+| Center-segment (L_b) | 11.7 ft |
+| Center-segment (C_b) | 1.01 from (M_{max}=1.00, M_A=0.972, M_B=1.00, M_C=0.972) (normalized ordinates) |
+| End-segment (C_b) | 1.46 from normalized ordinates 0.889, 0.306, 0.556, 0.750 |
+| (r_y, S_x, J, r_{ts}, h_o) | 1.65 in.; 88.9 in³; 1.24 in⁴; 1.98 in.; 17.4 in. |
+| (c) | 1.0 |
+| (L_p, L_r) | 5.83 ft; 16.9 ft |
+| Governing branch | (L_p < L_b < L_r), inelastic LTB (F2-2) |
+| Nominal strength (M_n) | 338 kip-ft |
+| Available strength | LRFD: 304 kip-ft; ASD: 202 kip-ft |
+
+The Companion reports the center span governs because it has the higher required strength and lower (C_b). The normalized moment ordinates may be scaled by the segment's absolute (M_{max}) when creating a test vector; retain the normalization and scale factor as source metadata. The official example is a reference result, not proof that the software implementation is correct.
+
+**Secondary — Example F.1-3B, W-shape flexural member in major-axis bending, braced at midspan.** Official AISC V16.0 Companion, printed pages F-14–F-15 (PDF pages 71–72). This is a direct Specification calculation for the elastic LTB branch.
+
+| Input / intermediate | Companion value |
+|---|---:|
+| Section / material | W18×50; ASTM A992/A992M |
+| (F_y) / (E) | 50 ksi / 29,000 ksi |
+| (L_b, C_b) | 17.5 ft; 1.30 |
+| (L_p, L_r) | 5.83 ft; 16.9 ft |
+| (r_{ts}, S_x, J, h_o, c) | 1.98 in.; 88.9 in³; 1.24 in⁴; 17.4 in.; 1.0 |
+| Governing branch | (L_b > L_r), elastic LTB (F2-3/F2-4) |
+| (F_{cr}) | 43.2 ksi |
+| Nominal strength (M_n) | 320 kip-ft |
+| Available strength | LRFD: 288 kip-ft; ASD: 192 kip-ft |
+
+Source: https://www.aisc.org/globalassets/aisc/university-programs/teaching-aids/first-semester-design-examples---v16.0.pdf
+
+Before freezing golden vectors, transcribe all source inputs and intermediate calculations with the printed precision, independently convert units, and reconcile rounding. Do not substitute the F.1-2A table-based example for F.1-2B's direct F2 calculation.
 
 ## 11. Release gates
 
@@ -377,7 +415,7 @@ No production F2 equations until all of the following are complete:
 - [ ] AISC Shapes Database v16.0 source authorization and byte identity established.
 - [ ] Catalog extraction, units, source-row identity and sample records independently validated.
 - [ ] Contract corrections (zero demand, Cb derivation/provenance, material traceability) implemented and tested.
-- [ ] Matching AISC Companion F2 benchmark selected and transcribed into internal test vectors under permitted use.
+- [x] Matching AISC Companion F2 worked examples selected (F.1-2B and F.1-3B); [ ] source transcription, unit conversion and independently checked golden vectors completed.
 - [ ] Production calculation and independent verifier designed as separate implementations.
 
 After those gates: implement, test, integrate GHRS–SCALE/CAL, generate outputs, and obtain separate EoR review/authorization. CAL PASS is not code-compliance certification or professional approval.
