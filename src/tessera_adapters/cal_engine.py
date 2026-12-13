@@ -471,11 +471,25 @@ class CALWColumnGate(CALStructuralGate):
         execution_succeeded: bool = True,
     ) -> dict[str, Any]:
         try:
+            if not isinstance(admission, Mapping) or admission.get("status") != "ADMITTED":
+                raise ValueError("CAL_ADMISSION_NOT_VALID")
+            required_identity = (
+                "project_id", "revision_id", "run_id", "external_system",
+                "adapter_id", "adapter_version", "operation", "input_hash",
+                "model_fingerprint", "cal_admission_id", "cal_binding_hash",
+            )
+            if any(
+                not isinstance(admission.get(key), str) or not admission[key].strip()
+                for key in required_identity
+            ):
+                raise ValueError("CAL_ADMISSION_IDENTITY_INCOMPLETE")
+            if execution_succeeded is not True and execution_succeeded is not False:
+                raise ValueError("EXECUTION_STATUS_MUST_BE_BOOLEAN")
             output = _json_value({"result": result})
-        except (TypeError, ValueError) as exc:
+        except (KeyError, TypeError, ValueError) as exc:
             return {
                 "status": "VERIFICATION_ABSTAINED", "cal_verdict": "ABSTAIN",
-                "cal_reason": f"W-column result serialization rejected: {type(exc).__name__}: {exc}",
+                "cal_reason": f"W-column CAL verification request rejected: {type(exc).__name__}: {exc}",
                 "cal_closure_valid": False, "cal_ledger_valid": False,
             }
         execution_result = {
