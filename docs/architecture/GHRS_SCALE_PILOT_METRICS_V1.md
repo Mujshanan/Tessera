@@ -10,7 +10,7 @@ Compute and report metrics separately by run mode, template ID and exact templat
 - PASS rate: PASS / evaluated items.
 - Certified PASS rate: CERTIFIED rows / evaluated items, reported only for certified_pilot.
 - ABSTAIN rate and causes: ABSTAIN / evaluated items, with cause counts retained from the source run.
-- False-feasible rate: independently audited candidate PASS items whose independent reference verdict is FAIL / audited candidate PASS items with a resolved reference verdict (PASS or FAIL). Reference ABSTAIN is unresolved: report it separately and exclude it from the false-feasible numerator and denominator. If there are no resolved reference outcomes, report null / NOT_MEASURED, never zero.
+- False-feasible rate: independently audited candidate PASS items whose independent reference verdict is FAIL / audited candidate PASS items with a resolved reference verdict (PASS or FAIL). Reference ABSTAIN is unresolved: report it separately and exclude it from the false-feasible numerator and denominator. If there are no resolved reference outcomes, report a null rate with status NOT_MEASURED, never a numeric zero rate.
 - Reference audit coverage: independently audited PASS items / all PASS items.
 - Escalation resolution time: median and nearest-rank p95 review minutes, reported separately for ABSTAIN and FAIL.
 - Net review hours saved: baseline manual hours minus pilot setup, exception triage, verification, manifest audit and recorded human review hours. If baseline hours are unavailable, report null.
