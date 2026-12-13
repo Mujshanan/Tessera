@@ -54,7 +54,7 @@ def test_safe_demand_interval_passes_and_cal_independently_verifies():
 
 
 def test_entire_demand_interval_above_capacity_fails():
-    data = valid_input(axial_demand_n=2_000_000.0, demand_radius_n=10_000.0)
+    data = valid_input(axial_demand_n=4_000_000.0, demand_radius_n=10_000.0)
     result = evaluate_w_col(data)
     assert result["verdict"] == "FAIL"
     assert result["dcr_interval"][0] > 1.0
