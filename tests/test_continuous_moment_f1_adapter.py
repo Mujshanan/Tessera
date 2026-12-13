@@ -181,3 +181,26 @@ def test_independent_verifier_rejects_tampered_cb_ordinate():
     assert report["independent_profile_agrees"] is False
     assert report["checks"]["m_max"] is False
     assert report["engineering_approval"] == "NOT_PROVIDED"
+
+
+
+def test_unsupported_recovery_formulation_abstains():
+    with pytest.raises(ContinuousMomentHandoffError, match="RECOVERY_FORMULATION_UNSUPPORTED"):
+        handoff(make_result(formulation_id="FORCE_BEAM_COLUMN_UNKNOWN"))
+
+
+def test_incomplete_member_profile_partition_abstains():
+    result = make_result()
+    result.moment_intervals = (
+        result.moment_intervals[0],
+        SimpleNamespace(
+            x_start=4.1,
+            x_end=5.0,
+            start_shear=0.0,
+            start_moment=8.0,
+            q0=0.0,
+            q1=0.0,
+        ),
+    )
+    with pytest.raises(ContinuousMomentHandoffError, match="PROFILE_INTERVAL_PARTITION_GAP_OR_OVERLAP"):
+        handoff(result)
