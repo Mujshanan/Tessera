@@ -11,10 +11,12 @@ from prototypes.continuous_moment_envelope import (
 
 
 P = RecoveryProvenance(
+    model_artifact_sha256="e" * 64,
     model_fingerprint_sha256="a" * 64,
     geometry_sha256="b" * 64,
     load_sha256="c" * 64,
     end_actions_sha256="d" * 64,
+    analysis_result_sha256="f" * 64,
     units="kN,m",
     local_axis_id="member-local-y-positive",
 )
@@ -104,7 +106,16 @@ def test_terminal_equilibrium_mismatch_abstains():
 
 
 def test_missing_provenance_digest_abstains():
-    bad = RecoveryProvenance("x", "b" * 64, "c" * 64, "d" * 64, "kN,m", "local-y")
+    bad = RecoveryProvenance(
+        model_artifact_sha256="e" * 64,
+        model_fingerprint_sha256="x",
+        geometry_sha256="b" * 64,
+        load_sha256="c" * 64,
+        end_actions_sha256="d" * 64,
+        analysis_result_sha256="f" * 64,
+        units="kN,m",
+        local_axis_id="local-y",
+    )
     with pytest.raises(MomentEnvelopeAbstain, match="PROVENANCE"):
         recover_continuous_moment_envelope(
             member_length=4.0, intervals=[LoadInterval(0.0, 4.0, (1.0,))],
@@ -115,7 +126,14 @@ def test_missing_provenance_digest_abstains():
 
 def test_unsupported_formulation_abstains():
     bad = RecoveryProvenance(
-        "a" * 64, "b" * 64, "c" * 64, "d" * 64, "kN,m", "local-y",
+        model_artifact_sha256="e" * 64,
+        model_fingerprint_sha256="a" * 64,
+        geometry_sha256="b" * 64,
+        load_sha256="c" * 64,
+        end_actions_sha256="d" * 64,
+        analysis_result_sha256="f" * 64,
+        units="kN,m",
+        local_axis_id="local-y",
         formulation_id="FORCE_BEAM_COLUMN_INTERPOLATION_UNKNOWN",
     )
     with pytest.raises(MomentEnvelopeAbstain, match="UNSUPPORTED_FORMULATION"):
@@ -141,14 +159,18 @@ def test_provenance_factory_hashes_four_artifact_payloads():
         geometry_artifact={"artifact_type": "MEMBER_GEOMETRY", "member_id": "B1", "length_m": 4.0},
         load_artifact={"artifact_type": "MEMBER_LOAD", "member_id": "B1", "q_kn_m": 1.0},
         end_actions_artifact={"artifact_type": "END_ACTIONS", "member_id": "B1", "vi": 4.0, "mi": 0.0, "vj": 0.0, "mj": 8.0},
+        model_fingerprint_sha256="a" * 64,
+        analysis_result_sha256="f" * 64,
         units="kN,m",
         local_axis_id="member-local-y-positive",
     )
     for digest in (
+        provenance.model_artifact_sha256,
         provenance.model_fingerprint_sha256,
         provenance.geometry_sha256,
         provenance.load_sha256,
         provenance.end_actions_sha256,
+        provenance.analysis_result_sha256,
     ):
         assert len(digest) == 64
         assert int(digest, 16) >= 0
