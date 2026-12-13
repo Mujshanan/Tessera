@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from tessera_adapters.cal_engine import CALWColumnGate
 from tessera_core.w_col_aisc360_braced import evaluate_w_col
 
@@ -92,7 +94,7 @@ def test_w_column_cal_gate_binds_template_input_and_registered_verifier(tmp_path
         "tessera.w-col-aisc360-e3-independent"
     )
     assert {item["role"] for item in admit_payload["cal_binding"]["artifact_attestation"]["artifacts"]} == {
-        "solver", "verifier", "policy", "configuration",
+        "solver", "engineering_dependency", "verifier", "policy", "configuration",
     }
 
     result = evaluate_w_col(raw)
@@ -142,4 +144,33 @@ def test_w_column_cal_gate_abstains_on_incomplete_admission(tmp_path):
     )
     assert checked["cal_verdict"] == "ABSTAIN"
     assert "CAL_ADMISSION_IDENTITY_INCOMPLETE" in checked["cal_reason"]
+    assert calls == []
+
+
+@pytest.mark.parametrize("invalid", ["false", 1, None])
+def test_w_column_cal_gate_rejects_non_boolean_execution_status_before_sidecar(tmp_path, invalid):
+    gate = _gate(tmp_path)
+    admission = {
+        "status": "ADMITTED",
+        "cal_admission_id": "admission",
+        "cal_binding_hash": "b" * 64,
+        "project_id": "P",
+        "revision_id": "R",
+        "run_id": "RUN",
+        "external_system": "Tessera",
+        "adapter_id": "tessera.w_col_aisc360_braced",
+        "adapter_version": "0.1.0",
+        "operation": "steel.w_col.aisc360.e3.evaluate",
+        "input_hash": "a" * 64,
+        "model_fingerprint": "c" * 64,
+    }
+    calls = []
+    gate._request = lambda request: calls.append(request) or {}
+    checked = gate.verify(
+        admission=admission,
+        result={"result": "not-reached"},
+        execution_succeeded=invalid,
+    )
+    assert checked["cal_verdict"] == "ABSTAIN"
+    assert "EXECUTION_STATUS_MUST_BE_BOOLEAN" in checked["cal_reason"]
     assert calls == []

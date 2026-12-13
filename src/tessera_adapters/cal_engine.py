@@ -373,6 +373,7 @@ class CALWColumnGate(CALStructuralGate):
         self.artifact_roots = (self.adapter_dir, Path(__file__).resolve().parents[1] / "tessera_core")
         self.artifact_files = {
             "solver": Path(__file__).resolve().parents[1] / "tessera_core" / "w_col_aisc360_braced.py",
+            "engineering_dependency": Path(__file__).resolve().parents[1] / "tessera_core" / "steel_design.py",
             "verifier": self.adapter_dir / "cal_w_col_verifier.py",
             "policy": self.adapter_dir / "cal_w_col_policy.json",
             "configuration": self.adapter_dir / "cal_w_col_integration.json",
