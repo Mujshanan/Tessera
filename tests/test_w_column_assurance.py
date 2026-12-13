@@ -1,6 +1,6 @@
-import math
-
 import pytest
+
+from tessera_core.steel_design import SteelMaterial, SteelSection, check_axial_member
 
 from tessera_core.w_column_assurance import (
     AssuranceInputError,
@@ -38,11 +38,24 @@ def case(**overrides):
 
 def production_result(data):
     ref = independent_e3_reference(data)
+    result = check_axial_member(
+        member_id=data.member_id,
+        section=SteelSection(
+            data.section_designation, data.gross_area_m2,
+            data.minimum_radius_of_gyration_m,
+        ),
+        material=SteelMaterial("TEST-STEEL", data.fy_pa, 1.3 * data.fy_pa,
+                               data.elastic_modulus_pa),
+        axial_force_n=-data.axial_demand_center_n,
+        method=data.design_method,
+        effective_length_m=data.effective_length_kl_m,
+        local_elements_confirmed_non_slender=True,
+    )
     return {
-        "available_strength_n": ref.available_strength_n,
-        "nominal_strength_n": ref.nominal_strength_n,
-        "demand_capacity_ratio": data.axial_demand_center_n / ref.available_strength_n,
-        "limit_state": "FLEXURAL_BUCKLING_E3",
+        "available_strength_n": result.available_strength_n,
+        "nominal_strength_n": result.nominal_strength_n,
+        "demand_capacity_ratio": result.demand_capacity_ratio,
+        "limit_state": result.limit_state,
     }
 
 
@@ -74,7 +87,7 @@ def test_whole_interval_fails_only_when_lower_bound_exceeds_capacity():
 
 
 def test_crossing_interval_refines_then_abstains_without_false_pass():
-    data = case(axial_demand_center_n=1.0e6, axial_demand_radius_n=1.0e6)
+    data = case(axial_demand_center_n=2.0e6, axial_demand_radius_n=2.0e6)
     ref = independent_e3_reference(data)
     result = enclose_axial_demand(data, ref.available_strength_n, max_splits=5)
     assert result.verdict == "ABSTAIN"
@@ -134,3 +147,19 @@ def test_negative_or_too_large_demand_radius_is_rejected():
         independent_e3_reference(case(axial_demand_radius_n=-1.0))
     with pytest.raises(AssuranceInputError, match="NONNEGATIVE"):
         independent_e3_reference(case(axial_demand_center_n=10.0, axial_demand_radius_n=20.0))
+
+
+def test_certified_status_requires_explicit_registry_approval():
+    data = case(run_mode="certified_pilot", template_approved=True,
+                axial_demand_center_n=100e3)
+    result = run_w_column_assurance(data, production_result(data))
+    assert result.verdict == "PASS"
+    assert result.artifact_status == "CERTIFIED"
+
+
+def test_certified_pilot_without_template_approval_remains_draft():
+    data = case(run_mode="certified_pilot", template_approved=False,
+                axial_demand_center_n=100e3)
+    result = run_w_column_assurance(data, production_result(data))
+    assert result.verdict == "PASS"
+    assert result.artifact_status == "DRAFT_UNVERIFIED"
