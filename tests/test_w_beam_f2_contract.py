@@ -55,7 +55,7 @@ def valid_input(**overrides):
             "shape_family": "W",
             "manufacturing_process": "ROLLED",
             "symmetry": "DOUBLY_SYMMETRIC",
-            "is_modified": false,
+            "is_modified": False,
             "bf_m": 7.50 * 0.0254,
             "tf_m": 0.570 * 0.0254,
             "tw_m": 0.355 * 0.0254,
