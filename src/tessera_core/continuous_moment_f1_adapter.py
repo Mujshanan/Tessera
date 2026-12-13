@@ -103,6 +103,17 @@ def _independent_ordinates(
     intervals = tuple(result.moment_intervals)
     if not intervals:
         raise ContinuousMomentHandoffError("PROFILE_INTERVALS_EMPTY")
+    full_cursor = 0.0
+    for item in intervals:
+        item_start = _finite(item.x_start, "INTERVAL_X_START")
+        item_end = _finite(item.x_end, "INTERVAL_X_END")
+        if item_end <= item_start:
+            raise ContinuousMomentHandoffError("PROFILE_INTERVAL_BOUNDS_INVALID")
+        if abs(item_start - full_cursor) > 1e-9:
+            raise ContinuousMomentHandoffError("PROFILE_INTERVAL_PARTITION_GAP_OR_OVERLAP")
+        full_cursor = item_end
+    if abs(full_cursor - _finite(result.member_length, "MEMBER_LENGTH")) > 1e-9:
+        raise ContinuousMomentHandoffError("PROFILE_INTERVALS_DO_NOT_COVER_MEMBER")
     cursor = start
     tol = 1e-9
     candidates = [abs(_moment_at(intervals, start)), abs(_moment_at(intervals, end))]
@@ -182,6 +193,8 @@ def build_continuous_cb_handoff(
     ))
     if actual != expected:
         raise ContinuousMomentHandoffError("ANALYSIS_MEMBER_LOAD_AXIS_OR_UNITS_MISMATCH")
+    if getattr(provenance, "formulation_id", None) != "EULER_BERNOULLI_2D_EQUILIBRIUM_RECOVERY_0.1":
+        raise ContinuousMomentHandoffError("RECOVERY_FORMULATION_UNSUPPORTED")
     if expected_units not in ("N,m", "kN,m"):
         raise ContinuousMomentHandoffError("UNSUPPORTED_FORCE_MOMENT_UNITS")
     start = _finite(segment_start_m, "SEGMENT_START")
