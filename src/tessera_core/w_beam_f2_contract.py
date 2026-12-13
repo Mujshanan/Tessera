@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from hashlib import sha256
 import json
+import math
 import re
 from typing import Literal
 
@@ -146,6 +147,17 @@ class WBeamF2Input(StrictContractModel):
             raise ValueError("CATALOG_MANIFEST_SHA256_MUST_BE_LOWERCASE_SHA256")
         if self.cb_moment_diagram.source_result_sha256 != self.analysis_identity.result_sha256:
             raise ValueError("CB_DIAGRAM_HASH_MUST_MATCH_ANALYSIS_RESULT_HASH")
+        cb_segment_length = (
+            self.cb_moment_diagram.unbraced_segment_end_m
+            - self.cb_moment_diagram.unbraced_segment_start_m
+        )
+        if not math.isclose(
+            cb_segment_length,
+            self.unbraced_length_m,
+            rel_tol=1e-9,
+            abs_tol=1e-12,
+        ):
+            raise ValueError("CB_SEGMENT_LENGTH_MUST_MATCH_UNBRACED_LENGTH")
         if self.design_method == "LRFD":
             if self.mu_nm is None or self.ma_nm is not None:
                 raise ValueError("LRFD_REQUIRES_MU_AND_FORBIDS_MA")
