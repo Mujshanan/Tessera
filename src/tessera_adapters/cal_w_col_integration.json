@@ -8,8 +8,14 @@
   "verifier_artifact": "tessera_adapters.cal_w_col_verifier",
   "verifier_id": "tessera.w-col-aisc360-e3-independent",
   "ledger": "separate SQLite EvidenceLedger",
-  "artifact_roles": ["solver", "verifier", "policy", "configuration"],
+  "artifact_roles": [
+    "solver",
+    "engineering_dependency",
+    "verifier",
+    "policy",
+    "configuration"
+  ],
   "authorization": "explicit host-configured service-principal grant; not human authentication",
-  "artifact_status": "CERTIFIED only after CAL PASS, exact manifest/input evidence binding, and explicit pilot approval",
+  "artifact_status": "VERIFIED_PENDING_EOR after CAL PASS and exact manifest/input binding; CERTIFIED is unavailable until a separately verified, revision-bound EoR authorization receipt is implemented",
   "professional_approval": "PENDING"
 }
