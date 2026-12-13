@@ -152,7 +152,7 @@ class WBeamF2Input(StrictContractModel):
     design_method: Literal["LRFD", "ASD"]
     bending_axis: Literal["major_x"]
     unbraced_length_m: float = Field(gt=0, allow_inf_nan=False)
-    cb_moment_diagram: CbMomentDiagramEvidence
+    cb_moment_diagram: CbMomentDiagramEvidence | None = None
 
     # Exactly one demand is supplied, matching the explicitly selected method.
     # Zero is valid; None means the method-specific demand was not supplied.
@@ -167,32 +167,39 @@ class WBeamF2Input(StrictContractModel):
     def validate_cross_field_contract(self) -> "WBeamF2Input":
         if not _SHA256_RE.fullmatch(self.catalog_manifest_sha256):
             raise ValueError("CATALOG_MANIFEST_SHA256_MUST_BE_LOWERCASE_SHA256")
-        if self.cb_moment_diagram.source_result_sha256 != self.analysis_identity.result_sha256:
-            raise ValueError("CB_DIAGRAM_HASH_MUST_MATCH_ANALYSIS_RESULT_HASH")
-        cb_segment_length = (
-            self.cb_moment_diagram.unbraced_segment_end_m
-            - self.cb_moment_diagram.unbraced_segment_start_m
-        )
-        if not math.isclose(
-            cb_segment_length,
-            self.unbraced_length_m,
-            rel_tol=1e-9,
-            abs_tol=1e-12,
-        ):
-            raise ValueError("CB_SEGMENT_LENGTH_MUST_MATCH_UNBRACED_LENGTH")
+        if self.cb_moment_diagram is not None:
+            if self.cb_moment_diagram.source_result_sha256 != self.analysis_identity.result_sha256:
+                raise ValueError("CB_DIAGRAM_HASH_MUST_MATCH_ANALYSIS_RESULT_HASH")
+            cb_segment_length = (
+                self.cb_moment_diagram.unbraced_segment_end_m
+                - self.cb_moment_diagram.unbraced_segment_start_m
+            )
+            if not math.isclose(
+                cb_segment_length,
+                self.unbraced_length_m,
+                rel_tol=1e-9,
+                abs_tol=1e-12,
+            ):
+                raise ValueError("CB_SEGMENT_LENGTH_MUST_MATCH_UNBRACED_LENGTH")
         if self.design_method == "LRFD":
             if self.mu_nm is None or self.ma_nm is not None:
                 raise ValueError("LRFD_REQUIRES_MU_AND_FORBIDS_MA")
         elif self.ma_nm is None or self.mu_nm is not None:
             raise ValueError("ASD_REQUIRES_MA_AND_FORBIDS_MU")
         segment_demand = self.mu_nm if self.design_method == "LRFD" else self.ma_nm
-        if segment_demand is not None and not math.isclose(
-            segment_demand,
-            self.cb_moment_diagram.m_max_abs_nm,
-            rel_tol=1e-6,
-            abs_tol=1e-9,
-        ):
-            raise ValueError("SEGMENT_DEMAND_MUST_MATCH_MOMENT_DIAGRAM_MAXIMUM")
+        if segment_demand == 0.0:
+            if self.cb_moment_diagram is not None:
+                raise ValueError("ZERO_DEMAND_MUST_NOT_CARRY_Cb_DIAGRAM")
+        else:
+            if self.cb_moment_diagram is None:
+                raise ValueError("NONZERO_DEMAND_REQUIRES_Cb_DIAGRAM")
+            if not math.isclose(
+                segment_demand,
+                self.cb_moment_diagram.m_max_abs_nm,
+                rel_tol=1e-6,
+                abs_tol=1e-9,
+            ):
+                raise ValueError("SEGMENT_DEMAND_MUST_MATCH_MOMENT_DIAGRAM_MAXIMUM")
         return self
 
 
