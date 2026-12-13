@@ -46,6 +46,7 @@ class EnclosureCheck:
 
 
 ScopeValidator = Callable[[CandidateProposal], bool]
+LipschitzValidator = Callable[[Mapping[str, float], Mapping[str, float], Mapping[str, float]], bool]
 DeterministicCheck = Callable[[Mapping[str, float]], EnclosureCheck]
 
 
@@ -76,6 +77,7 @@ def evaluate_candidate(
     proposal: CandidateProposal,
     *,
     scope_validator: ScopeValidator,
+    lipschitz_validator: LipschitzValidator,
     check_fn: DeterministicCheck,
     lipschitz_bounds: Mapping[str, float],
     limit_tau: float = 1.0,
@@ -87,14 +89,15 @@ def evaluate_candidate(
     """Apply trusted scope, finite-input and enclosure checks, then gate.
 
     Lipschitz bounds must be independently justified over the entire proposal
-    box. Missing or extra bound keys are rejected rather than treated as zero.
+    box by the injected trusted validator. Missing or extra bound keys are
+    rejected rather than treated as zero; an unvalidated bound always ABSTAINS.
     """
     item_id = getattr(proposal, "item_id", "")
     if not isinstance(item_id, str) or not item_id:
         return _abstain("UNKNOWN_ITEM", "INVALID_ITEM_ID")
     if not isinstance(proposal, CandidateProposal):
         return _abstain(item_id, "INVALID_PROPOSAL_TYPE")
-    if not callable(scope_validator) or not callable(check_fn):
+    if not callable(scope_validator) or not callable(lipschitz_validator) or not callable(check_fn):
         return _abstain(item_id, "INVALID_VALIDATOR_OR_CHECK")
     if isinstance(limit_tau, bool) or not isinstance(limit_tau, (int, float)) or not math.isfinite(limit_tau) or limit_tau <= 0:
         return _abstain(item_id, "INVALID_LIMIT_TAU")
@@ -133,6 +136,13 @@ def evaluate_candidate(
         return _abstain(item_id, f"SCOPE_VALIDATION_ERROR:{type(exc).__name__}")
     if not isinstance(in_scope, bool) or not in_scope:
         return _abstain(item_id, "OUT_OF_SCOPE_OR_SCOPE_UNRESOLVED")
+
+    try:
+        bounds_valid = lipschitz_validator(proposal.params, proposal.box_radii, lipschitz_bounds)
+    except Exception as exc:
+        return _abstain(item_id, f"LIPSCHITZ_VALIDATION_ERROR:{type(exc).__name__}")
+    if not isinstance(bounds_valid, bool) or not bounds_valid:
+        return _abstain(item_id, "LIPSCHITZ_BOUNDS_NOT_VALIDATED_OVER_BOX")
 
     try:
         checked = check_fn(proposal.params)
