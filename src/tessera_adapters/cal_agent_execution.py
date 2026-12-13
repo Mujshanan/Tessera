@@ -6,12 +6,13 @@ verdict reduction, pre-stamp invariants, and the hash-bound artifact record.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Callable
 
 from cal.agent_execution import (
     AgentExecutionController,
+    ArtifactStatus as CALArtifactStatus,
     CandidateProposal as CALCandidateProposal,
     DeterministicEngineeringError,
     DeterministicEvidence,
@@ -21,7 +22,10 @@ from cal.agent_execution import (
     RunnerTimeoutError,
     StampedArtifactRecord,
     TransientIOError,
+    Verdict as CALVerdict,
+    combine_verdicts,
     create_stamped_record,
+    sha256_json,
 )
 
 from tessera_core.candidate_evaluation import (
@@ -32,6 +36,23 @@ from tessera_core.candidate_evaluation import (
     ScopeValidator,
     evaluate_candidate,
 )
+
+
+
+@dataclass(frozen=True, slots=True)
+class CALTemplateBatchExecution:
+    """Run-level outcome preserving every item decision and review disposition."""
+
+    run_id: str
+    template_id: str
+    template_version: str
+    preset_id: str
+    verdict: CALVerdict
+    artifact_status: CALArtifactStatus
+    items: tuple[CALTemplateExecution, ...]
+    triage_item_ids: tuple[str, ...]
+    retrain_eligible_item_ids: tuple[str, ...]
+    manifest_sha256: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,4 +222,123 @@ class CALAgentExecutionAdapter:
             execution=decision,
             artifact=artifact,
             tessera_gate=last_gate,
+        )
+
+    def execute_batch(
+        self,
+        *,
+        items: Sequence[tuple[str, Mapping[str, float]]],
+        proposer: Any,
+        human_audited_item_ids: frozenset[str] = frozenset(),
+    ) -> CALTemplateBatchExecution:
+        """Execute a pinned template batch with shared run-level budgets.
+
+        Pending items are not dispatched after a resource cap is reached; they
+        receive explicit ABSTAIN records without invoking the proposer or runner.
+        """
+        if not isinstance(items, Sequence) or isinstance(items, (str, bytes)) or not items:
+            raise ValueError("TEMPLATE_BATCH_ITEMS_REQUIRED")
+        if not isinstance(human_audited_item_ids, frozenset) or any(
+            not isinstance(item, str) or not item.strip()
+            for item in human_audited_item_ids
+        ):
+            raise ValueError("HUMAN_AUDIT_ITEM_IDS_INVALID")
+        item_ids = [item[0] for item in items if isinstance(item, tuple) and len(item) == 2]
+        if len(item_ids) != len(items) or any(
+            not isinstance(item, str) or not item.strip() for item in item_ids
+        ):
+            raise ValueError("TEMPLATE_BATCH_ITEM_INVALID")
+        if len(item_ids) != len(set(item_ids)):
+            raise ValueError("TEMPLATE_BATCH_ITEM_IDS_MUST_BE_UNIQUE")
+
+        results: list[CALTemplateExecution] = []
+        for item_id, context in items:
+            if not isinstance(context, Mapping):
+                raise ValueError(f"PROPOSER_CONTEXT_INVALID:{item_id}")
+            remaining = (
+                self.controller.budgets.probes_used < self.config.max_probes
+                and self.controller.budgets.local_used < self.config.max_local
+                and self.controller.budgets.splits_used < self.config.max_splits
+            )
+            if remaining:
+                result = self.execute(
+                    item_id=item_id,
+                    context=context,
+                    proposer=proposer,
+                    human_audited=item_id in human_audited_item_ids,
+                )
+            else:
+                self.controller.budgets.budget_violation = True
+                decision = ExecutionDecision(
+                    run_id=self.config.run_id,
+                    candidate_id=item_id,
+                    verdict=CALVerdict.ABSTAIN,
+                    worst_case_dcr=None,
+                    reason_codes=("BUDGET_EXHAUSTED",),
+                    evidence_sha256=None,
+                    budget=self.controller.budgets.snapshot,
+                    retries_used=0,
+                )
+                result = CALTemplateExecution(
+                    execution=decision,
+                    artifact=create_stamped_record(
+                        self.config,
+                        decision,
+                        template_approved=self.template_approved,
+                        human_audited=False,
+                    ),
+                    tessera_gate=None,
+                )
+            results.append(result)
+
+        verdict = combine_verdicts([item.execution.verdict for item in results])
+        if self.config.run_mode.value == "shadow":
+            artifact_status = CALArtifactStatus.SHADOW_ONLY
+        elif all(
+            item.artifact.artifact_status is CALArtifactStatus.CERTIFIED
+            for item in results
+        ):
+            artifact_status = CALArtifactStatus.CERTIFIED
+        else:
+            artifact_status = CALArtifactStatus.DRAFT_UNVERIFIED
+        triage_ids = tuple(
+            item.execution.candidate_id for item in results
+            if item.execution.verdict is not CALVerdict.PASS
+        )
+        retrain_ids = tuple(
+            item.execution.candidate_id for item in results
+            if item.artifact.eligible_for_retrain
+        )
+        manifest_payload = {
+            "schema": "tessera.cal_template_batch.v1",
+            "run_id": self.config.run_id,
+            "template_id": self.config.template_id,
+            "template_version": self.config.template_version,
+            "preset_id": self.config.preset_id,
+            "run_mode": self.config.run_mode.value,
+            "verdict": verdict.value,
+            "artifact_status": artifact_status.value,
+            "items": [
+                {
+                    "item_id": item.execution.candidate_id,
+                    "verdict": item.execution.verdict.value,
+                    "artifact_status": item.artifact.artifact_status.value,
+                    "manifest_sha256": item.artifact.manifest_sha256,
+                    "reason_codes": list(item.execution.reason_codes),
+                    "eligible_for_retrain": item.artifact.eligible_for_retrain,
+                }
+                for item in results
+            ],
+        }
+        return CALTemplateBatchExecution(
+            run_id=self.config.run_id,
+            template_id=self.config.template_id,
+            template_version=self.config.template_version,
+            preset_id=self.config.preset_id,
+            verdict=verdict,
+            artifact_status=artifact_status,
+            items=tuple(results),
+            triage_item_ids=triage_ids,
+            retrain_eligible_item_ids=retrain_ids,
+            manifest_sha256=sha256_json(manifest_payload),
         )
