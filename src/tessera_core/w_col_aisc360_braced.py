@@ -313,6 +313,8 @@ def finalize_w_col_artifact(
     """Stamp artifact state; CAL PASS alone is not EoR/professional approval."""
     if run_mode not in {"shadow", "certified_pilot"}:
         return {"artifact_status": "DRAFT_UNVERIFIED", "reason": "INVALID_RUN_MODE"}
+    if type(template_approved_for_pilot) is not bool:
+        return {"artifact_status": "DRAFT_UNVERIFIED", "reason": "INVALID_PILOT_APPROVAL_STATUS"}
     if run_mode == "shadow":
         status = "SHADOW_ONLY"
     elif (
@@ -320,14 +322,17 @@ def finalize_w_col_artifact(
         and cal_evidence.get("cal_verdict") == "PASS"
         and cal_evidence.get("verified_manifest_sha256") == result.get("manifest_sha256")
         and cal_evidence.get("verified_input_sha256") == result.get("input_sha256")
-        and template_approved_for_pilot is True
     ):
-        status = "CERTIFIED"
+        # Software verification is not professional/EoR authorization.
+        # No CERTIFIED transition exists until a separately verifiable,
+        # revision-bound EoR authorization receipt is implemented.
+        status = "VERIFIED_PENDING_EOR"
     else:
         status = "DRAFT_UNVERIFIED"
     return {
         "artifact_status": status,
         "professional_approval": "PENDING",
+        "pilot_template_approved": template_approved_for_pilot,
         "cal_verdict": cal_evidence.get("cal_verdict", "ABSTAIN"),
         "template_id": TEMPLATE_ID,
         "template_version": TEMPLATE_VERSION,
