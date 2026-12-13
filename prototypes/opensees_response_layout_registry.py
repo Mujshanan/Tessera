@@ -6,7 +6,6 @@ establish engineering design demands.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
 from collections.abc import Sequence
 
@@ -15,18 +14,28 @@ class ResponseLayoutError(ValueError):
     """Raised when a native response layout is unknown or incompatible."""
 
 
-@dataclass(frozen=True)
 class ResponseLayout:
-    layout_id: str
-    solver: str
-    element_type: str
-    response_query: str
-    ndm: int
-    ndf_per_node: int
-    response_length: int
-    component_slots: tuple[str, ...]
-    interpretation_scope: str
-    validated_fixtures: tuple[str, ...]
+    __slots__ = (
+        "layout_id", "solver", "element_type", "response_query", "ndm",
+        "ndf_per_node", "response_length", "component_slots",
+        "interpretation_scope", "validated_fixtures",
+    )
+
+    def __init__(
+        self, *, layout_id, solver, element_type, response_query, ndm,
+        ndf_per_node, response_length, component_slots,
+        interpretation_scope, validated_fixtures,
+    ):
+        self.layout_id = layout_id
+        self.solver = solver
+        self.element_type = element_type
+        self.response_query = response_query
+        self.ndm = ndm
+        self.ndf_per_node = ndf_per_node
+        self.response_length = response_length
+        self.component_slots = tuple(component_slots)
+        self.interpretation_scope = interpretation_scope
+        self.validated_fixtures = tuple(validated_fixtures)
 
 
 # Deliberately narrow initial registry. The slot mapping is established only
