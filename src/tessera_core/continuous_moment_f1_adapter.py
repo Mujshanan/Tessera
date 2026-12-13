@@ -8,7 +8,7 @@ a CAL disposition; the returned SourceEvidence remains PENDING.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, is_dataclass
+from dataclasses import dataclass
 from hashlib import sha256
 import json
 import math
@@ -114,6 +114,8 @@ def _independent_ordinates(
         clipped_left, clipped_right = max(left, start), min(right, end)
         if clipped_left > cursor + tol:
             raise ContinuousMomentHandoffError("PROFILE_INTERVAL_GAP")
+        if clipped_left < cursor - tol:
+            raise ContinuousMomentHandoffError("PROFILE_INTERVAL_OVERLAP")
         if clipped_right > clipped_left:
             span = clipped_right - left
             for root in _shear_roots(interval):
