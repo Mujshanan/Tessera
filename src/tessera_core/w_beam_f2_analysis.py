@@ -222,6 +222,12 @@ class MemberF2Aggregation:
     governing_segment_id: str
     governing_demand_capacity_ratio: float
     segment_ids_in_order: tuple[str, ...]
+    analysis_identity_sha256: str
+    catalog_manifest_sha256: str
+    section_id: str
+    material_id: str
+    design_method: str
+    aggregation_input_sha256: str
     aggregation_status: str = "AGGREGATED_PENDING_INDEPENDENT_VERIFICATION"
 
 
@@ -296,10 +302,43 @@ def aggregate_member_segment_results(
         raise ValueError("UNBRACED_SEGMENTS_DO_NOT_COVER_MEMBER_SPAN")
 
     governing = max(ordered, key=lambda item: (item.demand_capacity_ratio, item.segment_id))
+    aggregation_payload = [
+        {
+            "member_id": item.member_id,
+            "segment_id": item.segment_id,
+            "start_m": item.start_m,
+            "end_m": item.end_m,
+            "required_moment_nm": item.required_moment_nm,
+            "available_moment_nm": item.available_moment_nm,
+            "demand_capacity_ratio": item.demand_capacity_ratio,
+            "ltb_branch": item.ltb_branch,
+            "input_sha256": item.input_sha256,
+            "analysis_identity_sha256": item.analysis_identity_sha256,
+            "catalog_manifest_sha256": item.catalog_manifest_sha256,
+            "section_id": item.section_id,
+            "material_id": item.material_id,
+            "design_method": item.design_method,
+            "calculation_status": item.calculation_status,
+        }
+        for item in ordered
+    ]
+    aggregation_bytes = json.dumps(
+        aggregation_payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
     return MemberF2Aggregation(
         member_id=member_id,
         segment_count=len(ordered),
         governing_segment_id=governing.segment_id,
         governing_demand_capacity_ratio=governing.demand_capacity_ratio,
         segment_ids_in_order=tuple(item.segment_id for item in ordered),
+        analysis_identity_sha256=ordered[0].analysis_identity_sha256,
+        catalog_manifest_sha256=ordered[0].catalog_manifest_sha256,
+        section_id=ordered[0].section_id,
+        material_id=ordered[0].material_id,
+        design_method=ordered[0].design_method,
+        aggregation_input_sha256=sha256(aggregation_bytes).hexdigest(),
     )
