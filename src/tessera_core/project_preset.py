@@ -53,6 +53,13 @@ class CombinedFootingPolicy(BaseModel):
     require_same_story_and_soil_zone: StrictBool
     max_axial_ratio_diff: float = Field(ge=0)
 
+    @field_validator("max_center_spacing_m", "min_center_spacing_m", "max_axial_ratio_diff")
+    @classmethod
+    def finite_footing_bounds(cls, value):
+        if not math.isfinite(value):
+            raise ValueError("footing rule values must be finite")
+        return value
+
     @model_validator(mode="after")
     def ordered_spacing(self):
         if self.min_center_spacing_m >= self.max_center_spacing_m:
@@ -164,6 +171,8 @@ def resolve_slab_family(preset: ProjectPreset, *, zone_tags: tuple[str, ...], sp
         return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("INVALID_SPAN",))
     solid_zones = set(preset.defaults.slab.solid_zone_overrides)
     default_zones = set(preset.defaults.slab.default_zone_tags)
+    if not zone_tags:
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("MISSING_SLAB_ZONE_TAG",))
     if any(not isinstance(tag, str) or not tag for tag in zone_tags) or set(zone_tags) - (solid_zones | default_zones):
         return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("UNKNOWN_OR_INVALID_SLAB_ZONE",))
     if set(zone_tags) & solid_zones:
