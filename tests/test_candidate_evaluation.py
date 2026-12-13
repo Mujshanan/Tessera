@@ -32,6 +32,7 @@ def check(params):
 def evaluate(candidate=None, **kwargs):
     args = {
         "scope_validator": lambda _proposal: True,
+        "lipschitz_validator": lambda _params, _radii, _bounds: True,
         "check_fn": check,
         "lipschitz_bounds": {"demand_kn": 0.001, "capacity_kn": 0.0},
         "limit_tau": 1.0,
@@ -159,3 +160,16 @@ def test_probe_budget_exhaustion_abstains_before_solver():
 def test_invalid_gate_configuration_abstains():
     assert evaluate(limit_tau=math.nan).verdict is TemplateVerdict.ABSTAIN
     assert evaluate(min_confidence=math.inf).verdict is TemplateVerdict.ABSTAIN
+
+
+def test_unvalidated_lipschitz_bounds_abstain():
+    result = evaluate(lipschitz_validator=lambda _p, _r, _l: False)
+    assert result.verdict is TemplateVerdict.ABSTAIN
+    assert result.retraining_bucket is RetrainingBucket.ABSTAIN_ISOLATED
+
+
+def test_lipschitz_validator_exception_abstains():
+    def broken(_params, _radii, _bounds):
+        raise RuntimeError("certificate store unavailable")
+    result = evaluate(lipschitz_validator=broken)
+    assert result.verdict is TemplateVerdict.ABSTAIN
