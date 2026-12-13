@@ -111,6 +111,10 @@ class CbMomentDiagramEvidence(StrictContractModel):
 class WSectionProperties(StrictContractModel):
     """SI section properties required by the bounded rolled-W F2 calculation."""
 
+    shape_family: Literal["W"]
+    manufacturing_process: Literal["ROLLED"]
+    symmetry: Literal["DOUBLY_SYMMETRIC"]
+    is_modified: Literal[False]
     d_m: float = Field(gt=0, allow_inf_nan=False)
     bf_m: float = Field(gt=0, allow_inf_nan=False)
     tf_m: float = Field(gt=0, allow_inf_nan=False)
@@ -129,6 +133,15 @@ class WSectionProperties(StrictContractModel):
     def validate_rolled_w_dimensions(self) -> "WSectionProperties":
         if 2.0 * self.kdes_m >= self.d_m:
             raise ValueError("KDES_MUST_BE_LESS_THAN_HALF_DEPTH")
+        if self.Zx_m3 < self.Sx_m3:
+            raise ValueError("PLASTIC_MODULUS_MUST_NOT_BE_LESS_THAN_ELASTIC_MODULUS")
+        if not math.isclose(
+            self.ho_m,
+            self.d_m - self.tf_m,
+            rel_tol=5e-3,
+            abs_tol=1e-9,
+        ):
+            raise ValueError("HO_MUST_MATCH_FLANGE_CENTROID_GEOMETRY")
         return self
 
     @property
