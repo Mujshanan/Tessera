@@ -16,18 +16,18 @@
 |---|---|---|
 | ANSI/AISC 360-22, Specification for Structural Steel Buildings, Sections B4.1, F1, F2; Table B4.1b | Governing requirements and equations | Primary source identified; controlled copy and errata review required |
 | AISC official Current Standards page | Official acquisition/download route | Official landing page identified |
-| AISC 360-22 errata page | Edition corrections | Must be checked and pinned before implementation |
+| AISC 360-22 errata page | Edition corrections | Official index currently lists January 2025 and September 2026 errata; September 2026 document contents and F2 impact have not yet been inspected, so this is a hard implementation blocker |
 | AISC 16th Edition Steel Construction Manual / Companion design examples | Independent worked-example benchmark source | Specific matching W-shape F2 benchmark not yet selected |
 | AISC Shapes Database v16.0 | Section properties | Candidate only; authorization, exact bytes, extraction and record validation pending |
 
 Official source links:
 
 - Current Standards: https://www.aisc.org/aisc/publications/current-standards/
-- AISC 360-22 errata: https://www.aisc.org/aisc/publications/revisions-and-errata/
+- AISC 360-22 errata index (lists January 2025 and September 2026 issue dates): https://www.aisc.org/aisc/publications/revisions-and-errata/\n- January 23, 2025 AISC 360-22 errata PDF: https://www.aisc.org/media/qonm4cxk/errata_360-22_1st-printing_01232025.pdf
 - AISC 360-22 announcement / standard identity: https://www.aisc.org/news/aisc-releases-new-version-of-specification-for-structural-steel-buildings-ansiaisc-360-22/
 - 16th Edition Companion: https://www.aisc.org/globalassets/aisc/university-programs/teaching-aids/first-semester-design-examples---v16.0.pdf
 
-A searchable copy of the 2022 specification was consulted to locate the clauses, but it is hosted outside the AISC domain. It is a navigation aid only, not the controlled source of record. The official AISC publication and its errata govern.
+A searchable copy of the 2022 specification was consulted to locate the clauses, but it is hosted outside the AISC domain. It is a navigation aid only, not the controlled source of record. The official AISC publication and its errata govern. The January 2025 errata list was located; its listed corrections do not identify F2. The official index also lists a September 2026 errata issue, but its document contents have not yet been obtained and reviewed. Therefore no claim is made that the F2 equations below are unaffected by the latest errata. Do not implement until the September 2026 errata has been reviewed and recorded.
 
 ## 2. Applicability decision
 
