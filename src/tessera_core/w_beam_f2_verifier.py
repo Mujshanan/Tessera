@@ -61,7 +61,7 @@ def verify_w_beam_f2(value: WBeamF2Input, claimed: dict[str, object]) -> dict[st
         cb = (12.5 * m0) / math.fsum((2.5 * m0, 3.0 * ma, 4.0 * mb, 3.0 * mc))
 
     flange_ratio = s.bf_m / (2.0 * s.tf_m)
-    web_ratio = s.web_clear_height_m / s.tw_m
+    web_ratio = s.h_b4_m / s.tw_m
     slenderness_scale = math.sqrt(e / fy)
     flange_limit = 0.38 * slenderness_scale
     web_limit = 3.76 * slenderness_scale
