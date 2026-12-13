@@ -136,6 +136,11 @@ def segment(segment_id, start, end, demand, capacity):
         demand_capacity_ratio=demand / capacity,
         ltb_branch="INELASTIC_LTB_F2_2",
         input_sha256=HASH_A,
+        analysis_identity_sha256=HASH_B,
+        catalog_manifest_sha256=HASH_A,
+        section_id="W18X50",
+        material_id="A992",
+        design_method="LRFD",
     )
 
 
@@ -185,6 +190,11 @@ def test_member_aggregation_rejects_tampered_dcr():
         demand_capacity_ratio=0.5,
         ltb_branch="INELASTIC_LTB_F2_2",
         input_sha256=HASH_A,
+        analysis_identity_sha256=HASH_B,
+        catalog_manifest_sha256=HASH_A,
+        section_id="W18X50",
+        material_id="A992",
+        design_method="LRFD",
     )
     with pytest.raises(ValueError, match="SEGMENT_DCR_DOES_NOT_MATCH_DEMAND_AND_CAPACITY"):
         aggregate_member_segment_results(
@@ -192,4 +202,32 @@ def test_member_aggregation_rejects_tampered_dcr():
             member_start_m=0.0,
             member_end_m=10.0,
             segments=[bad],
+        )
+
+
+
+def test_member_aggregation_rejects_mixed_analysis_or_design_identity():
+    first = segment("U1", 0.0, 5.0, 90.0, 100.0)
+    second = MemberSegmentDesignResult(
+        member_id="B-01",
+        segment_id="U2",
+        start_m=5.0,
+        end_m=10.0,
+        required_moment_nm=80.0,
+        available_moment_nm=100.0,
+        demand_capacity_ratio=0.8,
+        ltb_branch="INELASTIC_LTB_F2_2",
+        input_sha256=HASH_A,
+        analysis_identity_sha256="c" * 64,
+        catalog_manifest_sha256=HASH_A,
+        section_id="W18X50",
+        material_id="A992",
+        design_method="LRFD",
+    )
+    with pytest.raises(ValueError, match="SEGMENT_DESIGN_IDENTITY_MISMATCH"):
+        aggregate_member_segment_results(
+            member_id="B-01",
+            member_start_m=0.0,
+            member_end_m=10.0,
+            segments=[first, second],
         )
