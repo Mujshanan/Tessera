@@ -19,7 +19,7 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest>=8,<10"]
 ifc = ["ifcopenshell>=0.8,<0.9"]
-cal = ["movingspace @ git+https://github.com/Mujshanan/MovingSpace.git@d18f388ba643e7bc58a5b1b186c6b23bff662df2"]
+cal = ["movingspace @ git+https://github.com/Mujshanan/MovingSpace.git@0c4015d60886028e974e8e2b4c5385527a6ac4e1"]
 
 [tool.setuptools]
 package-dir = {"" = "src"}

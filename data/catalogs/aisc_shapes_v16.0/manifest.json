@@ -1,0 +1,24 @@
+{
+  "catalog_id": "aisc_shapes_database",
+  "catalog_version": "16.0",
+  "publisher": "American Institute of Steel Construction",
+  "reference_manual": "AISC Steel Construction Manual, 16th Edition",
+  "format": "xlsx",
+  "official_landing_page": "https://www.aisc.org/aisc/publications/steel-construction-manual/shapes-database-v160/",
+  "source_status": "OFFICIAL_SOURCE_IDENTIFIED_ACQUISITION_PENDING",
+  "license_status": "NOT_YET_REVIEWED_FOR_REPOSITORY_DISTRIBUTION",
+  "retrieved_at_utc": null,
+  "file_name": null,
+  "file_size_bytes": null,
+  "sha256": null,
+  "worksheet_mapping_status": "NOT_STARTED",
+  "extraction_status": "NOT_STARTED",
+  "independent_spot_check_status": "NOT_STARTED",
+  "notes": [
+    "AISC describes v16.0 as an Excel workbook containing US customary and metric section dimensions and properties consistent with the 16th Edition Steel Construction Manual.",
+    "AISC lists member pricing at USD 0 and non-member pricing at USD 100 on the official landing page.",
+    "Do not treat a third-party mirror as an authoritative source or copy its bytes into the production catalog without provenance and redistribution-rights review.",
+    "The previously circulated SHA-256 82d0ceb96a0d938ae1a6bd9637cb10a1e269225b5d668dce5b0bdc8d86013496 remains unverified and is intentionally not recorded as the catalog hash.",
+    "Promotion to VERIFIED requires the exact workbook bytes acquired through an authorized source, independent SHA-256 calculation, worksheet/column mapping, source-row traceability, and independent W18X50 spot checks in both unit systems."
+  ]
+}
