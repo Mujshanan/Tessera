@@ -512,6 +512,8 @@ class CALWColumnGate(CALStructuralGate):
             "FAIL": "VERIFICATION_FAILED",
             "ABSTAIN": "VERIFICATION_ABSTAINED",
         }.get(decision, "VERIFICATION_ABSTAINED")
+        evidence = dict(verdict.get("evidence", {}))
+        verification = evidence.get("verification", {})
         return {
             "status": status, "method": verdict.get("verifier_id"),
             "cal_verdict": decision,
@@ -523,5 +525,7 @@ class CALWColumnGate(CALStructuralGate):
             "cal_ledger_head": ledger.get("event_hash"),
             "cal_ledger_valid": ledger.get("closure_valid", ledger.get("integrity_valid", False)),
             "cal_closure_valid": ledger.get("closure_valid", False),
-            "evidence": dict(verdict.get("evidence", {})),
+            "verified_manifest_sha256": verification.get("verified_manifest_sha256"),
+            "verified_input_sha256": verification.get("verified_input_sha256"),
+            "evidence": evidence,
         }
