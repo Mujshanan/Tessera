@@ -1,0 +1,125 @@
+import math
+import pytest
+
+from prototypes.continuous_moment_envelope import (
+    LoadInterval,
+    MomentEnvelopeAbstain,
+    RecoveryProvenance,
+    recover_continuous_moment_envelope,
+)
+
+
+P = RecoveryProvenance(
+    model_fingerprint_sha256="a" * 64,
+    geometry_sha256="b" * 64,
+    load_sha256="c" * 64,
+    end_actions_sha256="d" * 64,
+    units="kN,m",
+    local_axis_id="member-local-y-positive",
+)
+
+
+def recover(intervals, *, L=4.0, v0=0.0, m0=0.0, vend=0.0, mend=0.0):
+    return recover_continuous_moment_envelope(
+        member_length=L,
+        intervals=intervals,
+        start_shear=v0,
+        start_moment=m0,
+        expected_end_shear=vend,
+        expected_end_moment=mend,
+        provenance=P,
+    )
+
+
+def test_uniform_load_cantilever_exact_envelope():
+    # q=1 kN/m, free end at x=4, fixed-end shear=4 and moment=8.
+    result = recover(
+        [LoadInterval(0.0, 4.0, (1.0,))],
+        v0=4.0, m0=0.0, vend=0.0, mend=8.0,
+    )
+    assert result.status == "ANALYTIC_EQUILIBRIUM_RECOVERY_BOUNDED"
+    assert result.maximum_absolute_moment == pytest.approx(8.0)
+    assert result.x_at_maximum == pytest.approx(4.0)
+    assert result.terminal_shear == pytest.approx(0.0)
+    assert result.terminal_moment == pytest.approx(8.0)
+
+
+def test_linear_load_finds_interior_shear_zero():
+    # q(s)=1+s on [0,2], V(0)=3; V(s)=3-s-s²/2 has positive root ~1.64575.
+    root = (-1.0 + math.sqrt(7.0)) / 1.0
+    end_v = 3.0 - 2.0 - 2.0
+    end_m = 3.0 * 2.0 - 0.5 * 2.0**2 - 2.0**3 / 6.0
+    result = recover(
+        [LoadInterval(0.0, 2.0, (1.0, 1.0))],
+        L=2.0, v0=3.0, m0=0.0, vend=end_v, mend=end_m,
+    )
+    assert any(x == pytest.approx(root) for x, _ in result.candidate_points)
+    assert result.x_at_maximum == pytest.approx(root)
+
+
+def test_piecewise_partial_span_load_and_unloaded_segment():
+    # q=0 on [0,1], q=2 on [1,3]; start actions selected for equilibrium.
+    # V(3)=0; M(3)=4. Start V=4, M=0.
+    result = recover(
+        [LoadInterval(0.0, 1.0, (0.0,)), LoadInterval(1.0, 3.0, (2.0,))],
+        L=3.0, v0=4.0, m0=0.0, vend=0.0, mend=4.0,
+    )
+    assert result.maximum_absolute_moment == pytest.approx(4.0)
+    assert result.x_at_maximum == pytest.approx(3.0)
+
+
+def test_signed_moment_reversal_checks_absolute_envelope():
+    result = recover(
+        [LoadInterval(0.0, 4.0, (0.0,))],
+        v0=-2.0, m0=3.0, vend=-2.0, mend=-5.0,
+    )
+    assert result.maximum_absolute_moment == pytest.approx(5.0)
+    assert result.signed_moment_at_maximum == pytest.approx(-5.0)
+
+
+def test_discontinuous_load_between_intervals_is_supported_by_partition():
+    # q jumps at x=2; shear/moment remain continuous.
+    result = recover(
+        [LoadInterval(0.0, 2.0, (1.0,)), LoadInterval(2.0, 4.0, (0.0,))],
+        v0=2.0, m0=0.0, vend=0.0, mend=4.0,
+    )
+    assert result.terminal_shear == pytest.approx(0.0)
+    assert result.terminal_moment == pytest.approx(4.0)
+
+
+def test_quadratic_load_abstains():
+    with pytest.raises(MomentEnvelopeAbstain, match="LOAD_POLYNOMIAL_DEGREE_UNSUPPORTED"):
+        recover([LoadInterval(0.0, 4.0, (1.0, 2.0, 3.0))])
+
+
+def test_noncontiguous_load_partition_abstains():
+    with pytest.raises(MomentEnvelopeAbstain, match="NOT_CONTIGUOUS"):
+        recover([LoadInterval(0.0, 1.0, (1.0,)), LoadInterval(1.5, 4.0, (0.0,))])
+
+
+def test_terminal_equilibrium_mismatch_abstains():
+    with pytest.raises(MomentEnvelopeAbstain, match="TERMINAL_MOMENT"):
+        recover([LoadInterval(0.0, 4.0, (1.0,))], v0=4.0, m0=0.0, vend=0.0, mend=7.0)
+
+
+def test_missing_provenance_digest_abstains():
+    bad = RecoveryProvenance("x", "b" * 64, "c" * 64, "d" * 64, "kN,m", "local-y")
+    with pytest.raises(MomentEnvelopeAbstain, match="PROVENANCE"):
+        recover_continuous_moment_envelope(
+            member_length=4.0, intervals=[LoadInterval(0.0, 4.0, (1.0,))],
+            start_shear=4.0, start_moment=0.0, expected_end_shear=0.0,
+            expected_end_moment=8.0, provenance=bad,
+        )
+
+
+def test_unsupported_formulation_abstains():
+    bad = RecoveryProvenance(
+        "a" * 64, "b" * 64, "c" * 64, "d" * 64, "kN,m", "local-y",
+        formulation_id="FORCE_BEAM_COLUMN_INTERPOLATION_UNKNOWN",
+    )
+    with pytest.raises(MomentEnvelopeAbstain, match="UNSUPPORTED_FORMULATION"):
+        recover_continuous_moment_envelope(
+            member_length=4.0, intervals=[LoadInterval(0.0, 4.0, (1.0,))],
+            start_shear=4.0, start_moment=0.0, expected_end_shear=0.0,
+            expected_end_moment=8.0, provenance=bad,
+        )
