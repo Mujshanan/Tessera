@@ -190,3 +190,29 @@ def test_audited_reference_requires_verifier_identity_and_evidence_hash():
                 "reference_evidence_sha256": "not-a-hash",
             }],
         )
+
+
+def test_metrics_digest_binds_reference_evidence_and_item_review_records():
+    first = build_pilot_metrics(
+        make_run(),
+        item_audits=[{
+            "item_id": "A",
+            "reference_audited": True,
+            "reference_verdict": TemplateVerdict.PASS,
+            "reference_verifier_id": "independent-checker-v1",
+            "reference_evidence_sha256": E,
+        }, {"item_id": "C", "review_minutes": 15}],
+    )
+    second = build_pilot_metrics(
+        make_run(),
+        item_audits=[{
+            "item_id": "A",
+            "reference_audited": True,
+            "reference_verdict": TemplateVerdict.PASS,
+            "reference_verifier_id": "independent-checker-v1",
+            "reference_evidence_sha256": "e" * 64,
+        }, {"item_id": "C", "review_minutes": 15}],
+    )
+    assert first.metrics_sha256 != second.metrics_sha256
+    assert first.values["reference_audit_records"][0]["reference_evidence_sha256"] == E
+    assert first.values["escalation_review_records"][0]["review_minutes"] == 15
