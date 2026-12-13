@@ -51,6 +51,20 @@ linear-elastic fixture. It does not establish general local-to-global
 transformation, sign conventions for other orientations, or other element
 formulations.
 
+### 2D rotated elasticBeamColumn tip-load cantilever
+
+A second live fixture rotates a 2 m cantilever by 30 degrees in the global
+plane and applies a 1 kN tip load in the geometry-derived local-y direction.
+It checks the declared 2D end-force layout by comparing local shear and
+moment magnitudes against the analytical values, then independently queries
+the global support reaction and projects its force vector onto the member's
+geometry-derived local axes.
+
+This establishes local/global parity for one explicitly declared 30-degree
+orientation and one linear-elastic element/load case. It does not establish a
+general transformation registry, arbitrary-angle coverage, reversed element
+connectivity, or other formulations.
+
 ### 2D forceBeamColumn uniformly loaded cantilever
 
 The live fixture uses a 4 m cantilever under a 1 kN/m uniform transverse load
@@ -99,19 +113,22 @@ is not independently established.
 - `tests/test_opensees_native_force_capture.py`: fake-provider contract tests
   for raw vector preservation, source identity, deterministic ordering and
   hashing, malformed responses, duplicate tags, and tamper detection.
-- `tests/test_opensees_native_force_capture_live.py`: live elasticBeamColumn
+- `tests/test_opensees_native_force_capture_live.py`: live aligned-axis elasticBeamColumn
   tip-load cantilever with analytical end-action and support-reaction checks.
+- `tests/test_opensees_native_force_capture_rotated_live.py`: live 30-degree
+  elasticBeamColumn cantilever with geometry-derived local/global reaction parity.
 - `tests/test_opensees_forcebeamcolumn_section_response_live.py`: live
   forceBeamColumn uniform-load cantilever with section-moment checks at three
   Lobatto integration points.
 
-CI run `49109318094` passed:
+CI run `49113418050` passed before the rotated-member fixture was added:
 - Python 3.12: 108 passed, 2 IFC-dependent tests skipped.
 - Python 3.13: 108 passed, 2 IFC-dependent tests skipped.
 - IFC-enabled Python 3.12: 110 passed.
 
-The support-reaction/source-to-export assertions are a new change and are
-awaiting CI execution.
+The aligned-axis support-reaction/source-to-export assertions are included in
+that successful run. The rotated-member fixture is a subsequent change and
+requires its own CI execution.
 
 ## Promotion gates
 
