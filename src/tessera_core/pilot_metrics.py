@@ -115,7 +115,10 @@ def build_pilot_metrics(
     if total == 0:
         raise ValueError("empty run has no pilot KPI denominator")
     certified = sum(row.artifact_status.value == "CERTIFIED" for row in run.artifact_rows)
-    human_review_hours = _finite_nonnegative(\n        run.telemetry.get("human_review_hours", 0.0), "human_review_hours"\n    )\n    pilot_hours = sum(hours.values()) + human_review_hours
+    human_review_hours = _finite_nonnegative(
+        run.telemetry.get("human_review_hours", 0.0), "human_review_hours"
+    )
+    pilot_hours = sum(hours.values()) + human_review_hours
     values = {
         "item_count": total,
         "coverage_rate": (total - abstains) / total,
