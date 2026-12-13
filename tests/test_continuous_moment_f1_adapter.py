@@ -114,7 +114,7 @@ def test_exact_profile_builds_f1_1_evidence_without_piecewise_linearization():
     ],
 )
 def test_identity_mismatch_abstains(field, value):
-    with pytest.raises(ContinuousMomentHandoffError, match="IDENTITY_OR_UNITS_MISMATCH"):
+    with pytest.raises(ContinuousMomentHandoffError, match="ANALYSIS_MEMBER_LOAD_AXIS_OR_UNITS_MISMATCH"):
         handoff(make_result(**{field: value}))
 
 
