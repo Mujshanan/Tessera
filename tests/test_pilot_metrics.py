@@ -72,7 +72,9 @@ def test_reference_abstain_is_unresolved_not_a_confirmed_false_feasible():
             {"item_id": "A", "reference_audited": True, "reference_verdict": TemplateVerdict.ABSTAIN, "reference_verifier_id": "independent-checker-v1", "reference_evidence_sha256": E},
         ],
     )
-    assert metrics.values["false_feasible_count"] == 1
+    assert metrics.values["false_feasible_count"] == 0
+    assert metrics.values["false_feasible_rate"] is None
+    assert metrics.values["reference_unresolved_pass_count"] == 1
 
 
 def test_escalation_review_median_and_p95_are_reported_separately():
