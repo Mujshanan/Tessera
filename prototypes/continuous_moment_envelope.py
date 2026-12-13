@@ -36,10 +36,12 @@ class LoadInterval:
 class RecoveryProvenance:
     """Caller-supplied immutable evidence identities; not authenticated here."""
 
+    model_artifact_sha256: str
     model_fingerprint_sha256: str
     geometry_sha256: str
     load_sha256: str
     end_actions_sha256: str
+    analysis_result_sha256: str
     units: str
     local_axis_id: str
     formulation_id: str = _SUPPORTED_FORMULATION
@@ -52,6 +54,8 @@ class RecoveryProvenance:
         geometry_artifact: Mapping[str, object],
         load_artifact: Mapping[str, object],
         end_actions_artifact: Mapping[str, object],
+        model_fingerprint_sha256: str,
+        analysis_result_sha256: str,
         units: str,
         local_axis_id: str,
     ) -> "RecoveryProvenance":
@@ -71,10 +75,12 @@ class RecoveryProvenance:
             for name, payload in payloads.items()
         }
         return cls(
-            model_fingerprint_sha256=hashes["model"],
+            model_artifact_sha256=hashes["model"],
+            model_fingerprint_sha256=model_fingerprint_sha256,
             geometry_sha256=hashes["geometry"],
             load_sha256=hashes["load"],
             end_actions_sha256=hashes["end_actions"],
+            analysis_result_sha256=analysis_result_sha256,
             units=units,
             local_axis_id=local_axis_id,
         )
@@ -193,10 +199,12 @@ def _validate_provenance(p: RecoveryProvenance) -> None:
     if p.formulation_id != _SUPPORTED_FORMULATION:
         raise MomentEnvelopeAbstain("UNSUPPORTED_FORMULATION")
     for name in (
+        "model_artifact_sha256",
         "model_fingerprint_sha256",
         "geometry_sha256",
         "load_sha256",
         "end_actions_sha256",
+        "analysis_result_sha256",
     ):
         value = getattr(p, name)
         if not isinstance(value, str) or not _SHA256.fullmatch(value):
