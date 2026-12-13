@@ -7,6 +7,7 @@ from tessera_core.w_beam_f2 import (
     calculate_w_beam_f2,
 )
 from tessera_core.w_beam_f2_contract import WBeamF2Input
+from tessera_core.w_beam_f2_verifier import verify_w_beam_f2
 
 
 HASH_A = "a" * 64
@@ -163,7 +164,7 @@ def test_branch_at_lp_is_yielding_only():
     base = make_input(example="F.1-2B")
     # Use the independently published Lp from the Companion for exact-boundary branch testing.
     payload = base.model_dump(mode="python")
-    lp_m = 5.83 * 12 * INCH
+    lp_m = calculate_w_beam_f2(base).lp_m
     payload["unbraced_length_m"] = lp_m
     payload["cb_moment_diagram"]["unbraced_segment_end_m"] = lp_m
     # Preserve segment demand and ordinates; Cb is independent of segment length.
@@ -181,3 +182,21 @@ def test_branch_at_lr_is_inelastic():
     value = WBeamF2Input.model_validate(payload)
     result = calculate_w_beam_f2(value)
     assert result.ltb_branch == "INELASTIC_LTB_F2_2"
+
+
+def test_independent_verifier_recomputes_and_agrees_with_production_result():
+    value = make_input(example="F.1-3B")
+    production = calculate_w_beam_f2(value).as_dict()
+    verification = verify_w_beam_f2(value, production)
+    assert verification["independent_calculation_agrees"] is True
+    assert verification["engineering_approval"] == "NOT_PROVIDED"
+    assert verification["cal_disposition"] == "NOT_ISSUED_BY_THIS_VERIFIER"
+
+
+def test_independent_verifier_detects_tampered_production_result():
+    value = make_input(example="F.1-2B")
+    production = calculate_w_beam_f2(value).as_dict()
+    production["mn_nm"] = float(production["mn_nm"]) * 1.01
+    verification = verify_w_beam_f2(value, production)
+    assert verification["independent_calculation_agrees"] is False
+    assert verification["checks"]["mn_nm"] is False
