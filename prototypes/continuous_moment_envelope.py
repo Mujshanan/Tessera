@@ -42,6 +42,11 @@ class RecoveryProvenance:
     load_sha256: str
     end_actions_sha256: str
     analysis_result_sha256: str
+    solver: str
+    solver_version: str
+    member_id: str
+    load_combination_id: str
+    moment_component: str
     units: str
     local_axis_id: str
     formulation_id: str = _SUPPORTED_FORMULATION
@@ -56,6 +61,11 @@ class RecoveryProvenance:
         end_actions_artifact: Mapping[str, object],
         model_fingerprint_sha256: str,
         analysis_result_sha256: str,
+        solver: str,
+        solver_version: str,
+        member_id: str,
+        load_combination_id: str,
+        moment_component: str,
         units: str,
         local_axis_id: str,
     ) -> "RecoveryProvenance":
@@ -81,6 +91,11 @@ class RecoveryProvenance:
             load_sha256=hashes["load"],
             end_actions_sha256=hashes["end_actions"],
             analysis_result_sha256=analysis_result_sha256,
+            solver=solver,
+            solver_version=solver_version,
+            member_id=member_id,
+            load_combination_id=load_combination_id,
+            moment_component=moment_component,
             units=units,
             local_axis_id=local_axis_id,
         )
@@ -209,8 +224,19 @@ def _validate_provenance(p: RecoveryProvenance) -> None:
         value = getattr(p, name)
         if not isinstance(value, str) or not _SHA256.fullmatch(value):
             raise MomentEnvelopeAbstain(f"PROVENANCE_{name.upper()}_INVALID")
-    if not p.units.strip() or not p.local_axis_id.strip():
-        raise MomentEnvelopeAbstain("PROVENANCE_UNITS_OR_LOCAL_AXIS_MISSING")
+    if not all(
+        isinstance(value, str) and value.strip()
+        for value in (
+            p.solver,
+            p.solver_version,
+            p.member_id,
+            p.load_combination_id,
+            p.moment_component,
+            p.units,
+            p.local_axis_id,
+        )
+    ):
+        raise MomentEnvelopeAbstain("PROVENANCE_IDENTITY_OR_UNITS_MISSING")
 
 
 def _roots_of_shear(v0: float, q0: float, q1: float, length: float) -> list[float]:
