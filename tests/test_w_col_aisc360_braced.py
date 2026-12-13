@@ -241,3 +241,90 @@ def test_aisc_v16_example_e1c_w14x132_golden_vector(method, expected_capacity_ki
         expected_capacity_kips, abs=0.5,
     )
     assert verify_w_col_result(result)["cal_verdict"] == "PASS"
+
+
+
+def test_w_column_cal_sidecar_admission_verification_and_durable_closure(tmp_path):
+    pytest.importorskip("cal")
+    from cal import AuthorizationGrant, AuthorizationService, EvidenceLedger
+    from tessera_adapters.cal_engine import CALWColumnGate
+
+    principal = "w-column-pilot"
+    authorization = AuthorizationService({
+        principal: AuthorizationGrant(
+            principal_id=principal,
+            operations=frozenset({CALWColumnGate.operation}),
+            scopes=frozenset({"execute"}),
+        )
+    })
+    ledger_path = tmp_path / "w-column-cal.sqlite"
+    gate = CALWColumnGate(
+        ledger_path,
+        authorization_service=authorization,
+        principal_id=principal,
+    )
+    data = valid_input()
+    try:
+        admission = gate.admit(
+            project_id="PROJECT-WCOL-01",
+            revision_id="REVISION-03",
+            run_id="RUN-WCOL-001",
+            w_col_input=data,
+        )
+        assert admission["status"] == "ADMITTED", admission
+        result = evaluate_w_col(data)
+        verified = gate.verify(admission=admission, result=result)
+        assert verified["cal_verdict"] == "PASS", verified
+        assert verified["cal_ledger_valid"] is True
+        assert verified["cal_closure_valid"] is True
+
+        with EvidenceLedger(ledger_path) as ledger:
+            events = ledger.replay()
+            assert ledger.verify().valid
+        admitted = [e for e in events if e.event_type == "cal.external.admitted"]
+        closed = [e for e in events if e.event_type == "cal.external.verified"]
+        assert len(admitted) == 1
+        assert len(closed) == 1
+        assert closed[0].payload["verdict"] == "PASS"
+        assert closed[0].payload["verifier_id"] == CALWColumnGate.verifier_id
+    finally:
+        gate.close()
+
+
+def test_w_column_cal_sidecar_rejects_changed_revision_identity(tmp_path):
+    pytest.importorskip("cal")
+    from cal import AuthorizationGrant, AuthorizationService
+    from tessera_adapters.cal_engine import CALWColumnGate
+
+    principal = "w-column-identity-test"
+    authorization = AuthorizationService({
+        principal: AuthorizationGrant(
+            principal_id=principal,
+            operations=frozenset({CALWColumnGate.operation}),
+            scopes=frozenset({"execute"}),
+        )
+    })
+    gate = CALWColumnGate(
+        tmp_path / "w-column-identity.sqlite",
+        authorization_service=authorization,
+        principal_id=principal,
+    )
+    data = valid_input()
+    try:
+        admission = gate.admit(
+            project_id="PROJECT-WCOL-02",
+            revision_id="REVISION-03",
+            run_id="RUN-WCOL-002",
+            w_col_input=data,
+        )
+        assert admission["status"] == "ADMITTED", admission
+        tampered_admission = dict(admission)
+        tampered_admission["revision_id"] = "REVISION-04"
+        rejected = gate.verify(
+            admission=tampered_admission,
+            result=evaluate_w_col(data),
+        )
+        assert rejected["cal_verdict"] == "ABSTAIN"
+        assert rejected["cal_closure_valid"] is False
+    finally:
+        gate.close()
