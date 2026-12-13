@@ -176,3 +176,195 @@ def verify_w_beam_f2(value: WBeamF2Input, claimed: dict[str, object]) -> dict[st
         "engineering_approval": "NOT_PROVIDED",
         "cal_disposition": "NOT_ISSUED_BY_THIS_VERIFIER",
     }
+
+
+def verify_continuous_cb_profile(
+    result: object,
+    handoff: object,
+    *,
+    analysis_identity: object,
+    member_id: str,
+    segment_id: str,
+    segment_start_m: float,
+    segment_end_m: float,
+    expected_local_axis_id: str,
+    expected_units: str,
+) -> dict[str, object]:
+    """Independently recompute exact-profile F1-1 evidence from interval data.
+
+    This path does not call the recovery result's moment_at or F1-1 methods,
+    nor the production adapter's interpolation/root helpers. It verifies
+    solver/member/load/axis identity, profile coverage, the four F1-1 values,
+    and the canonical profile evidence digest. It is calculation evidence,
+    not source authentication or engineering approval.
+    """
+    provenance = getattr(result, "provenance", None)
+    if provenance is None:
+        raise WBeamF2VerificationError("CONTINUOUS_PROFILE_PROVENANCE_MISSING")
+    identity_tuple = (
+        getattr(provenance, "solver", None),
+        getattr(provenance, "solver_version", None),
+        getattr(provenance, "model_fingerprint_sha256", None),
+        getattr(provenance, "analysis_result_sha256", None),
+        getattr(provenance, "load_combination_id", None),
+        getattr(provenance, "member_id", None),
+        getattr(provenance, "moment_component", None),
+        getattr(provenance, "units", None),
+        getattr(provenance, "local_axis_id", None),
+    )
+    expected_tuple = (
+        getattr(analysis_identity, "solver", None),
+        getattr(analysis_identity, "solver_version", None),
+        getattr(analysis_identity, "model_fingerprint_sha256", None),
+        getattr(analysis_identity, "result_sha256", None),
+        getattr(analysis_identity, "load_combination_id", None),
+        member_id,
+        "LOCAL_MAJOR_AXIS_MX",
+        expected_units,
+        expected_local_axis_id,
+    )
+    if identity_tuple != expected_tuple:
+        raise WBeamF2VerificationError("CONTINUOUS_PROFILE_IDENTITY_MISMATCH")
+    if expected_units not in ("N,m", "kN,m"):
+        raise WBeamF2VerificationError("CONTINUOUS_PROFILE_UNITS_UNSUPPORTED")
+    a, b = float(segment_start_m), float(segment_end_m)
+    if not (math.isfinite(a) and math.isfinite(b) and 0.0 <= a < b):
+        raise WBeamF2VerificationError("CONTINUOUS_PROFILE_SEGMENT_INVALID")
+
+    intervals = tuple(getattr(result, "moment_intervals", ()))
+    if not intervals:
+        raise WBeamF2VerificationError("CONTINUOUS_PROFILE_INTERVALS_EMPTY")
+
+    def number(obj: object, field: str) -> float:
+        value = getattr(obj, field)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+            raise WBeamF2VerificationError("CONTINUOUS_PROFILE_NONFINITE_OR_NONNUMERIC")
+        return float(value)
+
+    def m_at(interval: object, x: float) -> float:
+        s = x - number(interval, "x_start")
+        return (
+            number(interval, "start_moment")
+            + number(interval, "start_shear") * s
+            - 0.5 * number(interval, "q0") * s * s
+            - number(interval, "q1") * s * s * s / 6.0
+        )
+
+    def m_at_x(x: float) -> float:
+        for interval in intervals:
+            if number(interval, "x_start") <= x <= number(interval, "x_end"):
+                return m_at(interval, x)
+        raise WBeamF2VerificationError("CONTINUOUS_PROFILE_QUERY_NOT_COVERED")
+
+    cursor = a
+    extrema = [abs(m_at_x(a)), abs(m_at_x(b))]
+    for interval in intervals:
+        x0, x1 = number(interval, "x_start"), number(interval, "x_end")
+        if x1 <= a or x0 >= b:
+            continue
+        left, right = max(a, x0), min(b, x1)
+        if left > cursor + 1e-9:
+            raise WBeamF2VerificationError("CONTINUOUS_PROFILE_GAP")
+        if left < cursor - 1e-9:
+            raise WBeamF2VerificationError("CONTINUOUS_PROFILE_OVERLAP")
+        v0, q0, q1 = (
+            number(interval, "start_shear"),
+            number(interval, "q0"),
+            number(interval, "q1"),
+        )
+        # Solve V(s)=v0-q0*s-q1*s^2/2 independently of the recovery module.
+        aa, bb, cc = -0.5 * q1, -q0, v0
+        roots: tuple[float, ...]
+        if abs(aa) < 1e-14:
+            roots = () if abs(bb) < 1e-14 else (-cc / bb,)
+        else:
+            disc = bb * bb - 4.0 * aa * cc
+            roots = () if disc < 0.0 else (
+                (-bb - math.sqrt(disc)) / (2.0 * aa),
+                (-bb + math.sqrt(disc)) / (2.0 * aa),
+            )
+        for root in roots:
+            x = x0 + root
+            if left + 1e-9 < x < right - 1e-9:
+                extrema.append(abs(m_at(interval, x)))
+        cursor = max(cursor, right)
+    if cursor < b - 1e-9:
+        raise WBeamF2VerificationError("CONTINUOUS_PROFILE_SEGMENT_NOT_COVERED")
+
+    length = b - a
+    raw_values = (
+        max(extrema),
+        abs(m_at_x(a + 0.25 * length)),
+        abs(m_at_x(a + 0.50 * length)),
+        abs(m_at_x(a + 0.75 * length)),
+    )
+    scale = 1000.0 if expected_units == "kN,m" else 1.0
+    expected_values = tuple(value * scale for value in raw_values)
+    cb = getattr(handoff, "cb_evidence")
+    claimed_values = (
+        cb.m_max_abs_nm,
+        cb.m_quarter_abs_nm,
+        cb.m_midspan_abs_nm,
+        cb.m_three_quarter_abs_nm,
+    )
+    numeric_checks = {
+        name: isinstance(actual, (int, float))
+        and math.isclose(float(actual), expected, rel_tol=1e-9, abs_tol=1e-10)
+        for name, actual, expected in zip(
+            ("m_max", "m_quarter", "m_midspan", "m_three_quarter"),
+            claimed_values,
+            expected_values,
+        )
+    }
+    identity_checks = {
+        "source_result_sha256": cb.source_result_sha256 == analysis_identity.result_sha256,
+        "segment_id": cb.segment_id == segment_id,
+        "segment_start": math.isclose(cb.unbraced_segment_start_m, a, rel_tol=0.0, abs_tol=1e-12),
+        "segment_end": math.isclose(cb.unbraced_segment_end_m, b, rel_tol=0.0, abs_tol=1e-12),
+    }
+    profile = {
+        "schema": "tessera.continuous_moment_profile.v1",
+        "member_length_m": number(result, "member_length"),
+        "identity": {
+            name: getattr(provenance, name)
+            for name in (
+                "model_artifact_sha256", "model_fingerprint_sha256",
+                "geometry_sha256", "load_sha256", "end_actions_sha256",
+                "analysis_result_sha256", "solver", "solver_version",
+                "member_id", "load_combination_id", "moment_component",
+                "units", "local_axis_id", "formulation_id",
+            )
+        },
+        "intervals": [
+            {
+                "x_start": number(item, "x_start"),
+                "x_end": number(item, "x_end"),
+                "start_shear": number(item, "start_shear"),
+                "start_moment": number(item, "start_moment"),
+                "q0": number(item, "q0"),
+                "q1": number(item, "q1"),
+            }
+            for item in intervals
+        ],
+    }
+    profile["segment"] = {"id": segment_id, "start_m": a, "end_m": b}
+    raw = json.dumps(
+        profile, sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+    digest = hashlib.sha256(raw).hexdigest()
+    digest_checks = {
+        "profile_sha256": getattr(handoff, "profile_sha256", None) == digest,
+        "source_evidence_sha256": getattr(
+            getattr(handoff, "profile_evidence", None), "source_sha256", None
+        ) == digest,
+    }
+    checks = {**numeric_checks, **identity_checks, **digest_checks}
+    agrees = all(checks.values())
+    return {
+        "verifier": "CONTINUOUS_MOMENT_PROFILE_INDEPENDENT_001",
+        "independent_profile_agrees": agrees,
+        "status": "EXACT_PROFILE_VERIFIED" if agrees else "EXACT_PROFILE_DISAGREEMENT",
+        "checks": checks,
+        "engineering_approval": "NOT_PROVIDED",
+        "cal_disposition": "NOT_ISSUED_BY_THIS_VERIFIER",
+    }
