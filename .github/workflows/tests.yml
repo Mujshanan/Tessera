@@ -5,6 +5,7 @@ on:
     branches: ["main", "milestone-1/**", "milestone-2/**", "feat/poc-*"]
   pull_request:
     branches: ["main", "milestone-1/**", "milestone-2/**", "feat/poc-*"]
+  workflow_dispatch:
 
 jobs:
   test:
