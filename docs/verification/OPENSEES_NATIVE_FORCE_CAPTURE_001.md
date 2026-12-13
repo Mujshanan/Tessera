@@ -150,6 +150,11 @@ is not independently established.
   resolution, unsupported-context rejection, and sign-preserving slot mapping.
 - `tests/test_opensees_capture_layout_adapter.py`: opt-in adapter mapping,
   raw-vector preservation, artifact re-hashing, and fail-closed context checks.
+- `tests/test_opensees_capture_layout_adapter_live.py`: live adapter checks for
+  aligned and 30-degree rotated cantilevers.
+- `tests/test_opensees_capture_layout_adapter_reversed_connectivity_live.py`:
+  live cantilever with element i/j connectivity reversed relative to global X;
+  CI validation pending.
 - `tests/test_opensees_forcebeamcolumn_section_response_live.py`: live
   forceBeamColumn uniform-load cantilever with section-moment checks at three
   Lobatto integration points.
@@ -160,9 +165,10 @@ CI run `49114215963` passed after the initial registry was added:
 - IFC-enabled Python 3.12: regression suite passed.
 
 The registry-backed adapter and its fake-provider tests were added after that run.
-A separate live-adapter test now exercises the adapter against both the aligned
-and 30-degree rotated OpenSeesPy cantilever fixtures. The new live-adapter test
-requires a fresh CI execution.
+CI run `49115357486` passed the live adapter tests against aligned and 30-degree
+rotated OpenSeesPy cantilevers on Python 3.12, Python 3.13, and IFC-enabled
+Python 3.12. A reversed-connectivity live fixture was then added and requires
+its own fresh CI execution.
 
 ## Promotion gates
 
