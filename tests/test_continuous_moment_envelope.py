@@ -5,6 +5,7 @@ from prototypes.continuous_moment_envelope import (
     LoadInterval,
     MomentEnvelopeAbstain,
     RecoveryProvenance,
+    canonical_artifact_sha256,
     recover_continuous_moment_envelope,
 )
 
@@ -123,3 +124,38 @@ def test_unsupported_formulation_abstains():
             start_shear=4.0, start_moment=0.0, expected_end_shear=0.0,
             expected_end_moment=8.0, provenance=bad,
         )
+
+
+
+def test_artifact_hashes_are_canonical_and_content_sensitive():
+    first = {"artifact_type": "MEMBER_LOAD", "member_id": "B1", "q": [1.0, 0.0]}
+    reordered = {"q": [1.0, 0.0], "member_id": "B1", "artifact_type": "MEMBER_LOAD"}
+    changed = {"artifact_type": "MEMBER_LOAD", "member_id": "B1", "q": [2.0, 0.0]}
+    assert canonical_artifact_sha256(first) == canonical_artifact_sha256(reordered)
+    assert canonical_artifact_sha256(first) != canonical_artifact_sha256(changed)
+
+
+def test_provenance_factory_hashes_four_artifact_payloads():
+    provenance = RecoveryProvenance.from_artifacts(
+        model_artifact={"artifact_type": "ANALYSIS_MODEL", "solver": "OpenSeesPy"},
+        geometry_artifact={"artifact_type": "MEMBER_GEOMETRY", "member_id": "B1", "length_m": 4.0},
+        load_artifact={"artifact_type": "MEMBER_LOAD", "member_id": "B1", "q_kn_m": 1.0},
+        end_actions_artifact={"artifact_type": "END_ACTIONS", "member_id": "B1", "vi": 4.0, "mi": 0.0, "vj": 0.0, "mj": 8.0},
+        units="kN,m",
+        local_axis_id="member-local-y-positive",
+    )
+    for digest in (
+        provenance.model_fingerprint_sha256,
+        provenance.geometry_sha256,
+        provenance.load_sha256,
+        provenance.end_actions_sha256,
+    ):
+        assert len(digest) == 64
+        assert int(digest, 16) >= 0
+
+
+def test_non_json_or_nonfinite_artifact_abstains():
+    with pytest.raises(MomentEnvelopeAbstain, match="NOT_CANONICAL_JSON"):
+        canonical_artifact_sha256({"q": float("nan")})
+    with pytest.raises(MomentEnvelopeAbstain, match="NOT_CANONICAL_JSON"):
+        canonical_artifact_sha256({"bad": object()})
