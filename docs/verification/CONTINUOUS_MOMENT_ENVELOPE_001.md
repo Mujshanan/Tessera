@@ -137,3 +137,16 @@ analysis identity; callers must not fill them from an unrelated project-level
 default. A mismatch in any identity field is a handoff rejection. The recovery
 module still does not authenticate the upstream source or certify the solver
 result.
+
+
+## Latest CI after complete provenance identity binding
+
+Workflow [49164953155](https://github.com/Mujshanan/Tessera/actions/runs/49164953155)
+passed all three jobs on commit
+`83eaa43b9b3c1148584f31a4d96dbc07a318dcd8`:
+
+- Python 3.12: 110 passed, 2 skipped.
+- Python 3.13: 110 passed, 2 skipped.
+- IFC-enabled Python 3.12: 112 passed.
+
+The added checks require nonempty solver/version/member/load-combination/moment-component/units/local-axis identity fields in addition to the six distinct SHA-256 digests. This validates the schema and unit tests only; upstream artifact extraction and authenticity remain external gates.
