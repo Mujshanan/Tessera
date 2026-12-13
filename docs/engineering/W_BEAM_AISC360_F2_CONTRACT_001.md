@@ -119,7 +119,7 @@ The branch now contains:
 - a parser for a hash-checked, versioned normalized piecewise-linear moment-diagram artifact; and
 - a member-level segment aggregator that checks complete span coverage and common analysis/catalog/section/material/design-method identity.
 
-The normalized-diagram parser is not a native OpenSeesPy result-file parser or exporter. A solver-specific exporter and independent source-to-normalized parity check are still required. The arithmetic verifier does not independently inspect native solver output. The aggregator does not prove the physical adequacy of the bracing system or issue a CAL verdict. All these prototypes remain fail-closed and pending independent engineering/software review.
+The normalized-diagram parser is not a native OpenSeesPy result-file parser or exporter. A solver-specific exporter and independent source-to-normalized parity check are still required. Its current `PIECEWISE_LINEAR` envelope is exact only for genuinely piecewise-linear moment functions; curved within-element diagrams, including typical distributed-load cases, must ABSTAIN until a piecewise-polynomial representation and extrema solver are implemented. The arithmetic verifier does not independently inspect native solver output. The aggregator does not prove the physical adequacy of the bracing system or issue a CAL verdict. All these prototypes remain fail-closed and pending independent engineering/software review.
 
 ## 6. Independent verification contract
 
