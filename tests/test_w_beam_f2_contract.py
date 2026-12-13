@@ -13,6 +13,21 @@ HASH_A = "a" * 64
 HASH_B = "b" * 64
 
 
+def cb_evidence(**overrides):
+    data = {
+        "source_result_sha256": HASH_B,
+        "unbraced_segment_start_m": 0.0,
+        "unbraced_segment_end_m": 4.0,
+        "m_max_abs_nm": 250e3,
+        "m_quarter_abs_nm": 200e3,
+        "m_midspan_abs_nm": 150e3,
+        "m_three_quarter_abs_nm": 200e3,
+        "derivation_method": "AISC_F1_1_FROM_ANALYSIS_MOMENT_DIAGRAM",
+    }
+    data.update(overrides)
+    return data
+
+
 def valid_input(**overrides):
     data = {
         "template_id": "w_beam_aisc360_f2",
@@ -31,16 +46,16 @@ def valid_input(**overrides):
         "design_method": "LRFD",
         "bending_axis": "major_x",
         "unbraced_length_m": 4.0,
-        "cb": 1.0,
+        "cb_moment_diagram": cb_evidence(),
         "mu_nm": 250e3,
         "ma_nm": None,
         "moment_diagram_evidence": {
-            "source_sha256": HASH_A,
+            "source_sha256": HASH_B,
             "description": "Moment diagram from identified analysis run.",
             "reviewer_disposition": "ACCEPTED",
         },
         "restraint_evidence": {
-            "source_sha256": HASH_B,
+            "source_sha256": HASH_A,
             "description": "Bracing and restraint assumptions recorded for review.",
             "reviewer_disposition": "ACCEPTED",
         },
@@ -59,6 +74,9 @@ def valid_input(**overrides):
 def test_valid_lrfd_input_is_accepted_and_hash_is_stable():
     value = WBeamF2Input.model_validate(valid_input())
     assert value.design_method == "LRFD"
+    assert value.cb_moment_diagram.cb_factor == pytest.approx(
+        12.5 * 250e3 / (2.5 * 250e3 + 3 * 200e3 + 4 * 150e3 + 3 * 200e3)
+    )
     assert len(canonical_input_sha256(value)) == 64
     assert canonical_input_sha256(value) == canonical_input_sha256(value)
 
@@ -72,6 +90,20 @@ def test_valid_asd_input_requires_ma_instead_of_mu():
     value = WBeamF2Input.model_validate(data)
     assert value.design_method == "ASD"
     assert value.ma_nm == 180e3
+
+
+@pytest.mark.parametrize(
+    ("design_method", "mu_nm", "ma_nm"),
+    [
+        ("LRFD", 0.0, None),
+        ("ASD", None, 0.0),
+    ],
+)
+def test_zero_method_specific_demand_is_valid(design_method, mu_nm, ma_nm):
+    value = WBeamF2Input.model_validate(
+        valid_input(design_method=design_method, mu_nm=mu_nm, ma_nm=ma_nm)
+    )
+    assert (value.mu_nm if design_method == "LRFD" else value.ma_nm) == 0.0
 
 
 @pytest.mark.parametrize(
@@ -95,17 +127,41 @@ def test_design_method_and_demand_must_match(patch):
         ("catalog_manifest_sha256", "A" * 64),
         ("unbraced_length_m", 0.0),
         ("unbraced_length_m", -1.0),
-        ("cb", 0.0),
         ("fy_pa", float("inf")),
         ("elastic_modulus_pa", float("nan")),
         ("bending_axis", "minor_y"),
         ("code_edition", "AISC 360-16"),
         ("template_version", "9.9.9"),
+        ("mu_nm", -1.0),
     ],
 )
 def test_invalid_identity_or_physical_values_are_rejected(field, value):
     with pytest.raises(ValidationError):
         WBeamF2Input.model_validate(valid_input(**{field: value}))
+
+
+def test_cb_evidence_must_bind_to_the_analysis_result_hash():
+    with pytest.raises(ValidationError, match="CB_DIAGRAM_HASH_MUST_MATCH_ANALYSIS_RESULT_HASH"):
+        WBeamF2Input.model_validate(
+            valid_input(cb_moment_diagram=cb_evidence(source_result_sha256=HASH_A))
+        )
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"unbraced_segment_start_m": 4.0, "unbraced_segment_end_m": 4.0},
+        {"m_max_abs_nm": 100e3},
+        {"m_max_abs_nm": 0.0, "m_quarter_abs_nm": 0.0,
+         "m_midspan_abs_nm": 0.0, "m_three_quarter_abs_nm": 0.0},
+        {"source_result_sha256": "bad-hash"},
+    ],
+)
+def test_invalid_cb_diagram_provenance_is_rejected(patch):
+    with pytest.raises(ValidationError):
+        WBeamF2Input.model_validate(
+            valid_input(cb_moment_diagram=cb_evidence(**patch))
+        )
 
 
 def test_unknown_fields_are_rejected():
@@ -146,5 +202,12 @@ def test_canonical_hash_changes_when_run_identity_changes():
 def test_canonical_hash_changes_when_catalog_identity_changes():
     first = WBeamF2Input.model_validate(valid_input())
     changed = valid_input(catalog_manifest_sha256=HASH_B)
+    second = WBeamF2Input.model_validate(changed)
+    assert canonical_input_sha256(first) != canonical_input_sha256(second)
+
+
+def test_canonical_hash_changes_when_cb_evidence_changes():
+    first = WBeamF2Input.model_validate(valid_input())
+    changed = valid_input(cb_moment_diagram=cb_evidence(m_midspan_abs_nm=100e3))
     second = WBeamF2Input.model_validate(changed)
     assert canonical_input_sha256(first) != canonical_input_sha256(second)
