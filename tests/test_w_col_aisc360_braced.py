@@ -123,19 +123,36 @@ def test_independent_verifier_rejects_forged_dcr_interval_even_with_rehashed_man
     assert verify_w_col_result(changed)["cal_verdict"] == "ABSTAIN"
 
 
-def test_certification_requires_pass_cal_and_pilot_approval():
+def test_cal_verified_artifact_remains_pending_eor_even_when_pilot_template_is_approved():
     result = evaluate_w_col(valid_input())
     cal = verify_w_col_result(result)
-    assert finalize_w_col_artifact(
+    pending = finalize_w_col_artifact(
         result, cal, run_mode="certified_pilot",
         template_approved_for_pilot=False,
-    )["artifact_status"] == "DRAFT_UNVERIFIED"
+    )
+    assert pending["artifact_status"] == "VERIFIED_PENDING_EOR"
+    assert pending["professional_approval"] == "PENDING"
+    assert pending["pilot_template_approved"] is False
+
     approved = finalize_w_col_artifact(
         result, cal, run_mode="certified_pilot",
         template_approved_for_pilot=True,
     )
-    assert approved["artifact_status"] == "CERTIFIED"
+    assert approved["artifact_status"] == "VERIFIED_PENDING_EOR"
     assert approved["professional_approval"] == "PENDING"
+    assert approved["pilot_template_approved"] is True
+
+
+def test_invalid_pilot_approval_type_fails_closed():
+    result = evaluate_w_col(valid_input())
+    cal = verify_w_col_result(result)
+    for invalid in ("true", 1, None):
+        status = finalize_w_col_artifact(
+            result, cal, run_mode="certified_pilot",
+            template_approved_for_pilot=invalid,
+        )
+        assert status["artifact_status"] == "DRAFT_UNVERIFIED"
+        assert status["reason"] == "INVALID_PILOT_APPROVAL_STATUS"
 
 
 def test_shadow_never_certifies():
