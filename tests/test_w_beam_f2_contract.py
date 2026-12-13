@@ -42,8 +42,33 @@ def valid_input(**overrides):
         "section_catalog_record_id": "aisc-v16:W14X90:US",
         "catalog_manifest_sha256": HASH_A,
         "material_id": "A992",
+        "material_standard": "ASTM A992/A992M",
+        "material_grade": "50",
         "fy_pa": 345e6,
         "elastic_modulus_pa": 200e9,
+        "material_evidence": {
+            "source_sha256": HASH_A,
+            "description": "Accepted mill certificate for ASTM A992/A992M Grade 50.",
+            "reviewer_disposition": "ACCEPTED",
+        },
+        "section_properties": {
+            "bf_m": 0.1905,
+            "tf_m": 0.01448,
+            "tw_m": 0.00953,
+            "web_clear_height_m": 0.4115,
+            "ho_m": 0.44196,
+            "Zx_m3": 0.001655,
+            "Sx_m3": 0.001457,
+            "ry_m": 0.04191,
+            "Iy_m4": 1.66e-5,
+            "Cw_m6": 2.9e-7,
+            "J_m4": 5.16e-7,
+            "evidence": {
+                "source_sha256": HASH_A,
+                "description": "Illustrative section property record for contract tests only.",
+                "reviewer_disposition": "ACCEPTED",
+            },
+        },
         "design_method": "LRFD",
         "bending_axis": "major_x",
         "unbraced_length_m": 4.0,
@@ -102,7 +127,12 @@ def test_valid_asd_input_requires_ma_instead_of_mu():
 )
 def test_zero_method_specific_demand_is_valid(design_method, mu_nm, ma_nm):
     value = WBeamF2Input.model_validate(
-        valid_input(design_method=design_method, mu_nm=mu_nm, ma_nm=ma_nm)
+        valid_input(
+            design_method=design_method,
+            mu_nm=mu_nm,
+            ma_nm=ma_nm,
+            cb_moment_diagram=None if (mu_nm == 0.0 or ma_nm == 0.0) else cb_evidence(),
+        )
     )
     assert (value.mu_nm if design_method == "LRFD" else value.ma_nm) == 0.0
 
@@ -139,6 +169,18 @@ def test_design_method_and_demand_must_match(patch):
 def test_invalid_identity_or_physical_values_are_rejected(field, value):
     with pytest.raises(ValidationError):
         WBeamF2Input.model_validate(valid_input(**{field: value}))
+
+
+def test_nonzero_demand_must_match_segment_moment_diagram_maximum():
+    with pytest.raises(ValidationError, match="SEGMENT_DEMAND_MUST_MATCH_MOMENT_DIAGRAM_MAXIMUM"):
+        WBeamF2Input.model_validate(
+            valid_input(cb_moment_diagram=cb_evidence(m_max_abs_nm=200e3))
+        )
+
+
+def test_nonzero_demand_requires_cb_diagram_evidence():
+    with pytest.raises(ValidationError, match="NONZERO_DEMAND_REQUIRES_Cb_DIAGRAM"):
+        WBeamF2Input.model_validate(valid_input(cb_moment_diagram=None))
 
 
 def test_cb_evidence_must_bind_to_the_analysis_result_hash():
