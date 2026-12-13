@@ -255,7 +255,16 @@ class CALStructuralGate:
             "cal_binding_hash": response["binding_hash"],
             "cal_ledger_valid": True, "cal_ledger_head": response["ledger"]["event_hash"],
             "cal_manifest_hash": attestation["manifest_hash"],
+            # Preserve the complete admitted identity for the verification phase.
+            "project_id": project_id,
+            "revision_id": revision_id,
             "run_id": run_id,
+            "external_system": "OpenSeesPy",
+            "adapter_id": _ADAPTER_ID,
+            "adapter_version": _ADAPTER_VERSION,
+            "operation": _OPERATION,
+            "input_hash": input_hash,
+            "model_fingerprint": model_fingerprint,
         }
 
     def verify(
@@ -281,8 +290,15 @@ class CALStructuralGate:
                 "admission_id": admission["cal_admission_id"],
                 "binding_hash": admission["cal_binding_hash"],
                 "execution_result": {
-                    "external_system": "OpenSeesPy", "adapter_id": _ADAPTER_ID,
+                    "project_id": admission["project_id"],
+                    "revision_id": admission["revision_id"],
                     "run_id": admission["run_id"],
+                    "external_system": admission["external_system"],
+                    "adapter_id": admission["adapter_id"],
+                    "adapter_version": admission["adapter_version"],
+                    "operation": admission["operation"],
+                    "input_hash": admission["input_hash"],
+                    "model_fingerprint": admission["model_fingerprint"],
                     "status": "SUCCEEDED" if solver_succeeded else "FAILED",
                     "return_code": 0 if solver_succeeded else 1,
                     "output": output,
