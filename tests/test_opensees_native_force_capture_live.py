@@ -1,0 +1,43 @@
+def test_live_openseespy_elastic_beam_column_local_force_capture():
+    import openseespy.opensees as ops
+
+    ops.wipe()
+    try:
+        ops.model("basic", "-ndm", 2, "-ndf", 3)
+        ops.node(1, 0.0, 0.0)
+        ops.node(2, 2.0, 0.0)
+        ops.fix(1, 1, 1, 1)
+        ops.geomTransf("Linear", 1)
+        ops.element("elasticBeamColumn", 21, 1, 2, 0.01, 200e9, 1.0e-5, 1)
+        ops.timeSeries("Linear", 1)
+        ops.pattern("Plain", 1, 1)
+        ops.load(2, 0.0, -1000.0, 0.0)
+        ops.constraints("Transformation")
+        ops.numberer("RCM")
+        ops.system("BandGeneral")
+        ops.test("NormDispIncr", 1e-12, 20)
+        ops.algorithm("Linear")
+        ops.integrator("LoadControl", 1.0)
+        ops.analysis("Static")
+        assert ops.analyze(1) == 0
+
+        artifact = MODULE.capture_local_force_responses(
+            ops,
+            solver_version="3.8.0.0",
+            analysis_result_sha256="c" * 64,
+            model_fingerprint_sha256="d" * 64,
+            load_case_id="CANTILEVER-TIP-LOAD",
+            units={"force": "N", "length": "m", "moment": "N*m"},
+            elements=[{
+                "element_tag": 21,
+                "element_type": "elasticBeamColumn",
+                "response_length": 6,
+                "response_layout_id": "OPENSEES-ELASTICBEAMCOLUMN-2D-LOCALFORCE-0.1",
+                "local_axes_id": "GLOBAL-X-ALIGNED-LOCAL-X-0.1",
+            }],
+        )
+
+        assert len(artifact["elements"][0]["raw_response"]) == 6
+        assert MODULE.verify_capture_artifact(artifact)
+    finally:
+        ops.wipe()
