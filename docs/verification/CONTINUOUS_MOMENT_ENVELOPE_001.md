@@ -1,6 +1,6 @@
 # Continuous Moment Envelope Recovery 001
 
-**Status:** Bounded prototype; regression CI passed on Python 3.12, Python 3.13 and IFC-enabled Python 3.12 (workflow `49120975896`). Independent source-evidence binding remains pending.  
+**Status:** Bounded prototype; regression CI passed on Python 3.12, Python 3.13 and IFC-enabled Python 3.12 (workflow `49121192765`). Canonical content hashing is implemented; upstream source extraction/authentication and F2 integration remain pending.  
 **Scope:** Straight 2D Euler-Bernoulli member equilibrium under piecewise-constant
 or piecewise-linear distributed transverse loading.
 
@@ -83,3 +83,15 @@ terminal actions. The passing run is on commit
 The content-addressing helper has focused tests for key-order invariance,
 payload sensitivity, and rejection of non-JSON/non-finite values. It does not
 replace source authentication or analysis-result linkage.
+
+
+## Latest validation after content-addressed evidence helper
+
+Workflow [49121192765](https://github.com/Mujshanan/Tessera/actions/runs/49121192765)
+passed all jobs on commit `a50623249f88997ef9b35a6a8825e9fadf536346`:
+
+- Python 3.12: 106 passed, 2 skipped.
+- Python 3.13: 106 passed, 2 skipped.
+- IFC-enabled Python 3.12: 108 passed.
+
+The canonical evidence hashing tests are included in these totals.
