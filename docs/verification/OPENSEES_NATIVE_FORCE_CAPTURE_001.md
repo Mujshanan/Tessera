@@ -159,8 +159,10 @@ CI run `49114215963` passed after the initial registry was added:
 - Python 3.13: regression suite passed.
 - IFC-enabled Python 3.12: regression suite passed.
 
-The registry-backed adapter and its tests were added after that run and
-require a fresh CI execution.
+The registry-backed adapter and its fake-provider tests were added after that run.
+A separate live-adapter test now exercises the adapter against both the aligned
+and 30-degree rotated OpenSeesPy cantilever fixtures. The new live-adapter test
+requires a fresh CI execution.
 
 ## Promotion gates
 
