@@ -19,6 +19,7 @@ PRESET = {
     "defaults": {
         "slab": {
             "default_type": "ribbed",
+            "default_zone_tags": ["typical_bay"],
             "solid_zone_overrides": [
                 "wet_areas_and_toilets",
                 "stair_and_elevator_cores",
@@ -64,7 +65,7 @@ def preset():
 
 
 def test_typical_slab_uses_explicit_project_default():
-    decision = resolve_slab_family(preset(), zone_tags=(), span_m=5.2)
+    decision = resolve_slab_family(preset(), zone_tags=("typical_bay",), span_m=5.2)
     assert decision.disposition is PolicyDisposition.ROUTE
     assert decision.template_family == "ribbed"
 
