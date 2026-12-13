@@ -20,6 +20,25 @@ jobs:
       - name: Run focused W-beam F2 tests
         run: python -m pytest -q tests/test_w_beam_f2_contract.py tests/test_w_beam_f2.py tests/test_w_beam_f2_analysis.py
 
+
+  w-column-base-diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 68e7e7b0c3eda6ba9631dc11e45427581f57c3ba
+          path: base
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install base-branch package and test dependencies
+        working-directory: base
+        run: python -m pip install -e ".[test,cal]"
+      - name: Re-run W-column admission tests on the exact PR base commit
+        working-directory: base
+        run: python -m pytest -q tests/test_w_col_aisc360_braced.py
+
   test:
     runs-on: ubuntu-latest
     strategy:
