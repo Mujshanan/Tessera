@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -7,6 +8,7 @@ from tessera_core.continuous_moment_f1_adapter import (
     build_continuous_cb_handoff,
 )
 from tessera_core.w_beam_f2_contract import AnalysisIdentity
+from tessera_core.w_beam_f2_verifier import verify_continuous_cb_profile
 
 
 H_MODEL = "a" * 64
@@ -157,3 +159,25 @@ def test_kilonewton_metre_profile_is_converted_to_newton_metres():
     )
     assert handoff_result.cb_evidence.m_max_abs_nm == pytest.approx(8000.0)
     assert handoff_result.cb_evidence.m_quarter_abs_nm == pytest.approx(3500.0)
+
+
+
+def test_independent_verifier_rejects_tampered_cb_ordinate():
+    result = make_result()
+    good = handoff(result)
+    tampered_cb = good.cb_evidence.model_copy(update={"m_max_abs_nm": 7.0})
+    tampered = replace(good, cb_evidence=tampered_cb)
+    report = verify_continuous_cb_profile(
+        result,
+        tampered,
+        analysis_identity=identity(),
+        member_id="B-01",
+        segment_id="B-01-U1",
+        segment_start_m=0.0,
+        segment_end_m=4.0,
+        expected_local_axis_id="member-local-y-positive",
+        expected_units="N,m",
+    )
+    assert report["independent_profile_agrees"] is False
+    assert report["checks"]["m_max"] is False
+    assert report["engineering_approval"] == "NOT_PROVIDED"
