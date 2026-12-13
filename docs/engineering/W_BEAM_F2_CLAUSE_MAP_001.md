@@ -285,8 +285,8 @@ The current Pydantic contract is a data-shape boundary, not an engineering appli
 | Material | Grade, standard/specification, (F_y), (E), source certificate or accepted project material record |
 | Unbraced length | Segment endpoints, brace points, compression-flange lateral restraint / twist restraint evidence |
 | Moment diagram | Analysis model fingerprint, solver/version, result hash, load combination, station values and interpolation rule |
-| Cb | Recomputed from moment diagram; preserve all four ordinates and formula inputs |
-| Method and demand | Explicit LRFD (M_u) or ASD (M_a), nonnegative magnitude and exact analysis provenance |
+| Cb | Structured `CbMomentDiagramEvidence`: unbraced segment endpoints, absolute `Mmax`, `MA`, `MB`, `MC`, derivation method, and source result SHA-256; source hash must equal `analysis_identity.result_sha256`. The deterministic calculation derives Cb; the independent verifier must independently inspect/recompute the diagram. |
+| Method and demand | Explicit LRFD (M_u) or ASD (M_a), nonnegative magnitude (zero is valid; `None` means missing) and exact analysis provenance |
 | Units | Canonical SI internally; explicit source units and validated conversions |
 | Review state | Evidence disposition; PENDING/REJECTED cannot satisfy an admissibility gate |
 
