@@ -251,10 +251,12 @@ class CALAgentExecutionAdapter:
         if len(item_ids) != len(set(item_ids)):
             raise ValueError("TEMPLATE_BATCH_ITEM_IDS_MUST_BE_UNIQUE")
 
-        results: list[CALTemplateExecution] = []
         for item_id, context in items:
             if not isinstance(context, Mapping):
                 raise ValueError(f"PROPOSER_CONTEXT_INVALID:{item_id}")
+
+        results: list[CALTemplateExecution] = []
+        for item_id, context in items:
             remaining = (
                 self.controller.budgets.probes_used < self.config.max_probes
                 and self.controller.budgets.local_used < self.config.max_local
