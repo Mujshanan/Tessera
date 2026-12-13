@@ -15,6 +15,7 @@ HASH_B = "b" * 64
 
 def cb_evidence(**overrides):
     data = {
+        "segment_id": "B-01-U1",
         "source_result_sha256": HASH_B,
         "unbraced_segment_start_m": 0.0,
         "unbraced_segment_end_m": 4.0,
