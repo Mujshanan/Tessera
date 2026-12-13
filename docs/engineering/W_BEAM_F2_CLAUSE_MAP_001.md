@@ -16,7 +16,7 @@
 |---|---|---|
 | ANSI/AISC 360-22, Specification for Structural Steel Buildings, Sections B4.1, F1, F2; Table B4.1b | Governing requirements and equations | Primary source identified; controlled copy and errata review required |
 | AISC official Current Standards page | Official acquisition/download route | Official landing page identified |
-| AISC 360-22 errata page | Edition corrections | Official index currently lists January 2025 and September 2026 errata; September 2026 document contents and F2 impact have not yet been inspected, so this is a hard implementation blocker |
+| AISC 360-22 errata, January 23, 2025 and September 23, 2026 | Edition corrections | Both official errata lists inspected. September 2026 corrections are on pages 16.1-lvi, 83, 109, 120, 202, 603 and 630; none changes B4.1, F1, F2 or Table B4.1b. No F2/B4/F1 correction appears in January 2025 list. Controlled specification copy and independent clause review remain required. |
 | AISC 16th Edition Steel Construction Manual / Companion design examples | Independent worked-example benchmark source | Specific matching W-shape F2 benchmark not yet selected |
 | AISC Shapes Database v16.0 | Section properties | Candidate only; authorization, exact bytes, extraction and record validation pending |
 
@@ -24,10 +24,11 @@ Official source links:
 
 - Current Standards: https://www.aisc.org/aisc/publications/current-standards/
 - AISC 360-22 errata index (lists January 2025 and September 2026 issue dates): https://www.aisc.org/aisc/publications/revisions-and-errata/\n- January 23, 2025 AISC 360-22 errata PDF: https://www.aisc.org/media/qonm4cxk/errata_360-22_1st-printing_01232025.pdf
+- September 23, 2026 AISC 360-22 errata PDF: https://www.aisc.org/media/kgjb33g5/errata_360-22_09232026.pdf
 - AISC 360-22 announcement / standard identity: https://www.aisc.org/news/aisc-releases-new-version-of-specification-for-structural-steel-buildings-ansiaisc-360-22/
 - 16th Edition Companion: https://www.aisc.org/globalassets/aisc/university-programs/teaching-aids/first-semester-design-examples---v16.0.pdf
 
-A searchable copy of the 2022 specification was consulted to locate the clauses, but it is hosted outside the AISC domain. It is a navigation aid only, not the controlled source of record. The official AISC publication and its errata govern. The January 2025 errata list was located; its listed corrections do not identify F2. The official index also lists a September 2026 errata issue, but its document contents have not yet been obtained and reviewed. Therefore no claim is made that the F2 equations below are unaffected by the latest errata. Do not implement until the September 2026 errata has been reviewed and recorded.
+A searchable copy of the 2022 specification was consulted to locate the clauses, but it is hosted outside the AISC domain. It is a navigation aid only, not the controlled source of record. The official AISC publication and its errata govern. The January 23, 2025 errata PDF and the September 23, 2026 errata PDF were both inspected. The September 2026 list corrects items on pages 16.1-lvi, 83, 109, 120, 202, 603 and 630; it contains no correction to B4.1, F1, F2 or Table B4.1b. The January 2025 list likewise contains no B4.1/F1/F2 correction. This closes the specific errata-content review gate for the identified two published lists, but does not replace verification against a controlled copy of ANSI/AISC 360-22 or independent engineering review.
 
 ## 2. Applicability decision
 
@@ -371,7 +372,7 @@ Benchmark selection must include at least one AISC 16th Edition Companion worked
 No production F2 equations until all of the following are complete:
 
 - [ ] Official AISC 360-22 controlled copy acquired and exact revision recorded.
-- [ ] AISC errata applicable to 360-22 reviewed and incorporated into the clause map.
+- [x] AISC 360-22 errata lists issued January 2025 and September 23, 2026 reviewed; no B4.1/F1/F2/Table B4.1b correction identified.
 - [ ] Clause map reviewed by an independent qualified steel-design reviewer.
 - [ ] AISC Shapes Database v16.0 source authorization and byte identity established.
 - [ ] Catalog extraction, units, source-row identity and sample records independently validated.
