@@ -10,7 +10,7 @@ Compute and report metrics separately by run mode, template ID and exact templat
 - PASS rate: PASS / evaluated items.
 - Certified PASS rate: CERTIFIED rows / evaluated items, reported only for certified_pilot.
 - ABSTAIN rate and causes: ABSTAIN / evaluated items, with cause counts retained from the source run.
-- False-feasible rate: independently audited PASS items whose reference verdict is not PASS / independently audited PASS items. If no PASS item has an independent reference verdict, report null / NOT_MEASURED, never zero.
+- False-feasible rate: independently audited candidate PASS items whose independent reference verdict is FAIL / audited candidate PASS items with a resolved reference verdict (PASS or FAIL). Reference ABSTAIN is unresolved: report it separately and exclude it from the false-feasible numerator and denominator. If there are no resolved reference outcomes, report null / NOT_MEASURED, never zero.
 - Reference audit coverage: independently audited PASS items / all PASS items.
 - Escalation resolution time: median and nearest-rank p95 review minutes, reported separately for ABSTAIN and FAIL.
 - Net review hours saved: baseline manual hours minus pilot setup, exception triage, verification, manifest audit and recorded human review hours. If baseline hours are unavailable, report null.
@@ -19,7 +19,7 @@ Compute and report metrics separately by run mode, template ID and exact templat
 
 ## Independent reference outcomes
 
-The reference verifier must independently execute the applicable exact engineering, code and stability checks. A reference verdict of FAIL or ABSTAIN for a candidate PASS counts as false-feasible. Do not infer reference outcomes from the candidate evaluator, the proposer confidence, or the same unverified surrogate.
+The reference verifier must independently execute the applicable exact engineering, code and stability checks. A reference verdict of FAIL for a candidate PASS counts as false-feasible. A reference ABSTAIN is unresolved, not proof of failure or safety; report it separately and exclude it from the resolved false-feasible denominator. Audited records must identify the independent verifier and bind a SHA-256 evidence digest. Do not infer reference outcomes from the candidate evaluator, proposer confidence, or the same unverified surrogate.
 
 An unmeasured false-feasible rate is not a zero false-feasible rate. Always publish the audited PASS denominator and audit coverage beside the rate.
 
