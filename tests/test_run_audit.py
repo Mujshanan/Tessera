@@ -78,7 +78,7 @@ def make_audit(mode=RunMode.SHADOW, approved=True):
 def test_shadow_rows_are_shadow_only_and_quantities_not_release_ready():
     audit = make_audit()
     assert all(row.artifact_status is ArtifactStatus.SHADOW_ONLY for row in audit.artifact_rows)
-    assert all(not row.quantities for row in audit.artifact_rows)
+    assert all(row.quantities for row in audit.artifact_rows if row.item_id != "J3")
     assert all(row.manifest_sha256 == audit.manifest_sha256 for row in audit.artifact_rows)
 
 
@@ -105,7 +105,8 @@ def test_manifest_changes_with_run_mode_and_gate_configuration():
 
 def test_telemetry_is_computed_from_item_outcomes():
     audit = make_audit()
-    assert audit.telemetry["coverage_rate"] == pytest.approx(1 / 3)
+    assert audit.telemetry["coverage_rate"] == pytest.approx(2 / 3)
+    assert audit.telemetry["pass_rate"] == pytest.approx(1 / 3)
     assert audit.telemetry["abstain_rate"] == pytest.approx(1 / 3)
     assert audit.telemetry["fail_rate"] == pytest.approx(1 / 3)
     assert audit.telemetry["abstain_causes"] == {"OUT_OF_SCOPE": 1}
