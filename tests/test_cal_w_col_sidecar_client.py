@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 from tessera_adapters.cal_engine import CALWColumnGate
-from tessera_core.w_col_aisc360_braced import evaluate_w_col
+from tessera_core.w_col_aisc360_braced import evaluate_w_col, finalize_w_col_artifact
 
 
 def _valid_w_col_input():
@@ -61,14 +61,15 @@ def test_w_column_cal_gate_binds_template_input_and_registered_verifier(tmp_path
                 "binding_hash": "b" * 64,
                 "ledger": {"event_hash": "c" * 64},
             }
+        submitted = request["payload"]["execution_result"]["output"]["result"]
         return {
             "decision": "PASS",
             "verdict": {
                 "verifier_id": "tessera.w-col-aisc360-e3-independent",
                 "reason": "INDEPENDENT_E3_VERIFICATION:PASS",
                 "evidence": {"verification": {
-                    "verified_manifest_sha256": "m" * 64,
-                    "verified_input_sha256": "i" * 64,
+                    "verified_manifest_sha256": submitted["manifest_sha256"],
+                    "verified_input_sha256": submitted["input_sha256"],
                 }},
             },
             "ledger": {"event_hash": "d" * 64, "closure_valid": True},
@@ -99,8 +100,14 @@ def test_w_column_cal_gate_binds_template_input_and_registered_verifier(tmp_path
     checked = gate.verify(admission=admission, result=result)
     assert checked["cal_verdict"] == "PASS"
     assert checked["cal_closure_valid"] is True
-    assert checked["verified_manifest_sha256"] == "m" * 64
-    assert checked["verified_input_sha256"] == "i" * 64
+    assert checked["verified_manifest_sha256"] == result["manifest_sha256"]
+    assert checked["verified_input_sha256"] == result["input_sha256"]
+    finalized = finalize_w_col_artifact(
+        result, checked, run_mode="certified_pilot",
+        template_approved_for_pilot=True,
+    )
+    assert finalized["artifact_status"] == "CERTIFIED"
+    assert finalized["professional_approval"] == "PENDING"
     execution = requests[1]["payload"]["execution_result"]
     assert execution["project_id"] == "PILOT-1"
     assert execution["revision_id"] == "REV-3"
