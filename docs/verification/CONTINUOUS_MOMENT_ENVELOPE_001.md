@@ -1,0 +1,61 @@
+# Continuous Moment Envelope Recovery 001
+
+**Status:** Bounded prototype; independent validation pending.  
+**Scope:** Straight 2D Euler-Bernoulli member equilibrium under piecewise-constant
+or piecewise-linear distributed transverse loading.
+
+## Governing convention
+
+The local-axis sign convention is declared as
+
+- dV/dx = -q(x)
+- dM/dx = V(x)
+
+On each interval, q(s) = q0 + q1 s, where s is measured from that interval's
+left endpoint. Given the start shear and moment, exact integration gives
+
+- V(s) = V0 - q0 s - q1 s^2 / 2
+- M(s) = M0 + V0 s - q0 s^2 / 2 - q1 s^3 / 6
+
+The candidate extrema of |M| are interval endpoints and every interior real
+root of V(s)=0. Since V is at most quadratic for this supported load family,
+all candidates are found analytically without a sampled grid.
+
+Piecewise load jumps are supported at interval boundaries; shear and moment
+remain continuous. The member must be covered by a contiguous partition from
+x=0 to x=L. The integrated terminal shear and moment must match independently
+supplied end-action values within declared absolute/relative tolerances.
+
+## Provenance contract
+
+The call requires SHA-256-shaped identifiers for model fingerprint, geometry,
+load definition and end actions, plus units and a local-axis identifier. These
+are caller-supplied identity fields; this module does not authenticate the
+source artifacts or prove they correspond to the analyzed OpenSees domain.
+That binding must be enforced by the upstream evidence adapter before CAL
+admission.
+
+## Explicit abstentions / limitations
+
+- Load polynomials above degree one are unsupported.
+- Curved members, 3D members, torsion, shear-deformable formulation details,
+  nonlinear state-dependent recovery, releases, and unmodeled point actions
+  are outside this contract.
+- Concentrated loads/moments require explicit jump conditions and are not
+  silently approximated as distributed loading.
+- The module does not infer q(x) from OpenSees recorder samples.
+- It does not reconstruct a general forceBeamColumn interpolation polynomial.
+- It does not authenticate supplied hashes or issue a CAL verdict.
+- It does not replace solver analysis, local stress checks, stability checks,
+  or code checks.
+
+The output is eligible only as a bounded analytical equilibrium-recovery
+artifact after the caller proves source linkage and independent end-action
+validity. Until that is established, the W-beam F2 path must ABSTAIN.
+
+## Tests
+
+The tests cover uniform load, linearly varying load with an interior shear
+zero, partial-span and piecewise loads, sign reversal, load discontinuity,
+unsupported polynomial degree, malformed partitions, end-action equilibrium
+mismatch, and missing/unsupported provenance.
