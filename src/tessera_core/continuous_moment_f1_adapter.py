@@ -226,8 +226,24 @@ def build_continuous_cb_handoff(
         description="Exact continuous moment profile; independently recomputed polynomial extrema and F1-1 ordinates",
         reviewer_disposition="PENDING",
     )
-    return ContinuousCbHandoff(
+    handoff = ContinuousCbHandoff(
         cb_evidence=cb,
         profile_evidence=source,
         profile_sha256=profile_hash,
     )
+    from .w_beam_f2_verifier import verify_continuous_cb_profile
+
+    verification = verify_continuous_cb_profile(
+        result,
+        handoff,
+        analysis_identity=analysis_identity,
+        member_id=member_id,
+        segment_id=segment_id,
+        segment_start_m=start,
+        segment_end_m=end,
+        expected_local_axis_id=expected_local_axis_id,
+        expected_units=expected_units,
+    )
+    if not verification["independent_profile_agrees"]:
+        raise ContinuousMomentHandoffError("INDEPENDENT_VERIFIER_REJECTED_PROFILE")
+    return handoff
