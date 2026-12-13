@@ -277,6 +277,18 @@ def test_w_column_cal_sidecar_admission_verification_and_durable_closure(tmp_pat
         assert verified["cal_verdict"] == "PASS", verified
         assert verified["cal_ledger_valid"] is True
         assert verified["cal_closure_valid"] is True
+        # Only an explicit pilot-template approval may promote the software artifact.
+        certified = finalize_w_col_artifact(
+            result, verified, run_mode="certified_pilot",
+            template_approved_for_pilot=True,
+        )
+        assert certified["artifact_status"] == "CERTIFIED"
+        assert certified["professional_approval"] == "PENDING"
+        not_approved = finalize_w_col_artifact(
+            result, verified, run_mode="certified_pilot",
+            template_approved_for_pilot=False,
+        )
+        assert not_approved["artifact_status"] == "DRAFT_UNVERIFIED"
 
         with EvidenceLedger(ledger_path) as ledger:
             events = ledger.replay()
