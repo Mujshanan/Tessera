@@ -1,7 +1,7 @@
 # W-Beam AISC 360-22 F2 Template Contract
 
 **Work item:** W-BEAM-F2-001  
-**Status:** CONTRACT DRAFT — NOT AN IMPLEMENTED OR VERIFIED DESIGN CHECK  
+**Status:** CONTRACT BASELINE — CALCULATION, VERIFIER, NORMALIZED-DIAGRAM AND AGGREGATION PROTOTYPES PRESENT; NOT APPROVED FOR ENGINEERING USE  
 **Branch:** `feature/w-beam-aisc360-f2-contract-001`  
 **Base:** Tessera W-column/CAL hardening PR #52 head  
 **Initial scope:** One rolled W-shape beam in major-axis flexure, LRFD or ASD, within the explicitly validated AISC 360-22 Chapter F2 applicability domain.
@@ -110,6 +110,16 @@ At minimum, the calculation contract must explicitly represent:
 Do not implement equations from memory alone. Before coding, prepare a clause-to-equation table with equation identifiers, variable definitions, units, applicability conditions, authoritative source page/equation references, and independent reviewer disposition. Any unresolved clause interpretation blocks implementation.
 
 The design result must expose intermediate values and the governing branch. It must not return only a scalar capacity or Boolean pass.
+
+## 5A. Current prototype boundary
+
+The branch now contains:
+- a deterministic one-unbraced-segment F2 calculation prototype;
+- a separately implemented arithmetic verifier;
+- a parser for a hash-checked, versioned normalized piecewise-linear moment-diagram artifact; and
+- a member-level segment aggregator that checks complete span coverage and common analysis/catalog/section/material/design-method identity.
+
+The normalized-diagram parser is not a native OpenSeesPy result-file parser or exporter. A solver-specific exporter and independent source-to-normalized parity check are still required. The arithmetic verifier does not independently inspect native solver output. The aggregator does not prove the physical adequacy of the bracing system or issue a CAL verdict. All these prototypes remain fail-closed and pending independent engineering/software review.
 
 ## 6. Independent verification contract
 
