@@ -98,15 +98,86 @@ def canonical_artifact_sha256(payload: Mapping[str, object]) -> str:
 
 
 @dataclass(frozen=True)
+class MomentPolynomialInterval:
+    x_start: float
+    x_end: float
+    start_shear: float
+    start_moment: float
+    q0: float
+    q1: float
+
+    def moment_at(self, x: float) -> float:
+        s = x - self.x_start
+        return (
+            self.start_moment + self.start_shear * s
+            - 0.5 * self.q0 * s * s
+            - self.q1 * s * s * s / 6.0
+        )
+
+
+@dataclass(frozen=True)
+class F1MomentOrdinates:
+    segment_start: float
+    segment_end: float
+    m_max_abs: float
+    m_quarter_abs: float
+    m_midspan_abs: float
+    m_three_quarter_abs: float
+
+
+@dataclass(frozen=True)
 class MomentEnvelopeResult:
     status: str
+    member_length: float
     maximum_absolute_moment: float
     signed_moment_at_maximum: float
     x_at_maximum: float
     candidate_points: tuple[tuple[float, float], ...]
+    moment_intervals: tuple[MomentPolynomialInterval, ...]
     terminal_shear: float
     terminal_moment: float
     provenance: RecoveryProvenance
+
+    def moment_at(self, x: float) -> float:
+        x = _finite(x, "moment_query_x")
+        if x < 0.0 or x > self.member_length:
+            raise MomentEnvelopeAbstain("MOMENT_QUERY_OUTSIDE_MEMBER")
+        for interval in self.moment_intervals:
+            if interval.x_start <= x <= interval.x_end:
+                return interval.moment_at(x)
+        raise MomentEnvelopeAbstain("MOMENT_QUERY_NOT_COVERED")
+
+    def f1_1_segment_ordinates(
+        self, segment_start: float, segment_end: float
+    ) -> F1MomentOrdinates:
+        """Return exact F1-1 quarter ordinates and continuous |M| maximum.
+
+        This is a numerical evidence payload only. The caller must bind it to
+        the solver result hash and the matching AISC analysis identity before
+        constructing a code-contract object.
+        """
+        a = _finite(segment_start, "segment_start")
+        b = _finite(segment_end, "segment_end")
+        if a < 0.0 or b <= a or b > self.member_length:
+            raise MomentEnvelopeAbstain("F1_SEGMENT_BOUNDS_INVALID")
+        length = b - a
+        q1 = abs(self.moment_at(a + 0.25 * length))
+        mid = abs(self.moment_at(a + 0.50 * length))
+        q3 = abs(self.moment_at(a + 0.75 * length))
+        candidates = [abs(self.moment_at(a)), abs(self.moment_at(b))]
+        candidates.extend(
+            abs(moment)
+            for x, moment in self.candidate_points
+            if a < x < b
+        )
+        return F1MomentOrdinates(
+            segment_start=a,
+            segment_end=b,
+            m_max_abs=max(candidates),
+            m_quarter_abs=q1,
+            m_midspan_abs=mid,
+            m_three_quarter_abs=q3,
+        )
 
 
 def _finite(value: float, field: str) -> float:
@@ -189,6 +260,7 @@ def recover_continuous_moment_envelope(
 
     cursor = 0.0
     candidates: list[tuple[float, float]] = [(0.0, m)]
+    moment_intervals: list[MomentPolynomialInterval] = []
     for index, segment in enumerate(intervals):
         a = _finite(segment.x_start, f"interval_{index}_x_start")
         b = _finite(segment.x_end, f"interval_{index}_x_end")
@@ -204,6 +276,16 @@ def recover_continuous_moment_envelope(
         # moment(span) would otherwise make the moment use the terminal shear.
         interval_v0 = v
         interval_m0 = m
+        moment_intervals.append(
+            MomentPolynomialInterval(
+                x_start=a,
+                x_end=b,
+                start_shear=interval_v0,
+                start_moment=interval_m0,
+                q0=q0,
+                q1=q1,
+            )
+        )
 
         def shear(s: float) -> float:
             return interval_v0 - q0 * s - 0.5 * q1 * s * s
@@ -236,10 +318,12 @@ def recover_continuous_moment_envelope(
     x_max, m_max = max(candidates, key=lambda item: (abs(item[1]), -item[0]))
     return MomentEnvelopeResult(
         status="ANALYTIC_EQUILIBRIUM_RECOVERY_BOUNDED",
+        member_length=length,
         maximum_absolute_moment=abs(m_max),
         signed_moment_at_maximum=m_max,
         x_at_maximum=x_max,
         candidate_points=tuple(candidates),
+        moment_intervals=tuple(moment_intervals),
         terminal_shear=v,
         terminal_moment=m,
         provenance=provenance,
