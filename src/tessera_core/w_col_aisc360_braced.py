@@ -109,12 +109,10 @@ def evaluate_w_col(raw: Mapping[str, Any]) -> dict[str, Any]:
     try:
         data = _validate_input(raw)
         material = SteelMaterial(
-            data["material"]["designation"],
-            data["material"]["fy_pa"],
-            # E3 compression does not use Fu; provide a bounded, explicit
-            # placeholder equal to Fy because the shared calculator validates it.
-            data["material"]["fy_pa"],
-            data["material"]["elastic_modulus_pa"],
+            designation=data["material"]["designation"],
+            fy_pa=data["material"]["fy_pa"],
+            fu_pa=None,
+            elastic_modulus_pa=data["material"]["elastic_modulus_pa"],
         )
         section = SteelSection(
             data["section"]["designation"],
