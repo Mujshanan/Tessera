@@ -26,17 +26,18 @@ class SteelMaterial:
     """Isotropic structural steel properties, SI units."""
     designation: str
     fy_pa: float
-    fu_pa: float
+    fu_pa: float | None = None
     elastic_modulus_pa: float = 200.0e9
 
     def validate(self) -> None:
         if not isinstance(self.designation, str) or not self.designation.strip():
             raise ValueError("MATERIAL_DESIGNATION_REQUIRED")
         _positive_finite(self.fy_pa, "FY")
-        _positive_finite(self.fu_pa, "FU")
+        if self.fu_pa is not None:
+            _positive_finite(self.fu_pa, "FU")
+            if self.fu_pa < self.fy_pa:
+                raise ValueError("FU_MUST_NOT_BE_LESS_THAN_FY")
         _positive_finite(self.elastic_modulus_pa, "ELASTIC_MODULUS")
-        if self.fu_pa < self.fy_pa:
-            raise ValueError("FU_MUST_NOT_BE_LESS_THAN_FY")
 
 
 @dataclass(frozen=True)
@@ -123,6 +124,8 @@ def check_axial_member(
         if ae > area:
             raise ValueError("EFFECTIVE_NET_AREA_EXCEEDS_GROSS_AREA")
 
+        if material.fu_pa is None:
+            raise ValueError("TENSION_REQUIRES_ULTIMATE_STRENGTH_FU")
         pn_yield = material.fy_pa * area
         pn_rupture = material.fu_pa * ae
         if method == "LRFD":
