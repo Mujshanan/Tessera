@@ -8,9 +8,11 @@ evidence digests. Unsupported load polynomials fail closed.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
+import json
 import math
 import re
-from typing import Sequence
+from typing import Mapping, Sequence
 
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -41,6 +43,58 @@ class RecoveryProvenance:
     units: str
     local_axis_id: str
     formulation_id: str = _SUPPORTED_FORMULATION
+
+    @classmethod
+    def from_artifacts(
+        cls,
+        *,
+        model_artifact: Mapping[str, object],
+        geometry_artifact: Mapping[str, object],
+        load_artifact: Mapping[str, object],
+        end_actions_artifact: Mapping[str, object],
+        units: str,
+        local_axis_id: str,
+    ) -> "RecoveryProvenance":
+        """Create content hashes from the actual JSON-compatible evidence payloads.
+
+        The caller must source these payloads from the analysis/model adapter.
+        Hashing proves payload identity, not authenticity or solver correctness.
+        """
+        payloads = {
+            "model": model_artifact,
+            "geometry": geometry_artifact,
+            "load": load_artifact,
+            "end_actions": end_actions_artifact,
+        }
+        hashes = {
+            name: canonical_artifact_sha256(payload)
+            for name, payload in payloads.items()
+        }
+        return cls(
+            model_fingerprint_sha256=hashes["model"],
+            geometry_sha256=hashes["geometry"],
+            load_sha256=hashes["load"],
+            end_actions_sha256=hashes["end_actions"],
+            units=units,
+            local_axis_id=local_axis_id,
+        )
+
+
+def canonical_artifact_sha256(payload: Mapping[str, object]) -> str:
+    """Hash a JSON evidence object using stable, finite canonical encoding."""
+    if not isinstance(payload, Mapping) or not payload:
+        raise MomentEnvelopeAbstain("EVIDENCE_ARTIFACT_MUST_BE_NONEMPTY_OBJECT")
+    try:
+        encoded = json.dumps(
+            payload,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise MomentEnvelopeAbstain("EVIDENCE_ARTIFACT_NOT_CANONICAL_JSON") from exc
+    return hashlib.sha256(encoded).hexdigest()
 
 
 @dataclass(frozen=True)
