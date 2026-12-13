@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from tessera_core.pilot_metrics import build_pilot_metrics
+from tessera_core.pilot_metrics import aggregate_pilot_metrics, build_pilot_metrics
 from tessera_core.run_audit import RunMode, finalize_run
 from tessera_core.template_routing import TemplateVerdict
 
@@ -10,9 +10,9 @@ from tessera_core.template_routing import TemplateVerdict
 H, I, X, E = "a" * 64, "b" * 64, "c" * 64, "d" * 64
 
 
-def make_run(mode=RunMode.SHADOW):
+def make_run(mode=RunMode.SHADOW, run_id="PILOT-001"):
     return finalize_run(
-        run_id="PILOT-001",
+        run_id=run_id,
         run_mode=mode,
         template_id="villa_slab",
         template_version="2.1.0",
@@ -216,3 +216,54 @@ def test_metrics_digest_binds_reference_evidence_and_item_review_records():
     assert first.metrics_sha256 != second.metrics_sha256
     assert first.values["reference_audit_records"][0]["reference_evidence_sha256"] == E
     assert first.values["escalation_review_records"][0]["review_minutes"] == 15
+
+
+def test_aggregate_recomputes_rates_and_never_pools_modes_or_versions():
+    shadow_a = build_pilot_metrics(make_run(run_id="SHADOW-1"), item_audits=[])
+    shadow_b = build_pilot_metrics(make_run(run_id="SHADOW-2"), item_audits=[])
+    pilot = build_pilot_metrics(
+        make_run(RunMode.CERTIFIED_PILOT, run_id="PILOT-1"),
+        item_audits=[],
+    )
+    aggregates = aggregate_pilot_metrics([shadow_a, shadow_b, pilot])
+    assert len(aggregates) == 2
+    shadow = next(x for x in aggregates if x.run_mode is RunMode.SHADOW)
+    certified = next(x for x in aggregates if x.run_mode is RunMode.CERTIFIED_PILOT)
+    assert shadow.values["run_count"] == 2
+    assert shadow.values["item_count"] == 8
+    assert shadow.values["coverage_rate"] == pytest.approx(0.75)
+    assert shadow.values["certified_pass_rate"] is None
+    assert certified.values["certified_pass_rate"] == pytest.approx(0.50)
+
+
+def test_aggregate_recomputes_escalation_percentiles_from_item_records():
+    first = build_pilot_metrics(
+        make_run(run_id="RUN-A"),
+        item_audits=[{"item_id": "C", "review_minutes": 10}],
+    )
+    second = build_pilot_metrics(
+        make_run(run_id="RUN-B"),
+        item_audits=[{"item_id": "D", "review_minutes": 90}],
+    )
+    aggregate, = aggregate_pilot_metrics([first, second])
+    assert aggregate.values["escalation_resolution_minutes"]["FAIL"]["median"] == 90
+    assert aggregate.values["escalation_resolution_minutes"]["FAIL"]["p95"] == 90
+    assert aggregate.values["escalation_resolution_minutes"]["ABSTAIN"]["median"] is None
+
+
+def test_aggregate_net_savings_is_unmeasured_if_any_baseline_is_missing():
+    first = build_pilot_metrics(
+        make_run(run_id="RUN-A"), item_audits=[], baseline_manual_hours=10
+    )
+    second = build_pilot_metrics(make_run(run_id="RUN-B"), item_audits=[])
+    aggregate, = aggregate_pilot_metrics([first, second])
+    assert aggregate.values["baseline_manual_hours"] is None
+    assert aggregate.values["net_review_hours_saved"] is None
+
+
+def test_aggregate_rejects_empty_or_duplicate_run_inputs():
+    with pytest.raises(ValueError, match="non-empty"):
+        aggregate_pilot_metrics([])
+    report = build_pilot_metrics(make_run(), item_audits=[])
+    with pytest.raises(ValueError, match="unique"):
+        aggregate_pilot_metrics([report, report])
