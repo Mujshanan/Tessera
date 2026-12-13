@@ -147,6 +147,16 @@ def test_cb_evidence_must_bind_to_the_analysis_result_hash():
         )
 
 
+def test_cb_segment_length_must_match_design_unbraced_length():
+    with pytest.raises(ValidationError, match="CB_SEGMENT_LENGTH_MUST_MATCH_UNBRACED_LENGTH"):
+        WBeamF2Input.model_validate(
+            valid_input(
+                unbraced_length_m=5.0,
+                cb_moment_diagram=cb_evidence(),
+            )
+        )
+
+
 @pytest.mark.parametrize(
     "patch",
     [
