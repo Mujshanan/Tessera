@@ -58,6 +58,7 @@ class WColumnInput:
     axial_demand_center_n: float
     axial_demand_radius_n: float
     run_mode: Literal["shadow", "certified_pilot"] = "shadow"
+    template_approved: bool = False
 
     def validated(self) -> "WColumnInput":
         for field in ("template_id", "template_version", "member_id",
@@ -74,6 +75,8 @@ class WColumnInput:
             raise AssuranceInputError("RUN_MODE_UNSUPPORTED")
         if self.local_elements_confirmed_non_slender is not True:
             raise AssuranceInputError("LOCAL_SLENDERNESS_CONFIRMATION_REQUIRED")
+        if not isinstance(self.template_approved, bool):
+            raise AssuranceInputError("TEMPLATE_APPROVAL_FLAG_INVALID")
         for field in ("fy_pa", "elastic_modulus_pa", "gross_area_m2",
                       "minimum_radius_of_gyration_m", "effective_length_kl_m"):
             _finite_positive(getattr(self, field), field.upper())
@@ -289,7 +292,7 @@ def run_w_column_assurance(
         if reconciliation["all_checks_pass"] is True
         else "ABSTAIN"
     )
-    if verdict == "PASS" and data.run_mode == "certified_pilot":
+    if verdict == "PASS" and data.run_mode == "certified_pilot" and data.template_approved:
         status: ARTIFACT_STATUS = "CERTIFIED"
     elif data.run_mode == "shadow":
         status = "SHADOW_ONLY"
