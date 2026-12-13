@@ -58,6 +58,7 @@ _LAYOUTS = {
         validated_fixtures=(
             "2D global-X-aligned tip-loaded cantilever",
             "2D 30-degree rotated tip-loaded cantilever",
+            "2D tip-loaded cantilever with reversed element i/j connectivity",
         ),
     )
 }
