@@ -123,3 +123,26 @@ def test_compression_e3_inelastic_branch():
     assert result.calculation["critical_stress_fcr_pa"] == pytest.approx(fcr)
     assert result.nominal_strength_n == pytest.approx(fcr * section.gross_area_m2)
 
+
+
+def test_compression_does_not_require_tensile_ultimate_strength():
+    material = SteelMaterial(
+        "compression-only material", fy_pa=345e6, fu_pa=None,
+    )
+    result = check_axial_member(
+        member_id="C-NO-FU", section=SECTION, material=material,
+        axial_force_n=-100e3, method="LRFD", effective_length_m=3.0,
+        local_elements_confirmed_non_slender=True,
+    )
+    assert result.available_strength_n > 0.0
+
+
+def test_tension_requires_tensile_ultimate_strength():
+    material = SteelMaterial(
+        "incomplete tensile material", fy_pa=345e6, fu_pa=None,
+    )
+    with pytest.raises(ValueError, match="ULTIMATE_STRENGTH_FU"):
+        check_axial_member(
+            member_id="T-NO-FU", section=SECTION, material=material,
+            axial_force_n=100e3, method="LRFD",
+        )
