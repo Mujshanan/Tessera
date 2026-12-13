@@ -62,8 +62,21 @@ geometry-derived local axes.
 
 This establishes local/global parity for one explicitly declared 30-degree
 orientation and one linear-elastic element/load case. It does not establish a
-general transformation registry, arbitrary-angle coverage, reversed element
-connectivity, or other formulations.
+general transformation registry, arbitrary-angle coverage, or other
+formulations.
+
+### 2D elasticBeamColumn reversed-connectivity tip-load cantilever
+
+A third live fixture defines the free end as element node i and the fixed end
+as node j, reversing the element connectivity relative to global X. The
+registry-backed adapter preserves the declared i/j slot labels and raw signed
+values. The test checks the free-i and fixed-j shear/moment magnitudes against
+the analytical cantilever actions and checks support-reaction magnitudes.
+
+CI run `49119025923` passed this fixture on Python 3.12, Python 3.13, and the
+IFC-enabled Python 3.12 job. This validates the declared slot mapping for this
+specific reversed-connectivity fixture; it does not define a universal sign
+convention or local-to-global transformation.
 
 ### 2D forceBeamColumn uniformly loaded cantilever
 
@@ -102,9 +115,9 @@ context mismatches are rejected. Slot mapping preserves the raw numerical
 values and signs; it does not transform local actions to global axes or
 interpret engineering demand.
 
-The entry records the aligned-axis and 30-degree rotated live fixtures as its
-current validation evidence. This is not evidence for arbitrary orientations,
-reversed connectivity, 3D elements, or other formulations. No
+The entry records aligned-axis, 30-degree rotated, and reversed-connectivity
+live fixtures as its current validation evidence. This is not evidence for
+arbitrary orientations, 3D elements, or other formulations. No
 `forceBeamColumn` end-force layout is registered yet.
 
 **Integration boundary:** `prototypes/opensees_capture_layout_adapter.py`
@@ -154,7 +167,8 @@ is not independently established.
   aligned and 30-degree rotated cantilevers.
 - `tests/test_opensees_capture_layout_adapter_reversed_connectivity_live.py`:
   live cantilever with element i/j connectivity reversed relative to global X;
-  CI validation pending.
+  CI run `49119025923` passed on Python 3.12, Python 3.13, and IFC-enabled
+  Python 3.12.
 - `tests/test_opensees_forcebeamcolumn_section_response_live.py`: live
   forceBeamColumn uniform-load cantilever with section-moment checks at three
   Lobatto integration points.
