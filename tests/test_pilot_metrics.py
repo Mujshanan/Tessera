@@ -1,0 +1,148 @@
+import math
+
+import pytest
+
+from tessera_core.pilot_metrics import build_pilot_metrics
+from tessera_core.run_audit import RunMode, finalize_run
+from tessera_core.template_routing import TemplateVerdict
+
+
+H, I, X = "a" * 64, "b" * 64, "c" * 64
+
+
+def make_run(mode=RunMode.SHADOW):
+    return finalize_run(
+        run_id="PILOT-001",
+        run_mode=mode,
+        template_id="villa_slab",
+        template_version="2.1.0",
+        contract_sha256=H,
+        implementation_sha256=I,
+        input_sha256=X,
+        scope_slack_config={"max_probes": 20},
+        item_results=(
+            {"item_id": "A", "verdict": TemplateVerdict.PASS, "quantities": {}},
+            {"item_id": "B", "verdict": TemplateVerdict.PASS, "quantities": {}},
+            {"item_id": "C", "verdict": TemplateVerdict.FAIL, "quantities": {}},
+            {"item_id": "D", "verdict": TemplateVerdict.ABSTAIN, "reasons": ["OUT_OF_SCOPE"]},
+        ),
+        template_approved_for_pilot=True,
+    )
+
+
+def test_pilot_metrics_separate_coverage_pass_and_certified_rates():
+    metrics = build_pilot_metrics(make_run(RunMode.CERTIFIED_PILOT), item_audits=[])
+    assert metrics.values["coverage_rate"] == pytest.approx(0.75)
+    assert metrics.values["pass_rate"] == pytest.approx(0.50)
+    assert metrics.values["certified_pass_rate"] == pytest.approx(0.50)
+    assert metrics.values["abstain_rate"] == pytest.approx(0.25)
+    assert metrics.values["fail_rate"] == pytest.approx(0.25)
+    assert metrics.values["abstain_causes"] == {"OUT_OF_SCOPE": 1}
+
+
+def test_shadow_certified_pass_rate_is_not_applicable():
+    metrics = build_pilot_metrics(make_run(), item_audits=[])
+    assert metrics.values["certified_pass_rate"] is None
+
+
+def test_false_feasible_uses_only_independently_audited_passes():
+    metrics = build_pilot_metrics(
+        make_run(),
+        item_audits=[
+            {"item_id": "A", "reference_audited": True, "reference_verdict": TemplateVerdict.PASS},
+            {"item_id": "B", "reference_audited": True, "reference_verdict": TemplateVerdict.FAIL},
+        ],
+    )
+    assert metrics.values["false_feasible_count"] == 1
+    assert metrics.values["false_feasible_audited_pass_count"] == 2
+    assert metrics.values["false_feasible_rate"] == pytest.approx(0.5)
+    assert metrics.values["reference_audit_coverage"] == 1.0
+
+
+def test_unverified_passes_do_not_get_reported_as_zero_false_feasible():
+    metrics = build_pilot_metrics(make_run(), item_audits=[])
+    assert metrics.values["false_feasible_rate"] is None
+    assert metrics.values["false_feasible_count"] == 0
+
+
+def test_false_feasible_reference_abstain_is_not_treated_as_safe():
+    metrics = build_pilot_metrics(
+        make_run(),
+        item_audits=[
+            {"item_id": "A", "reference_audited": True, "reference_verdict": TemplateVerdict.ABSTAIN},
+        ],
+    )
+    assert metrics.values["false_feasible_count"] == 1
+
+
+def test_escalation_review_median_and_p95_are_reported_separately():
+    metrics = build_pilot_metrics(
+        make_run(),
+        item_audits=[
+            {"item_id": "C", "review_minutes": 12},
+            {"item_id": "D", "review_minutes": 40},
+        ],
+    )
+    assert metrics.values["escalation_resolution_minutes"]["FAIL"]["median"] == 12
+    assert metrics.values["escalation_resolution_minutes"]["ABSTAIN"]["p95"] == 40
+
+
+def test_net_review_hours_saved_counts_all_pilot_cost_components():
+    metrics = build_pilot_metrics(
+        make_run(),
+        item_audits=[],
+        baseline_manual_hours=10,
+        pilot_setup_hours=1,
+        exception_triage_hours=2,
+        verification_hours=1.5,
+        manifest_audit_hours=0.5,
+    )
+    assert metrics.values["pilot_hours"]["total"] == 5
+    assert metrics.values["net_review_hours_saved"] == 5
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -1, True])
+def test_invalid_time_inputs_rejected(bad):
+    with pytest.raises(ValueError):
+        build_pilot_metrics(make_run(), item_audits=[], pilot_setup_hours=bad)
+
+
+def test_unknown_or_duplicate_item_audit_rejected():
+    with pytest.raises(ValueError, match="unknown"):
+        build_pilot_metrics(
+            make_run(),
+            item_audits=[{"item_id": "NOT-IN-RUN", "reference_audited": False}],
+        )
+    with pytest.raises(ValueError, match="duplicate"):
+        build_pilot_metrics(
+            make_run(),
+            item_audits=[
+                {"item_id": "A", "reference_audited": False},
+                {"item_id": "A", "reference_audited": False},
+            ],
+        )
+
+
+def test_audited_item_requires_independent_verdict():
+    with pytest.raises(ValueError, match="independent"):
+        build_pilot_metrics(
+            make_run(),
+            item_audits=[{"item_id": "A", "reference_audited": True}],
+        )
+
+
+def test_metric_report_is_bound_to_source_manifest_and_stratum():
+    metrics = build_pilot_metrics(make_run(), item_audits=[])
+    assert metrics.source_manifest_sha256 == make_run().manifest_sha256
+    assert metrics.values["stratification"] == {
+        "run_mode": "shadow",
+        "template_id": "villa_slab",
+        "template_version": "2.1.0",
+    }
+    assert len(metrics.metrics_sha256) == 64
+    assert metrics.values["artifact_integrity"] is True
+
+
+def test_abstain_rows_remain_isolated_from_retraining():
+    metrics = build_pilot_metrics(make_run(), item_audits=[])
+    assert metrics.values["retraining_abstain_count"] == 1
