@@ -318,7 +318,8 @@ def finalize_w_col_artifact(
     if run_mode == "shadow":
         status = "SHADOW_ONLY"
     elif (
-        result.get("verdict") == "PASS"
+        template_approved_for_pilot is True
+        and result.get("verdict") == "PASS"
         and cal_evidence.get("cal_verdict") == "PASS"
         and cal_evidence.get("verified_manifest_sha256") == result.get("manifest_sha256")
         and cal_evidence.get("verified_input_sha256") == result.get("input_sha256")
