@@ -146,12 +146,16 @@ def recover_continuous_moment_envelope(
         q0 = coeffs[0]
         q1 = coeffs[1] if len(coeffs) == 2 else 0.0
         span = b - a
+        # Freeze the interval's initial actions. Updating v before evaluating
+        # moment(span) would otherwise make the moment use the terminal shear.
+        interval_v0 = v
+        interval_m0 = m
 
         def shear(s: float) -> float:
-            return v - q0 * s - 0.5 * q1 * s * s
+            return interval_v0 - q0 * s - 0.5 * q1 * s * s
 
         def moment(s: float) -> float:
-            return m + v * s - 0.5 * q0 * s * s - (q1 * s * s * s) / 6.0
+            return interval_m0 + interval_v0 * s - 0.5 * q0 * s * s - (q1 * s * s * s) / 6.0
 
         local_points = [0.0, span]
         for root in _roots_of_shear(v, q0, q1, span):
@@ -160,8 +164,9 @@ def recover_continuous_moment_envelope(
         for s in sorted(set(local_points)):
             candidates.append((a + s, moment(s)))
 
-        v = shear(span)
-        m = moment(span)
+        next_v = shear(span)
+        next_m = moment(span)
+        v, m = next_v, next_m
         cursor = b
 
     if abs(cursor - length) > atol:
