@@ -1,8 +1,11 @@
 """Independent F2 calculation verifier.
 
 This file deliberately does not import the production calculator. It uses a
-separately expressed calculation path and returns calculation agreement only;
-it cannot issue CAL PASS or an Engineer-of-Record approval.
+separately expressed calculation path and returns calculation agreement only.
+It recomputes Cb from the supplied ordinates but does not parse the raw solver
+result file or independently establish the continuous moment envelope; that
+adapter/provenance check remains a separate gate. It cannot issue CAL PASS or
+an Engineer-of-Record approval.
 """
 from __future__ import annotations
 
