@@ -28,16 +28,17 @@ supplied end-action values within declared absolute/relative tolerances.
 
 ## Provenance contract
 
-The call requires SHA-256-shaped identifiers for model, geometry, load
-definition and end actions, plus units and a local-axis identifier.
-`RecoveryProvenance.from_artifacts` now computes these digests from the actual
-JSON-compatible evidence payloads using canonical JSON (sorted keys, compact
-separators, finite numeric values). Changes to any payload change its digest.
-This establishes content identity only: it does not authenticate who produced
-the payload, prove that a payload was extracted from the analyzed OpenSees
-domain, or prove solver correctness. The upstream adapter must populate the
-payloads from the immutable model, geometry, load and end-action artifacts and
-bind their analysis-result identity before CAL admission.
+The call requires distinct SHA-256 identities for the model artifact content,
+the solver/model fingerprint, geometry, load definition, end actions, and the
+analysis result, plus units and a local-axis identifier.
+`RecoveryProvenance.from_artifacts` computes only the model-artifact,
+geometry, load and end-action content digests from JSON-compatible payloads
+using canonical JSON (sorted keys, compact separators, finite numeric values).
+The actual model fingerprint and analysis-result digest must be supplied
+separately by the upstream solver adapter; a hash of the model-artifact JSON is
+not treated as the solver's model fingerprint. Hashing establishes content
+identity only: it does not authenticate who produced a payload, prove that it
+was extracted from the analyzed OpenSees domain, or prove solver correctness.
 
 ## Explicit abstentions / limitations
 
@@ -113,3 +114,14 @@ them to the same solver result hash, model fingerprint, member, load
 combination, units and segment identity. This module deliberately does not
 import the W-beam package or create a CAL disposition. A separate adapter
 integration and independent verifier check are still required.
+
+
+## Provenance identity separation
+
+The provenance schema now distinguishes `model_artifact_sha256` from the
+solver-provided `model_fingerprint_sha256`, and records
+`analysis_result_sha256` explicitly. The factory requires the latter two
+identities as separate inputs; it never substitutes a locally computed JSON
+digest for the solver's model fingerprint. All six digests are validated as
+lowercase SHA-256 strings before recovery. These are identity bindings, not
+source authentication or proof of solver correctness.
