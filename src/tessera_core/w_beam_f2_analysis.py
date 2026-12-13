@@ -207,6 +207,11 @@ class MemberSegmentDesignResult:
     demand_capacity_ratio: float
     ltb_branch: str
     input_sha256: str
+    analysis_identity_sha256: str
+    catalog_manifest_sha256: str
+    section_id: str
+    material_id: str
+    design_method: str
     calculation_status: str = "CALCULATION_ONLY_PENDING_INDEPENDENT_VERIFICATION"
 
 
@@ -239,6 +244,13 @@ def aggregate_member_segment_results(
     ordered = sorted(segments, key=lambda item: (item.start_m, item.end_m, item.segment_id))
     if len({item.segment_id for item in ordered}) != len(ordered):
         raise ValueError("DUPLICATE_SEGMENT_ID")
+    common_identity = (
+        ordered[0].analysis_identity_sha256,
+        ordered[0].catalog_manifest_sha256,
+        ordered[0].section_id,
+        ordered[0].material_id,
+        ordered[0].design_method,
+    )
     cursor = member_start_m
     for item in ordered:
         values = (
@@ -247,6 +259,25 @@ def aggregate_member_segment_results(
         )
         if item.member_id != member_id:
             raise ValueError("SEGMENT_MEMBER_ID_MISMATCH")
+        identity = (
+            item.analysis_identity_sha256,
+            item.catalog_manifest_sha256,
+            item.section_id,
+            item.material_id,
+            item.design_method,
+        )
+        if identity != common_identity:
+            raise ValueError("SEGMENT_DESIGN_IDENTITY_MISMATCH")
+        if (
+            not _SHA256_RE.fullmatch(item.input_sha256)
+            or not _SHA256_RE.fullmatch(item.analysis_identity_sha256)
+            or not _SHA256_RE.fullmatch(item.catalog_manifest_sha256)
+            or not item.segment_id
+            or not item.section_id
+            or not item.material_id
+            or item.design_method not in ("LRFD", "ASD")
+        ):
+            raise ValueError("SEGMENT_DESIGN_IDENTITY_INVALID")
         if not all(math.isfinite(value) for value in values):
             raise ValueError("SEGMENT_RESULT_NONFINITE")
         if item.end_m <= item.start_m or item.available_moment_nm <= 0.0:
