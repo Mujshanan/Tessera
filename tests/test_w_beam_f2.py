@@ -213,3 +213,38 @@ def test_branch_immediately_above_lr_is_elastic():
     value = WBeamF2Input.model_validate(payload)
     result = calculate_w_beam_f2(value)
     assert result.ltb_branch == "ELASTIC_LTB_F2_3_F2_4"
+
+
+def test_flange_compactness_boundary_is_inclusive():
+    value = make_input(example="F.1-2B")
+    payload = value.model_dump(mode="python")
+    limit = 0.38 * math.sqrt(value.elastic_modulus_pa / value.fy_pa)
+    payload["section_properties"]["tf_m"] = (
+        payload["section_properties"]["bf_m"] / (2.0 * limit)
+    )
+    boundary = WBeamF2Input.model_validate(payload)
+    result = calculate_w_beam_f2(boundary)
+    assert result.lambda_flange == pytest.approx(result.lambda_flange_p)
+
+
+def test_web_compactness_boundary_is_inclusive():
+    value = make_input(example="F.1-2B")
+    payload = value.model_dump(mode="python")
+    limit = 3.76 * math.sqrt(value.elastic_modulus_pa / value.fy_pa)
+    h_b4 = (
+        payload["section_properties"]["d_m"]
+        - 2.0 * payload["section_properties"]["kdes_m"]
+    )
+    payload["section_properties"]["tw_m"] = h_b4 / limit
+    boundary = WBeamF2Input.model_validate(payload)
+    result = calculate_w_beam_f2(boundary)
+    assert result.lambda_web == pytest.approx(result.lambda_web_p)
+
+
+def test_independent_verifier_abstains_on_pending_evidence():
+    value = make_input(example="F.1-2B", pending=True)
+    claimed = calculate_w_beam_f2(
+        make_input(example="F.1-2B")
+    ).as_dict()
+    with pytest.raises(Exception, match="REQUIRED_EVIDENCE_NOT_ACCEPTED"):
+        verify_w_beam_f2(value, claimed)
