@@ -75,7 +75,7 @@ def make_input(*, example, method="LRFD", pending=False, lb_ft=None, demand=None
             "shape_family": "W",
             "manufacturing_process": "ROLLED",
             "symmetry": "DOUBLY_SYMMETRIC",
-            "is_modified": false,
+            "is_modified": False,
             "bf_m": 7.50 * INCH,
             "tf_m": 0.570 * INCH,
             "tw_m": 0.355 * INCH,
