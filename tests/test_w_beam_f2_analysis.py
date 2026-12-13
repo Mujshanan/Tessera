@@ -158,6 +158,10 @@ def test_member_aggregation_requires_complete_coverage_and_selects_governing():
     assert result.segment_ids_in_order == ("U1", "U2")
     assert result.governing_segment_id == "U1"
     assert result.governing_demand_capacity_ratio == pytest.approx(0.9)
+    assert result.analysis_identity_sha256 == HASH_B
+    assert result.catalog_manifest_sha256 == HASH_A
+    assert result.design_method == "LRFD"
+    assert len(result.aggregation_input_sha256) == 64
     assert result.aggregation_status == "AGGREGATED_PENDING_INDEPENDENT_VERIFICATION"
 
 
