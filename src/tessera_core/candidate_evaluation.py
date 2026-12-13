@@ -85,6 +85,7 @@ def evaluate_candidate(
     probes_used: int = 1,
     max_probes: int = 16,
     human_audited: bool = False,
+    propagate_exceptions: tuple[type[BaseException], ...] = (),
 ) -> GateDecision:
     """Apply trusted scope, finite-input and enclosure checks, then gate.
 
@@ -99,6 +100,11 @@ def evaluate_candidate(
         return _abstain(item_id, "INVALID_PROPOSAL_TYPE")
     if not callable(scope_validator) or not callable(lipschitz_validator) or not callable(check_fn):
         return _abstain(item_id, "INVALID_VALIDATOR_OR_CHECK")
+    if not isinstance(propagate_exceptions, tuple) or any(
+        not isinstance(item, type) or not issubclass(item, BaseException)
+        for item in propagate_exceptions
+    ):
+        return _abstain(item_id, "INVALID_EXCEPTION_PROPAGATION_POLICY")
     if isinstance(limit_tau, bool) or not isinstance(limit_tau, (int, float)) or not math.isfinite(limit_tau) or limit_tau <= 0:
         return _abstain(item_id, "INVALID_LIMIT_TAU")
     if isinstance(min_confidence, bool) or not isinstance(min_confidence, (int, float)) or not math.isfinite(min_confidence) or not 0 <= min_confidence <= 1:
@@ -133,6 +139,8 @@ def evaluate_candidate(
     try:
         in_scope = scope_validator(proposal)
     except Exception as exc:
+        if isinstance(exc, propagate_exceptions):
+            raise
         return _abstain(item_id, f"SCOPE_VALIDATION_ERROR:{type(exc).__name__}")
     if not isinstance(in_scope, bool) or not in_scope:
         return _abstain(item_id, "OUT_OF_SCOPE_OR_SCOPE_UNRESOLVED")
@@ -140,6 +148,8 @@ def evaluate_candidate(
     try:
         bounds_valid = lipschitz_validator(proposal.params, proposal.box_radii, lipschitz_bounds)
     except Exception as exc:
+        if isinstance(exc, propagate_exceptions):
+            raise
         return _abstain(item_id, f"LIPSCHITZ_VALIDATION_ERROR:{type(exc).__name__}")
     if not isinstance(bounds_valid, bool) or not bounds_valid:
         return _abstain(item_id, "LIPSCHITZ_BOUNDS_NOT_VALIDATED_OVER_BOX")
@@ -147,6 +157,8 @@ def evaluate_candidate(
     try:
         checked = check_fn(proposal.params)
     except Exception as exc:
+        if isinstance(exc, propagate_exceptions):
+            raise
         return _abstain(item_id, f"DETERMINISTIC_CHECK_ERROR:{type(exc).__name__}")
     if not isinstance(checked, EnclosureCheck) or not isinstance(checked.code_ok, bool):
         return _abstain(item_id, "INVALID_DETERMINISTIC_CHECK_RESULT")
