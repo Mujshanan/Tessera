@@ -17,6 +17,7 @@ class SlabPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     default_type: Literal["ribbed", "flat", "waffle"]
+    default_zone_tags: tuple[StrictStr, ...]
     solid_zone_overrides: tuple[StrictStr, ...]
     in_scope_span_m: tuple[float, float]
 
@@ -26,6 +27,13 @@ class SlabPolicy(BaseModel):
         lo, hi = value
         if not math.isfinite(lo) or not math.isfinite(hi) or lo <= 0 or lo >= hi:
             raise ValueError("slab span bounds must be finite, positive, and increasing")
+        return value
+
+    @field_validator("default_zone_tags")
+    @classmethod
+    def unique_default_zones(cls, value):
+        if not value or any(not zone.strip() for zone in value) or len(set(value)) != len(value):
+            raise ValueError("default zone tags must be unique non-empty identifiers")
         return value
 
     @field_validator("solid_zone_overrides")
@@ -154,10 +162,11 @@ def resolve_slab_family(preset: ProjectPreset, *, zone_tags: tuple[str, ...], sp
         return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("INVALID_PROJECT_PRESET",))
     if not _finite_nonnegative(span_m) or span_m <= 0:
         return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("INVALID_SPAN",))
-    known = set(preset.defaults.slab.solid_zone_overrides)
-    if any(not isinstance(tag, str) or not tag for tag in zone_tags) or set(zone_tags) - known:
+    solid_zones = set(preset.defaults.slab.solid_zone_overrides)
+    default_zones = set(preset.defaults.slab.default_zone_tags)
+    if any(not isinstance(tag, str) or not tag for tag in zone_tags) or set(zone_tags) - (solid_zones | default_zones):
         return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("UNKNOWN_OR_INVALID_SLAB_ZONE",))
-    if set(zone_tags) & known:
+    if set(zone_tags) & solid_zones:
         # The solid-slab template performs its own span and geometry scope checks.
         return PolicyDecision(PolicyDisposition.ROUTE, "solid", ("EXPLICIT_SOLID_ZONE_OVERRIDE",))
     lo, hi = preset.defaults.slab.in_scope_span_m
