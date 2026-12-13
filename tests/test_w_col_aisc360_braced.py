@@ -145,3 +145,14 @@ def test_shadow_never_certifies():
         result, cal, run_mode="shadow", template_approved_for_pilot=True,
     )
     assert status["artifact_status"] == "SHADOW_ONLY"
+
+
+def test_cal_evidence_from_different_manifest_cannot_certify():
+    result = evaluate_w_col(valid_input())
+    cal = verify_w_col_result(result)
+    forged = dict(cal, verified_manifest_sha256="0" * 64)
+    status = finalize_w_col_artifact(
+        result, forged, run_mode="certified_pilot",
+        template_approved_for_pilot=True,
+    )
+    assert status["artifact_status"] == "DRAFT_UNVERIFIED"
