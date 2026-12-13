@@ -159,3 +159,41 @@ def test_non_json_or_nonfinite_artifact_abstains():
         canonical_artifact_sha256({"q": float("nan")})
     with pytest.raises(MomentEnvelopeAbstain, match="NOT_CANONICAL_JSON"):
         canonical_artifact_sha256({"bad": object()})
+
+
+
+def test_exact_profile_queries_and_f1_1_ordinates_for_uniform_cantilever():
+    result = recover(
+        [LoadInterval(0.0, 4.0, (1.0,))],
+        v0=4.0, m0=0.0, vend=0.0, mend=8.0,
+    )
+    assert result.moment_at(1.0) == pytest.approx(3.5)
+    assert result.moment_at(2.0) == pytest.approx(6.0)
+    assert result.moment_at(3.0) == pytest.approx(7.5)
+    assert result.moment_at(4.0) == pytest.approx(8.0)
+    f1 = result.f1_1_segment_ordinates(0.0, 4.0)
+    assert f1.m_max_abs == pytest.approx(8.0)
+    assert f1.m_quarter_abs == pytest.approx(3.5)
+    assert f1.m_midspan_abs == pytest.approx(6.0)
+    assert f1.m_three_quarter_abs == pytest.approx(7.5)
+
+
+def test_f1_1_subsegment_envelope_uses_interior_critical_points():
+    result = recover(
+        [LoadInterval(0.0, 4.0, (1.0,))],
+        v0=4.0, m0=0.0, vend=0.0, mend=8.0,
+    )
+    f1 = result.f1_1_segment_ordinates(1.0, 3.0)
+    assert f1.m_quarter_abs == pytest.approx(4.875)
+    assert f1.m_midspan_abs == pytest.approx(6.0)
+    assert f1.m_three_quarter_abs == pytest.approx(6.875)
+    assert f1.m_max_abs == pytest.approx(7.5)
+
+
+def test_moment_query_outside_member_abstains():
+    result = recover(
+        [LoadInterval(0.0, 4.0, (1.0,))],
+        v0=4.0, m0=0.0, vend=0.0, mend=8.0,
+    )
+    with pytest.raises(MomentEnvelopeAbstain, match="OUTSIDE_MEMBER"):
+        result.moment_at(4.01)
