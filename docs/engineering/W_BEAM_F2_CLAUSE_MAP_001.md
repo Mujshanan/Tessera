@@ -429,7 +429,7 @@ Next: complete CI for the new adapter/aggregation tests, implement a solver-spec
 ### Prototype implementation status
 
 - Production calculator: `src/tessera_core/w_beam_f2.py`; implements compactness screening, F1-1 Cb, F2-1 through F2-7, the three LTB regimes, LRFD/ASD resistance and segment DCR.
-- Focused W-beam CI including normalized moment extraction, member aggregation and mixed-identity rejection: **60 passed** (Python 3.12; run 49101111034).
+- Focused W-beam CI including normalized moment extraction, member aggregation and mixed-identity rejection: **60 passed** (Python 3.12; run 49101303117).
 - Independent verifier: `src/tessera_core/w_beam_f2_verifier.py`; recomputes the equations separately and compares intermediate/result fields. It does not import the production calculator and cannot issue CAL PASS.
 - Regression tests: `tests/test_w_beam_f2.py`; includes F.1-2B and F.1-3B rounded-example checks, LRFD/ASD, zero demand, evidence blocking, compactness rejection, branch boundaries, verifier parity and tamper detection.
 - Full repository suite: **210 passed, 4 failed, 2 skipped**. The four failures are W-column CAL sidecar admission tests (`tests/test_w_col_aisc360_braced.py`) returning `ADMISSION_VALIDATION_FAILED`; no W-beam test failed. A separate diagnostic ran that exact test file on PR base commit `68e7e7b0c3eda6ba9631dc11e45427581f57c3ba` and reproduced the same four failures (**22 passed, 4 failed**). They therefore predate PR #53. The full suite is still not green.
