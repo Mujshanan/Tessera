@@ -65,7 +65,7 @@ def test_unverified_passes_do_not_get_reported_as_zero_false_feasible():
     assert metrics.values["false_feasible_count"] == 0
 
 
-def test_false_feasible_reference_abstain_is_not_treated_as_safe():
+def test_reference_abstain_is_unresolved_not_a_confirmed_false_feasible():
     metrics = build_pilot_metrics(
         make_run(),
         item_audits=[
