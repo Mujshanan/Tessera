@@ -75,10 +75,13 @@ def make_audit(mode=RunMode.SHADOW, approved=True):
     )
 
 
-def test_shadow_rows_are_shadow_only_and_quantities_not_release_ready():
+def test_shadow_rows_are_shadow_only_but_retain_internal_comparison_quantities():
     audit = make_audit()
     assert all(row.artifact_status is ArtifactStatus.SHADOW_ONLY for row in audit.artifact_rows)
-    assert all(row.quantities for row in audit.artifact_rows if row.item_id != "J3")
+    by_id = {row.item_id: row for row in audit.artifact_rows}
+    assert by_id["J1"].quantities == {"steel_mass_kg": 12.5}
+    assert by_id["J2"].quantities == {"steel_mass_kg": 15.0}
+    assert not by_id["J3"].quantities
     assert all(row.manifest_sha256 == audit.manifest_sha256 for row in audit.artifact_rows)
 
 
@@ -89,7 +92,9 @@ def test_approved_pilot_certifies_only_pass_item_and_keeps_other_rows_draft():
     assert by_id["J1"].quantities == {"steel_mass_kg": 12.5}
     assert by_id["J2"].artifact_status is ArtifactStatus.DRAFT_UNVERIFIED
     assert by_id["J3"].artifact_status is ArtifactStatus.DRAFT_UNVERIFIED
-    assert not by_id["J2"].quantities and not by_id["J3"].quantities
+    # Draft values remain inspectable internally; exporter policy blocks release.
+    assert by_id["J2"].quantities == {"steel_mass_kg": 15.0}
+    assert not by_id["J3"].quantities
 
 
 def test_unapproved_template_never_emits_certified_artifact():
