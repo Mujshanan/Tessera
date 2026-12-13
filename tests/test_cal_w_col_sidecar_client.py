@@ -112,6 +112,7 @@ def test_w_column_cal_gate_binds_template_input_and_registered_verifier(tmp_path
 def test_w_column_cal_gate_abstains_on_non_json_result_before_sidecar(tmp_path):
     gate = _gate(tmp_path)
     admission = {
+        "status": "ADMITTED",
         "cal_admission_id": "admission",
         "cal_binding_hash": "b" * 64,
         "project_id": "P",
@@ -128,4 +129,17 @@ def test_w_column_cal_gate_abstains_on_non_json_result_before_sidecar(tmp_path):
     gate._request = lambda request: calls.append(request) or {}
     checked = gate.verify(admission=admission, result={"bad": float("nan")})
     assert checked["cal_verdict"] == "ABSTAIN"
+    assert calls == []
+
+
+def test_w_column_cal_gate_abstains_on_incomplete_admission(tmp_path):
+    gate = _gate(tmp_path)
+    calls = []
+    gate._request = lambda request: calls.append(request) or {}
+    checked = gate.verify(
+        admission={"status": "ADMITTED", "cal_admission_id": "missing-identity"},
+        result={"result": "not-reached"},
+    )
+    assert checked["cal_verdict"] == "ABSTAIN"
+    assert "CAL_ADMISSION_IDENTITY_INCOMPLETE" in checked["cal_reason"]
     assert calls == []
