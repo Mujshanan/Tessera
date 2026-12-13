@@ -66,7 +66,10 @@ def test_w_column_cal_gate_binds_template_input_and_registered_verifier(tmp_path
             "verdict": {
                 "verifier_id": "tessera.w-col-aisc360-e3-independent",
                 "reason": "INDEPENDENT_E3_VERIFICATION:PASS",
-                "evidence": {"manifest_sha256": "m" * 64},
+                "evidence": {"verification": {
+                    "verified_manifest_sha256": "m" * 64,
+                    "verified_input_sha256": "i" * 64,
+                }},
             },
             "ledger": {"event_hash": "d" * 64, "closure_valid": True},
         }
@@ -96,6 +99,8 @@ def test_w_column_cal_gate_binds_template_input_and_registered_verifier(tmp_path
     checked = gate.verify(admission=admission, result=result)
     assert checked["cal_verdict"] == "PASS"
     assert checked["cal_closure_valid"] is True
+    assert checked["verified_manifest_sha256"] == "m" * 64
+    assert checked["verified_input_sha256"] == "i" * 64
     execution = requests[1]["payload"]["execution_result"]
     assert execution["project_id"] == "PILOT-1"
     assert execution["revision_id"] == "REV-3"
