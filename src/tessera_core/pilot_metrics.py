@@ -104,8 +104,16 @@ def build_pilot_metrics(
         row for row in passes
         if audit_by_id.get(row.item_id, {}).get("reference_audited") is True
     ]
+    resolved_reference_passes = [
+        row for row in audited_passes
+        if audit_by_id[row.item_id]["reference_verdict"] is not TemplateVerdict.ABSTAIN
+    ]
     false_feasible = sum(
-        audit_by_id[row.item_id]["reference_verdict"] is not TemplateVerdict.PASS
+        audit_by_id[row.item_id]["reference_verdict"] is TemplateVerdict.FAIL
+        for row in resolved_reference_passes
+    )
+    unresolved_reference_count = sum(
+        audit_by_id[row.item_id]["reference_verdict"] is TemplateVerdict.ABSTAIN
         for row in audited_passes
     )
     review_times: dict[str, list[float]] = {"ABSTAIN": [], "FAIL": []}
@@ -136,9 +144,10 @@ def build_pilot_metrics(
         "fail_rate": fails / total,
         "abstain_causes": dict(run.telemetry.get("abstain_causes", {})),
         "false_feasible_count": false_feasible,
-        "false_feasible_audited_pass_count": len(audited_passes),
+        "false_feasible_audited_pass_count": len(resolved_reference_passes),
+        "reference_unresolved_pass_count": unresolved_reference_count,
         "reference_audit_coverage": len(audited_passes) / len(passes) if passes else None,
-        "false_feasible_rate": false_feasible / len(audited_passes) if audited_passes else None,
+        "false_feasible_rate": false_feasible / len(resolved_reference_passes) if resolved_reference_passes else None,
         "escalation_resolution_minutes": {
             verdict: {
                 "count": len(times),
