@@ -76,7 +76,7 @@ def calculate_w_beam_f2(value: WBeamF2Input) -> WBeamF2Result:
 
     lambda_flange = p.bf_m / (2.0 * p.tf_m)
     lambda_flange_p = 0.38 * math.sqrt(elastic_modulus / fy)
-    lambda_web = p.web_clear_height_m / p.tw_m
+    lambda_web = p.h_b4_m / p.tw_m
     lambda_web_p = 3.76 * math.sqrt(elastic_modulus / fy)
 
     if lambda_flange > lambda_flange_p or lambda_web > lambda_web_p:
