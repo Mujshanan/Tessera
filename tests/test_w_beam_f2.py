@@ -163,6 +163,9 @@ def test_noncompact_flange_is_outside_f2_domain():
     value = make_input(example="F.1-2B")
     payload = value.model_dump(mode="python")
     payload["section_properties"]["tf_m"] = 0.001
+    payload["section_properties"]["ho_m"] = (
+        payload["section_properties"]["d_m"] - payload["section_properties"]["tf_m"]
+    )
     altered = WBeamF2Input.model_validate(payload)
     with pytest.raises(WBeamF2CalculationError, match="SECTION_OUTSIDE_COMPACT_F2_DOMAIN"):
         calculate_w_beam_f2(altered)
@@ -228,6 +231,9 @@ def test_flange_compactness_boundary_is_inclusive():
     limit = 0.38 * math.sqrt(value.elastic_modulus_pa / value.fy_pa)
     payload["section_properties"]["tf_m"] = (
         payload["section_properties"]["bf_m"] / (2.0 * limit) * (1.0 + 1e-12)
+    )
+    payload["section_properties"]["ho_m"] = (
+        payload["section_properties"]["d_m"] - payload["section_properties"]["tf_m"]
     )
     boundary = WBeamF2Input.model_validate(payload)
     result = calculate_w_beam_f2(boundary)
