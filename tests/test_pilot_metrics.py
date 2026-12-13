@@ -7,7 +7,7 @@ from tessera_core.run_audit import RunMode, finalize_run
 from tessera_core.template_routing import TemplateVerdict
 
 
-H, I, X = "a" * 64, "b" * 64, "c" * 64
+H, I, X, E = "a" * 64, "b" * 64, "c" * 64, "d" * 64
 
 
 def make_run(mode=RunMode.SHADOW):
@@ -49,8 +49,8 @@ def test_false_feasible_uses_only_independently_audited_passes():
     metrics = build_pilot_metrics(
         make_run(),
         item_audits=[
-            {"item_id": "A", "reference_audited": True, "reference_verdict": TemplateVerdict.PASS},
-            {"item_id": "B", "reference_audited": True, "reference_verdict": TemplateVerdict.FAIL},
+            {"item_id": "A", "reference_audited": True, "reference_verdict": TemplateVerdict.PASS, "reference_verifier_id": "independent-checker-v1", "reference_evidence_sha256": E},
+            {"item_id": "B", "reference_audited": True, "reference_verdict": TemplateVerdict.FAIL, "reference_verifier_id": "independent-checker-v1", "reference_evidence_sha256": E},
         ],
     )
     assert metrics.values["false_feasible_count"] == 1
@@ -69,7 +69,7 @@ def test_false_feasible_reference_abstain_is_not_treated_as_safe():
     metrics = build_pilot_metrics(
         make_run(),
         item_audits=[
-            {"item_id": "A", "reference_audited": True, "reference_verdict": TemplateVerdict.ABSTAIN},
+            {"item_id": "A", "reference_audited": True, "reference_verdict": TemplateVerdict.ABSTAIN, "reference_verifier_id": "independent-checker-v1", "reference_evidence_sha256": E},
         ],
     )
     assert metrics.values["false_feasible_count"] == 1
@@ -160,3 +160,28 @@ def test_abstain_in_retrain_eligible_bucket_is_counted_as_contamination():
     contaminated = replace(run, artifact_rows=tuple(rows))
     metrics = build_pilot_metrics(contaminated, item_audits=[])
     assert metrics.values["abstain_retraining_contamination_count"] == 1
+
+
+
+def test_audited_reference_requires_verifier_identity_and_evidence_hash():
+    with pytest.raises(ValueError, match="reference_verifier_id"):
+        build_pilot_metrics(
+            make_run(),
+            item_audits=[{
+                "item_id": "A",
+                "reference_audited": True,
+                "reference_verdict": TemplateVerdict.PASS,
+                "reference_evidence_sha256": E,
+            }],
+        )
+    with pytest.raises(ValueError, match="reference_evidence_sha256"):
+        build_pilot_metrics(
+            make_run(),
+            item_audits=[{
+                "item_id": "A",
+                "reference_audited": True,
+                "reference_verdict": TemplateVerdict.PASS,
+                "reference_verifier_id": "independent-checker-v1",
+                "reference_evidence_sha256": "not-a-hash",
+            }],
+        )
