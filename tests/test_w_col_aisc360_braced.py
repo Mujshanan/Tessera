@@ -340,3 +340,56 @@ def test_w_column_cal_sidecar_rejects_changed_revision_identity(tmp_path):
         assert rejected["cal_closure_valid"] is False
     finally:
         gate.close()
+
+
+@pytest.mark.parametrize(
+    ("case", "expected_verdict"),
+    [("over_capacity", "FAIL"), ("crossing_interval", "ABSTAIN")],
+)
+def test_w_column_cal_sidecar_preserves_fail_and_abstain(tmp_path, case, expected_verdict):
+    pytest.importorskip("cal")
+    from cal import AuthorizationGrant, AuthorizationService
+    from tessera_adapters.cal_engine import CALWColumnGate
+
+    principal = f"w-column-{case}"
+    authorization = AuthorizationService({
+        principal: AuthorizationGrant(
+            principal_id=principal,
+            operations=frozenset({CALWColumnGate.operation}),
+            scopes=frozenset({"execute"}),
+        )
+    })
+    gate = CALWColumnGate(
+        tmp_path / f"{case}.sqlite",
+        authorization_service=authorization,
+        principal_id=principal,
+    )
+    data = valid_input()
+    if case == "over_capacity":
+        data["axial_demand_n"] = 4_000_000.0
+        data["demand_radius_n"] = 10_000.0
+    else:
+        reference = evaluate_w_col(data)
+        capacity = reference["available_strength_n"]
+        data["axial_demand_n"] = capacity
+        data["demand_radius_n"] = 0.1 * capacity
+    try:
+        admission = gate.admit(
+            project_id=f"PROJECT-{case}",
+            revision_id="REVISION-01",
+            run_id=f"RUN-{case}",
+            w_col_input=data,
+        )
+        assert admission["status"] == "ADMITTED", admission
+        result = evaluate_w_col(data)
+        assert result["verdict"] == expected_verdict
+        verified = gate.verify(admission=admission, result=result)
+        assert verified["cal_verdict"] == expected_verdict, verified
+        assert verified["cal_closure_valid"] is True
+        finalized = finalize_w_col_artifact(
+            result, verified, run_mode="certified_pilot",
+            template_approved_for_pilot=True,
+        )
+        assert finalized["artifact_status"] == "DRAFT_UNVERIFIED"
+    finally:
+        gate.close()
