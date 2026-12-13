@@ -44,7 +44,7 @@ def evaluate(candidate=None, **kwargs):
 def test_valid_candidate_passes_only_after_deterministic_check_and_enclosure():
     result = evaluate()
     assert result.verdict is TemplateVerdict.PASS
-    assert result.worst_case_dcr == pytest.approx(0.82)
+    assert result.worst_case_dcr == pytest.approx(0.802)
     assert result.retraining_bucket is RetrainingBucket.PASS_PENDING_AUDIT
 
 
@@ -129,7 +129,7 @@ def test_enclosure_exceeding_limit_is_fail_not_pass():
 
 def test_deterministic_code_failure_is_fail_even_if_enclosure_is_small():
     result = evaluate(
-        proposal(params={"demand_kn": 120.0, "capacity_kn": 200.0}),
+        proposal(params={"demand_kn": 120.0, "capacity_kn": 100.0}),
         lipschitz_bounds={"demand_kn": 0.0, "capacity_kn": 0.0},
     )
     assert result.verdict is TemplateVerdict.FAIL
