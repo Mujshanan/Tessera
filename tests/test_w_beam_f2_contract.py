@@ -38,14 +38,14 @@ def valid_input(**overrides):
         "revision_id": "REV-01",
         "run_id": "RUN-01",
         "member_id": "B-01",
-        "section_id": "W14X90",
-        "section_catalog_record_id": "aisc-v16:W14X90:US",
+        "section_id": "W18X50",
+        "section_catalog_record_id": "aisc-v16:W18X50:US",
         "catalog_manifest_sha256": HASH_A,
         "material_id": "A992",
         "material_standard": "ASTM A992/A992M",
         "material_grade": "50",
-        "fy_pa": 345e6,
-        "elastic_modulus_pa": 200e9,
+        "fy_pa": 50 * 6894757.293168,
+        "elastic_modulus_pa": 29000 * 6894757.293168,
         "material_evidence": {
             "source_sha256": HASH_A,
             "description": "Accepted mill certificate for ASTM A992/A992M Grade 50.",
@@ -110,6 +110,12 @@ def test_valid_lrfd_input_is_accepted_and_hash_is_stable():
 def test_valid_asd_input_requires_ma_instead_of_mu():
     data = valid_input(
         design_method="ASD",
+        cb_moment_diagram=cb_evidence(
+            m_max_abs_nm=180e3,
+            m_quarter_abs_nm=144e3,
+            m_midspan_abs_nm=108e3,
+            m_three_quarter_abs_nm=144e3,
+        ),
         mu_nm=None,
         ma_nm=180e3,
     )
