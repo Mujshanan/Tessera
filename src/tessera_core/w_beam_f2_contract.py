@@ -52,6 +52,60 @@ class SourceEvidence(StrictContractModel):
         return self
 
 
+class CbMomentDiagramEvidence(StrictContractModel):
+    """F1-1 inputs sampled from one identified unbraced-segment moment diagram.
+
+    Ordinates are absolute moment magnitudes in N*m at the quarter, midpoint,
+    and three-quarter stations. m_max_abs_nm is the maximum absolute moment
+    over the entire segment, not merely the maximum of those three samples.
+    This contract binds the claimed ordinates to an analysis result hash; a
+    downstream verifier must independently inspect/recompute the diagram.
+    """
+
+    source_result_sha256: str
+    unbraced_segment_start_m: float = Field(ge=0, allow_inf_nan=False)
+    unbraced_segment_end_m: float = Field(gt=0, allow_inf_nan=False)
+    m_max_abs_nm: float = Field(ge=0, allow_inf_nan=False)
+    m_quarter_abs_nm: float = Field(ge=0, allow_inf_nan=False)
+    m_midspan_abs_nm: float = Field(ge=0, allow_inf_nan=False)
+    m_three_quarter_abs_nm: float = Field(ge=0, allow_inf_nan=False)
+    derivation_method: Literal["AISC_F1_1_FROM_ANALYSIS_MOMENT_DIAGRAM"]
+
+    @model_validator(mode="after")
+    def validate_segment_and_ordinates(self) -> "CbMomentDiagramEvidence":
+        if not _SHA256_RE.fullmatch(self.source_result_sha256):
+            raise ValueError("CB_SOURCE_RESULT_SHA256_MUST_BE_LOWERCASE_SHA256")
+        if self.unbraced_segment_end_m <= self.unbraced_segment_start_m:
+            raise ValueError("CB_UNBRACED_SEGMENT_LENGTH_MUST_BE_POSITIVE")
+        ordinates = (
+            self.m_quarter_abs_nm,
+            self.m_midspan_abs_nm,
+            self.m_three_quarter_abs_nm,
+        )
+        if self.m_max_abs_nm < max(ordinates):
+            raise ValueError("CB_MMAX_MUST_ENCLOSE_ALL_SAMPLED_ORDINATES")
+        denominator = (
+            2.5 * self.m_max_abs_nm
+            + 3.0 * self.m_quarter_abs_nm
+            + 4.0 * self.m_midspan_abs_nm
+            + 3.0 * self.m_three_quarter_abs_nm
+        )
+        if denominator <= 0:
+            raise ValueError("CB_F1_1_UNDEFINED_FOR_ZERO_MOMENT_DIAGRAM")
+        return self
+
+    @property
+    def cb_factor(self) -> float:
+        """Return the F1-1 factor from validated absolute ordinates."""
+        denominator = (
+            2.5 * self.m_max_abs_nm
+            + 3.0 * self.m_quarter_abs_nm
+            + 4.0 * self.m_midspan_abs_nm
+            + 3.0 * self.m_three_quarter_abs_nm
+        )
+        return 12.5 * self.m_max_abs_nm / denominator
+
+
 class WBeamF2Input(StrictContractModel):
     """Versioned SI-only input; applicability remains a separate engineering gate."""
 
@@ -75,11 +129,12 @@ class WBeamF2Input(StrictContractModel):
     design_method: Literal["LRFD", "ASD"]
     bending_axis: Literal["major_x"]
     unbraced_length_m: float = Field(gt=0, allow_inf_nan=False)
-    cb: float = Field(gt=0, allow_inf_nan=False)
+    cb_moment_diagram: CbMomentDiagramEvidence
 
     # Exactly one demand is supplied, matching the explicitly selected method.
-    mu_nm: float | None = Field(default=None, gt=0, allow_inf_nan=False)
-    ma_nm: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    # Zero is valid; None means the method-specific demand was not supplied.
+    mu_nm: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    ma_nm: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
     moment_diagram_evidence: SourceEvidence
     restraint_evidence: SourceEvidence
@@ -89,6 +144,8 @@ class WBeamF2Input(StrictContractModel):
     def validate_cross_field_contract(self) -> "WBeamF2Input":
         if not _SHA256_RE.fullmatch(self.catalog_manifest_sha256):
             raise ValueError("CATALOG_MANIFEST_SHA256_MUST_BE_LOWERCASE_SHA256")
+        if self.cb_moment_diagram.source_result_sha256 != self.analysis_identity.result_sha256:
+            raise ValueError("CB_DIAGRAM_HASH_MUST_MATCH_ANALYSIS_RESULT_HASH")
         if self.design_method == "LRFD":
             if self.mu_nm is None or self.ma_nm is not None:
                 raise ValueError("LRFD_REQUIRES_MU_AND_FORBIDS_MA")
