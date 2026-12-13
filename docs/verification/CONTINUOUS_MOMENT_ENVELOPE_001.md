@@ -125,3 +125,15 @@ identities as separate inputs; it never substitutes a locally computed JSON
 digest for the solver's model fingerprint. All six digests are validated as
 lowercase SHA-256 strings before recovery. These are identity bindings, not
 source authentication or proof of solver correctness.
+
+
+## Solver/member/load identity binding
+
+Recovery provenance now carries the solver name and version, model fingerprint,
+analysis-result digest, member ID, load-combination ID, moment component,
+units and local-axis identifier as distinct fields. The adapter must obtain
+these from the same immutable analysis run and compare them to the downstream
+analysis identity; callers must not fill them from an unrelated project-level
+default. A mismatch in any identity field is a handoff rejection. The recovery
+module still does not authenticate the upstream source or certify the solver
+result.
