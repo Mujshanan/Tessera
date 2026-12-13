@@ -427,8 +427,10 @@ Next: run full CI, reconcile the F.1-2B rounding discrepancy, verify W18×50 pro
 ### Prototype implementation status
 
 - Production calculator: `src/tessera_core/w_beam_f2.py`; implements compactness screening, F1-1 Cb, F2-1 through F2-7, the three LTB regimes, LRFD/ASD resistance and segment DCR.
+- Focused CI on branch head `1aa762ce05ec6d390082013f890e4f4f3a2cd630`: **48 passed** (Python 3.12).
 - Independent verifier: `src/tessera_core/w_beam_f2_verifier.py`; recomputes the equations separately and compares intermediate/result fields. It does not import the production calculator and cannot issue CAL PASS.
 - Regression tests: `tests/test_w_beam_f2.py`; includes F.1-2B and F.1-3B rounded-example checks, LRFD/ASD, zero demand, evidence blocking, compactness rejection, branch boundaries, verifier parity and tamper detection.
+- Full repository suite on the same branch head: **198 passed, 4 failed, 2 skipped**. All four failures are in W-column CAL sidecar admission tests (`tests/test_w_col_aisc360_braced.py`) returning `ADMISSION_VALIDATION_FAILED`; no W-beam test failed. The suite is therefore not green.
 - Section property fixture: W18×50 candidate values include d=18 in., bf=7.50 in., tf=0.570 in., tw=0.355 in., kdes=0.972 in., Sx=88.9 in³, Zx=101 in³, ry=1.65 in., Iy=40.1 in⁴, Cw=3,040 in⁶, J=1.24 in⁴ and ho=17.4 in. These values are test-fixture inputs only until the downloaded official AISC Shapes Database v16.0 workbook is hash-pinned, extracted and independently checked.
 - One input/result represents one unbraced segment. The member-level segment aggregator is not yet implemented; this prototype is not a complete beam design.
 - The independent verifier recomputes Cb from the supplied four ordinates and compares the F2 arithmetic; it does **not** yet parse the raw solver result or independently establish the continuous moment envelope. Until that analysis-result adapter exists and is independently tested, production workflow integration must ABSTAIN rather than treating the declared Cb ordinates as independently verified.
