@@ -148,6 +148,7 @@ def build_pilot_metrics(
         "reference_unresolved_pass_count": unresolved_reference_count,
         "reference_audit_coverage": len(audited_passes) / len(passes) if passes else None,
         "false_feasible_rate": false_feasible / len(resolved_reference_passes) if resolved_reference_passes else None,
+        "false_feasible_status": "MEASURED" if resolved_reference_passes else "NOT_MEASURED",
         "escalation_resolution_minutes": {
             verdict: {
                 "count": len(times),
