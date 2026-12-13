@@ -291,8 +291,15 @@ def aggregate_pilot_metrics(
         pilot_components = (
             "setup", "exception_triage", "verification", "manifest_audit", "human_review"
         )
+        source_component = {
+            "setup": "pilot_setup_hours",
+            "exception_triage": "exception_triage_hours",
+            "verification": "verification_hours",
+            "manifest_audit": "manifest_audit_hours",
+            "human_review": "human_review",
+        }
         pilot_hours = {
-            component: sum(float(r.values["pilot_hours"][component]) for r in group)
+            component: sum(float(r.values["pilot_hours"][source_component[component]]) for r in group)
             for component in pilot_components
         }
         pilot_hours["total"] = sum(pilot_hours.values())
