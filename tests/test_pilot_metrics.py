@@ -145,4 +145,18 @@ def test_metric_report_is_bound_to_source_manifest_and_stratum():
 
 def test_abstain_rows_remain_isolated_from_retraining():
     metrics = build_pilot_metrics(make_run(), item_audits=[])
-    assert metrics.values["retraining_abstain_count"] == 1
+    assert metrics.values["abstain_retraining_contamination_count"] == 0
+
+
+
+def test_abstain_in_retrain_eligible_bucket_is_counted_as_contamination():
+    from dataclasses import replace
+    from tessera_core.run_audit import RetrainingBucket
+
+    run = make_run()
+    rows = list(run.artifact_rows)
+    abstain_index = next(i for i, row in enumerate(rows) if row.verdict is TemplateVerdict.ABSTAIN)
+    rows[abstain_index] = replace(rows[abstain_index], retraining_bucket=RetrainingBucket.RETRAIN_ELIGIBLE)
+    contaminated = replace(run, artifact_rows=tuple(rows))
+    metrics = build_pilot_metrics(contaminated, item_audits=[])
+    assert metrics.values["abstain_retraining_contamination_count"] == 1
