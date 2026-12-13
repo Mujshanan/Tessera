@@ -1,0 +1,147 @@
+import copy
+import math
+
+import pytest
+
+from tessera_core.w_col_aisc360_braced import (
+    TEMPLATE_ID,
+    TEMPLATE_VERSION,
+    evaluate_w_col,
+    finalize_w_col_artifact,
+    verify_w_col_result,
+)
+
+
+def valid_input(**overrides):
+    data = {
+        "template_id": TEMPLATE_ID,
+        "template_version": TEMPLATE_VERSION,
+        "member_id": "C-01",
+        "method": "LRFD",
+        "axial_demand_n": 300_000.0,
+        "demand_radius_n": 10_000.0,
+        "material": {
+            "designation": "A992",
+            "fy_pa": 345e6,
+            "elastic_modulus_pa": 200e9,
+        },
+        "section": {
+            "designation": "W-SAMPLE",
+            "gross_area_m2": 0.012,
+            "minimum_radius_of_gyration_m": 0.075,
+            "local_elements_confirmed_non_slender": True,
+        },
+        "effective_length": {
+            "kl_m": 3.5,
+            "justification": "Engineer-provided effective length from reviewed frame model.",
+        },
+        "bracing": {
+            "adequacy_confirmed": True,
+            "justification": "Lateral restraint adequacy separately confirmed by engineer.",
+        },
+    }
+    data.update(overrides)
+    return data
+
+
+def test_safe_demand_interval_passes_and_cal_independently_verifies():
+    result = evaluate_w_col(valid_input())
+    assert result["verdict"] == "PASS"
+    assert result["dcr_interval"][1] <= 1.0
+    evidence = verify_w_col_result(result)
+    assert evidence["cal_verdict"] == "PASS"
+    assert evidence["verified_manifest_sha256"] == result["manifest_sha256"]
+
+
+def test_entire_demand_interval_above_capacity_fails():
+    data = valid_input(axial_demand_n=2_000_000.0, demand_radius_n=10_000.0)
+    result = evaluate_w_col(data)
+    assert result["verdict"] == "FAIL"
+    assert result["dcr_interval"][0] > 1.0
+    assert verify_w_col_result(result)["cal_verdict"] == "PASS"
+
+
+def test_capacity_crossing_interval_abstains():
+    safe = evaluate_w_col(valid_input())
+    pc = safe["available_strength_n"]
+    result = evaluate_w_col(valid_input(
+        axial_demand_n=pc, demand_radius_n=0.1 * pc,
+    ))
+    assert result["verdict"] == "ABSTAIN"
+    assert verify_w_col_result(result)["cal_verdict"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "patch,reason",
+    [
+        ({"template_version": "99.0"}, "UNSUPPORTED_TEMPLATE_OR_VERSION"),
+        ({"method": "LRFD-ASD"}, "METHOD_MUST_BE_LRFD_OR_ASD"),
+        ({"section": {
+            "designation": "W", "gross_area_m2": 0.01,
+            "minimum_radius_of_gyration_m": 0.05,
+            "local_elements_confirmed_non_slender": False,
+        }}, "LOCAL_SLENDERNESS_NOT_CONFIRMED"),
+        ({"bracing": {
+            "adequacy_confirmed": False, "justification": "Not checked",
+        }}, "BRACING_ADEQUACY_NOT_CONFIRMED"),
+        ({"effective_length": {"kl_m": 3.0, "justification": ""}},
+         "EFFECTIVE_LENGTH_JUSTIFICATION_REQUIRED"),
+    ],
+)
+def test_unsupported_or_unconfirmed_scope_abstains(patch, reason):
+    result = evaluate_w_col(valid_input(**patch))
+    assert result["verdict"] == "ABSTAIN"
+    assert reason in result["reason"]
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf, True])
+def test_nonfinite_or_boolean_demand_abstains(bad):
+    result = evaluate_w_col(valid_input(axial_demand_n=bad))
+    assert result["verdict"] == "ABSTAIN"
+
+
+def test_manifest_tampering_is_rejected():
+    result = evaluate_w_col(valid_input())
+    changed = copy.deepcopy(result)
+    changed["available_strength_n"] *= 1.01
+    assert verify_w_col_result(changed)["cal_verdict"] == "ABSTAIN"
+
+
+def test_independent_verifier_rejects_forged_dcr_interval_even_with_rehashed_manifest():
+    from hashlib import sha256
+    import json
+
+    result = evaluate_w_col(valid_input())
+    changed = copy.deepcopy(result)
+    changed["dcr_interval"] = [0.0, 0.0]
+    body = dict(changed)
+    body.pop("manifest_sha256")
+    changed["manifest_sha256"] = sha256(json.dumps(
+        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    assert verify_w_col_result(changed)["cal_verdict"] == "ABSTAIN"
+
+
+def test_certification_requires_pass_cal_and_pilot_approval():
+    result = evaluate_w_col(valid_input())
+    cal = verify_w_col_result(result)
+    assert finalize_w_col_artifact(
+        result, cal, run_mode="certified_pilot",
+        template_approved_for_pilot=False,
+    )["artifact_status"] == "DRAFT_UNVERIFIED"
+    approved = finalize_w_col_artifact(
+        result, cal, run_mode="certified_pilot",
+        template_approved_for_pilot=True,
+    )
+    assert approved["artifact_status"] == "CERTIFIED"
+    assert approved["professional_approval"] == "PENDING"
+
+
+def test_shadow_never_certifies():
+    result = evaluate_w_col(valid_input())
+    cal = verify_w_col_result(result)
+    status = finalize_w_col_artifact(
+        result, cal, run_mode="shadow", template_approved_for_pilot=True,
+    )
+    assert status["artifact_status"] == "SHADOW_ONLY"
