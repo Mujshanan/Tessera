@@ -107,11 +107,14 @@ current validation evidence. This is not evidence for arbitrary orientations,
 reversed connectivity, 3D elements, or other formulations. No
 `forceBeamColumn` end-force layout is registered yet.
 
-**Integration boundary:** the raw capture function still records the declared
-layout ID without invoking this registry. The registry is a separately tested
-interpretation contract; connecting capture artifacts to registry resolution
-and adding a formulation/axis-aware adapter is a subsequent promotion step.
-Until then, raw capture remains `NOT_INTERPRETED`.
+**Integration boundary:** `prototypes/opensees_capture_layout_adapter.py`
+now provides an opt-in registry-backed wrapper around raw capture. It requires
+explicit model dimension and DOFs per node, resolves every element against the
+registry, and fails closed on unknown IDs or context mismatches. On success it
+retains the raw vector and adds sign-preserving component names. Its status is
+`LAYOUT_MAPPED_NOT_ENGINEERING_INTERPRETED`; it does not transform axes or
+produce design actions. The lower-level raw capture function remains unchanged
+and continues to emit `NOT_INTERPRETED`.
 
 ## Deliberate limitations
 
@@ -145,17 +148,19 @@ is not independently established.
   elasticBeamColumn cantilever with geometry-derived local/global reaction parity.
 - `tests/test_opensees_response_layout_registry.py`: exact-match registry
   resolution, unsupported-context rejection, and sign-preserving slot mapping.
+- `tests/test_opensees_capture_layout_adapter.py`: opt-in adapter mapping,
+  raw-vector preservation, artifact re-hashing, and fail-closed context checks.
 - `tests/test_opensees_forcebeamcolumn_section_response_live.py`: live
   forceBeamColumn uniform-load cantilever with section-moment checks at three
   Lobatto integration points.
 
-CI run `49113835502` passed with the rotated-member fixture:
-- Python 3.12: 109 passed, 2 IFC-dependent tests skipped.
-- Python 3.13: 109 passed, 2 IFC-dependent tests skipped.
-- IFC-enabled Python 3.12: 111 passed.
+CI run `49114215963` passed after the initial registry was added:
+- Python 3.12: regression suite passed.
+- Python 3.13: regression suite passed.
+- IFC-enabled Python 3.12: regression suite passed.
 
-The registry and its tests were added after that run and require a fresh CI
-execution.
+The registry-backed adapter and its tests were added after that run and
+require a fresh CI execution.
 
 ## Promotion gates
 
