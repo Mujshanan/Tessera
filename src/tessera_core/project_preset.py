@@ -1,10 +1,11 @@
-"""Validated project-level villa policy presets and fail-closed routing hints.
+"""Validated project-level villa presets and fail-closed routing hints.
 
-This layer selects candidate template families from explicit project configuration.
-It does not perform structural design checks or certify a selected template.
+Selectors choose candidate template families only. They do not perform design
+checks, establish template scope, or certify engineering outputs.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 import math
 from enum import StrEnum
 from typing import Literal
@@ -12,21 +13,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_validator, model_validator
 
 
-class ProjectPreset(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
-
-    schema_version: Literal["ghrs-scale.project-preset.v0.1"]
-    preset_id: StrictStr = Field(min_length=1)
-    project_type: Literal["residential_villa"]
-    code_standard: StrictStr = Field(min_length=1)
-    ml_role: Literal["candidate_proposer_only"]
-    defaults: "VillaDefaults"
-    gating_and_fallback: "GatingPolicy"
-    governance: "GovernancePolicy"
-
-
 class SlabPolicy(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     default_type: Literal["ribbed", "flat", "waffle"]
     solid_zone_overrides: tuple[StrictStr, ...]
@@ -34,7 +22,7 @@ class SlabPolicy(BaseModel):
 
     @field_validator("in_scope_span_m")
     @classmethod
-    def valid_span_bounds(cls, value: tuple[float, float]) -> tuple[float, float]:
+    def valid_span_bounds(cls, value):
         lo, hi = value
         if not math.isfinite(lo) or not math.isfinite(hi) or lo <= 0 or lo >= hi:
             raise ValueError("slab span bounds must be finite, positive, and increasing")
@@ -42,14 +30,14 @@ class SlabPolicy(BaseModel):
 
     @field_validator("solid_zone_overrides")
     @classmethod
-    def unique_nonempty_zones(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+    def unique_nonempty_zones(cls, value):
         if not value or any(not zone.strip() for zone in value) or len(set(value)) != len(value):
-            raise ValueError("solid-zone overrides must be unique non-empty zone identifiers")
+            raise ValueError("solid-zone overrides must be unique non-empty identifiers")
         return value
 
 
 class CombinedFootingPolicy(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     enabled: StrictBool
     max_center_spacing_m: float = Field(gt=0)
@@ -67,14 +55,14 @@ class CombinedFootingPolicy(BaseModel):
 
 
 class FootingPolicy(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     default_type: Literal["isolated"]
     combined_footing_rule: CombinedFootingPolicy
 
 
 class ColumnGroupingPolicy(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     enabled: StrictBool
     group_by_story: StrictBool
@@ -84,14 +72,14 @@ class ColumnGroupingPolicy(BaseModel):
 
     @field_validator("max_dimension_diff_mm", "max_rebar_area_diff_pct", "max_dcr_delta_after_grouping")
     @classmethod
-    def finite_tolerances(cls, value: float) -> float:
+    def finite_tolerances(cls, value):
         if not math.isfinite(value):
             raise ValueError("grouping tolerances must be finite")
         return value
 
 
 class VillaDefaults(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     slab: SlabPolicy
     footings: FootingPolicy
@@ -99,7 +87,7 @@ class VillaDefaults(BaseModel):
 
 
 class GatingPolicy(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     precedence: tuple[Literal["ABSTAIN", "FAIL", "PASS"], ...]
     limit_tau: float = Field(gt=0)
@@ -124,14 +112,25 @@ class GatingPolicy(BaseModel):
 
 
 class GovernancePolicy(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     non_pass_artifact_status: Literal["DRAFT_UNVERIFIED"]
     eor_sign_off_required_for_final_package_and_exceptions: Literal[True]
 
 
-# Resolve forward references after all nested contracts are defined.
-ProjectPreset.model_rebuild()
+class ProjectPreset(BaseModel):
+    """Immutable, explicit project policy; ML cannot supply or override it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: Literal["ghrs-scale.project-preset.v0.1"]
+    preset_id: StrictStr = Field(min_length=1)
+    project_type: Literal["residential_villa"]
+    code_standard: StrictStr = Field(min_length=1)
+    ml_role: Literal["candidate_proposer_only"]
+    defaults: VillaDefaults
+    gating_and_fallback: GatingPolicy
+    governance: GovernancePolicy
 
 
 class PolicyDisposition(StrEnum):
@@ -139,4 +138,80 @@ class PolicyDisposition(StrEnum):
     ABSTAIN = "ABSTAIN"
 
 
-@dataclass_placeholder = None
+@dataclass(frozen=True)
+class PolicyDecision:
+    disposition: PolicyDisposition
+    template_family: str | None
+    reasons: tuple[str, ...] = ()
+
+
+def _finite_nonnegative(value: float) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
+
+
+def resolve_slab_family(preset: ProjectPreset, *, zone_tags: tuple[str, ...], span_m: float) -> PolicyDecision:
+    if not isinstance(preset, ProjectPreset):
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("INVALID_PROJECT_PRESET",))
+    if not _finite_nonnegative(span_m) or span_m <= 0:
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("INVALID_SPAN",))
+    known = set(preset.defaults.slab.solid_zone_overrides)
+    if any(not isinstance(tag, str) or not tag for tag in zone_tags) or set(zone_tags) - known:
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("UNKNOWN_OR_INVALID_SLAB_ZONE",))
+    if set(zone_tags) & known:
+        # The solid-slab template performs its own span and geometry scope checks.
+        return PolicyDecision(PolicyDisposition.ROUTE, "solid", ("EXPLICIT_SOLID_ZONE_OVERRIDE",))
+    lo, hi = preset.defaults.slab.in_scope_span_m
+    if not lo <= span_m <= hi:
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("SLAB_SPAN_OUT_OF_PRESET_RANGE",))
+    return PolicyDecision(PolicyDisposition.ROUTE, preset.defaults.slab.default_type, ("PROJECT_SLAB_DEFAULT",))
+
+
+def resolve_combined_footing(
+    preset: ProjectPreset, *, center_spacing_m: float, same_story: bool,
+    same_soil_zone: bool, axial_ratio_diff: float, geometry_overlap: bool,
+    property_line_conflict: bool,
+) -> PolicyDecision:
+    if not isinstance(preset, ProjectPreset):
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("INVALID_PROJECT_PRESET",))
+    if not _finite_nonnegative(center_spacing_m) or not _finite_nonnegative(axial_ratio_diff):
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("INVALID_FOOTING_CANDIDATE_INPUT",))
+    flags = (same_story, same_soil_zone, geometry_overlap, property_line_conflict)
+    if not all(isinstance(flag, bool) for flag in flags):
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("INVALID_FOOTING_PREDICATE",))
+    rule = preset.defaults.footings.combined_footing_rule
+    if geometry_overlap or property_line_conflict:
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("FOOTING_OVERLAP_OR_PROPERTY_LINE_CONFLICT",))
+    if not rule.enabled or center_spacing_m > rule.max_center_spacing_m:
+        return PolicyDecision(PolicyDisposition.ROUTE, "isolated", ("ISOLATED_FOOTING_DEFAULT",))
+    if center_spacing_m < rule.min_center_spacing_m:
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("FOOTINGS_BELOW_COMBINED_RULE_MIN_SPACING",))
+    if rule.require_same_story_and_soil_zone and not (same_story and same_soil_zone):
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("COMBINED_FOOTING_STORY_OR_SOIL_MISMATCH",))
+    if axial_ratio_diff > rule.max_axial_ratio_diff:
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("COMBINED_FOOTING_AXIAL_RATIO_TOLERANCE_EXCEEDED",))
+    return PolicyDecision(PolicyDisposition.ROUTE, "combined", ("COMBINED_FOOTING_CANDIDATE",))
+
+
+def resolve_column_grouping(
+    preset: ProjectPreset, *, same_story: bool, dimension_diff_mm: float,
+    rebar_area_diff_pct: float, dcr_delta_after_grouping: float,
+    grouped_dcr: float, enclosure_slack: float,
+) -> PolicyDecision:
+    if not isinstance(preset, ProjectPreset):
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("INVALID_PROJECT_PRESET",))
+    values = (dimension_diff_mm, rebar_area_diff_pct, dcr_delta_after_grouping, grouped_dcr, enclosure_slack)
+    if not all(_finite_nonnegative(value) for value in values) or not isinstance(same_story, bool):
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("INVALID_GROUPING_EVALUATION",))
+    policy = preset.defaults.column_grouping
+    if not policy.enabled:
+        return PolicyDecision(PolicyDisposition.ROUTE, "individual_column", ("COLUMN_GROUPING_DISABLED",))
+    if policy.group_by_story and not same_story:
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("COLUMN_GROUP_CROSSES_STORIES",))
+    if dimension_diff_mm > policy.max_dimension_diff_mm or rebar_area_diff_pct > policy.max_rebar_area_diff_pct:
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("COLUMN_GROUPING_TOLERANCE_EXCEEDED",))
+    if dcr_delta_after_grouping > policy.max_dcr_delta_after_grouping:
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("COLUMN_GROUPING_DCR_DELTA_EXCEEDED",))
+    tau = preset.gating_and_fallback.limit_tau
+    if grouped_dcr > tau or enclosure_slack > tau:
+        return PolicyDecision(PolicyDisposition.ABSTAIN, None, ("COLUMN_GROUPING_GATE_LIMIT_EXCEEDED",))
+    return PolicyDecision(PolicyDisposition.ROUTE, "grouped_column", ("COLUMN_GROUPING_CANDIDATE",))
