@@ -71,3 +71,44 @@ def test_registered_w_column_verifier_abstains_on_result_input_substitution():
     result = evaluate_w_col(substituted)
     verified = WColumnVerifier().verify(task, {"result": result})
     assert verified.verdict is Verdict.ABSTAIN
+
+
+def test_registered_verifier_rejects_rehashed_boolean_strength_diagnostic():
+    import copy
+    import hashlib
+    import json
+
+    raw = _input()
+    task = TaskSpec(
+        "project:revision:run:w-column",
+        "steel.w_col.aisc360.e3.evaluate",
+        {"w_col_input": raw},
+    )
+    result = copy.deepcopy(evaluate_w_col(raw))
+    result["available_strength_n"] = True
+    body = dict(result)
+    body.pop("manifest_sha256")
+    result["manifest_sha256"] = hashlib.sha256(json.dumps(
+        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    verified = WColumnVerifier().verify(task, {"result": result})
+    assert verified.verdict is Verdict.ABSTAIN
+
+
+def test_registered_verifier_does_not_call_production_module_verifier(monkeypatch):
+    from tessera_core import w_col_aisc360_braced as production
+
+    def forbidden(_):
+        raise AssertionError("CAL verifier must not call production-module verifier")
+
+    monkeypatch.setattr(production, "verify_w_col_result", forbidden)
+    raw = _input()
+    task = TaskSpec(
+        "project:revision:run:w-column",
+        "steel.w_col.aisc360.e3.evaluate",
+        {"w_col_input": raw},
+    )
+    result = evaluate_w_col(raw)
+    verified = WColumnVerifier().verify(task, {"result": result})
+    assert verified.verdict is Verdict.PASS
