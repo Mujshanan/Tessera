@@ -193,8 +193,14 @@ def verify_w_col_result(result: Mapping[str, Any]) -> dict[str, Any]:
         manifest_hash = supplied.pop("manifest_sha256")
         if _canonical_hash(supplied) != manifest_hash:
             raise ValueError("MANIFEST_HASH_MISMATCH")
-        if result.get("template_id") != TEMPLATE_ID or result.get("template_version") != TEMPLATE_VERSION:
-            raise ValueError("TEMPLATE_IDENTITY_MISMATCH")
+        if (
+            result.get("template_id") != TEMPLATE_ID
+            or result.get("template_version") != TEMPLATE_VERSION
+            or result.get("clause_id") != CLAUSE_ID
+        ):
+            raise ValueError("TEMPLATE_OR_CLAUSE_IDENTITY_MISMATCH")
+        if result.get("artifact_status") != "SHADOW_ONLY":
+            raise ValueError("EVALUATION_ARTIFACT_STATUS_INVALID")
         data = _validate_input(result["input"])
         if _canonical_hash(data) != result.get("input_sha256"):
             raise ValueError("INPUT_HASH_MISMATCH")
@@ -203,8 +209,18 @@ def verify_w_col_result(result: Mapping[str, Any]) -> dict[str, Any]:
             raise ValueError("INDEPENDENT_CAPACITY_INVALID")
         if not math.isclose(pc, float(result["available_strength_n"]), rel_tol=1e-12, abs_tol=1e-8):
             raise ValueError("AVAILABLE_STRENGTH_MISMATCH")
+
+        # Recompute every reported enclosure and production diagnostic independently.
         lower = max(0.0, data["axial_demand_n"] - data["demand_radius_n"])
         upper = data["axial_demand_n"] + data["demand_radius_n"]
+        expected_demand = [lower, upper]
+        observed_demand = result["demand_interval_n"]
+        if len(observed_demand) != 2 or any(
+            not math.isclose(a, float(b), rel_tol=1e-12, abs_tol=1e-8)
+            for a, b in zip(expected_demand, observed_demand)
+        ):
+            raise ValueError("DEMAND_ENCLOSURE_MISMATCH")
+
         expected_dcr = [lower / pc, upper / pc]
         observed_dcr = result["dcr_interval"]
         if len(observed_dcr) != 2 or any(
@@ -212,12 +228,68 @@ def verify_w_col_result(result: Mapping[str, Any]) -> dict[str, Any]:
             for a, b in zip(expected_dcr, observed_dcr)
         ):
             raise ValueError("DCR_ENCLOSURE_MISMATCH")
+        if not math.isclose(
+            1.0 / pc, float(result["lipschitz_constant_per_n"]),
+            rel_tol=1e-12, abs_tol=1e-18,
+        ):
+            raise ValueError("LIPSCHITZ_CONSTANT_MISMATCH")
+
+        fy = data["material"]["fy_pa"]
+        elastic_modulus = data["material"]["elastic_modulus_pa"]
+        area = data["section"]["gross_area_m2"]
+        radius = data["section"]["minimum_radius_of_gyration_m"]
+        kl = data["effective_length"]["kl_m"]
+        slenderness = kl / radius
+        fe = math.pi**2 * elastic_modulus / slenderness**2
+        fy_over_fe = fy / fe
+        fcr = 0.658**fy_over_fe * fy if fy_over_fe <= 2.25 else 0.877 * fe
+        nominal = fcr * area
+        factor = 0.90 if data["method"] == "LRFD" else 1.67
+        expected_available = factor * nominal if data["method"] == "LRFD" else nominal / factor
+
+        production = result["production_calculation"]
+        if not isinstance(production, Mapping):
+            raise ValueError("PRODUCTION_CALCULATION_MISSING")
+        if not math.isclose(
+            expected_available, float(production["available_strength_n"]),
+            rel_tol=1e-12, abs_tol=1e-8,
+        ) or not math.isclose(
+            nominal, float(production["nominal_strength_n"]),
+            rel_tol=1e-12, abs_tol=1e-8,
+        ):
+            raise ValueError("PRODUCTION_STRENGTH_DIAGNOSTICS_MISMATCH")
+        calculation = production["calculation"]
+        expected_fields = {
+            "gross_area_m2": area,
+            "minimum_radius_of_gyration_m": radius,
+            "effective_length_m": kl,
+            "slenderness_KL_over_r": slenderness,
+            "elastic_buckling_stress_fe_pa": fe,
+            "fy_over_fe": fy_over_fe,
+            "critical_stress_fcr_pa": fcr,
+            "nominal_compressive_strength_n": nominal,
+            "phi_c": 0.90,
+            "omega_c": 1.67,
+        }
+        if not isinstance(calculation, Mapping) or any(
+            not math.isclose(
+                expected, float(calculation[key]), rel_tol=1e-12, abs_tol=1e-8,
+            )
+            for key, expected in expected_fields.items()
+        ):
+            raise ValueError("PRODUCTION_CALCULATION_DIAGNOSTICS_MISMATCH")
+
         expected_verdict = (
             "PASS" if expected_dcr[1] <= 1.0 else
             "FAIL" if expected_dcr[0] > 1.0 else "ABSTAIN"
         )
-        if result.get("verdict") != expected_verdict:
-            raise ValueError("VERDICT_MISMATCH")
+        expected_reason = {
+            "PASS": "ENCLOSED_DCR_UPPER_LE_1",
+            "FAIL": "ENCLOSED_DCR_LOWER_GT_1",
+            "ABSTAIN": "CAPACITY_BOUNDARY_CROSSED_REFINEMENT_REQUIRED",
+        }[expected_verdict]
+        if result.get("verdict") != expected_verdict or result.get("reason") != expected_reason:
+            raise ValueError("VERDICT_OR_REASON_MISMATCH")
         return {
             "cal_verdict": "PASS",
             "reason": "INDEPENDENT_E3_AND_ENCLOSURE_MATCH",
