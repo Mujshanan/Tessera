@@ -1,6 +1,9 @@
 import importlib.util
 from pathlib import Path
 
+import pytest
+
+
 MODULE_PATH = (
     Path(__file__).parents[1]
     / "prototypes"
@@ -50,7 +53,18 @@ def test_live_openseespy_elastic_beam_column_local_force_capture():
             }],
         )
 
-        assert len(artifact["elements"][0]["raw_response"]) == 6
+        raw = artifact["elements"][0]["raw_response"]
+        # Cantilever analytical solution: |V| = 1 kN and |M_fixed| = 2 kN*m.
+        # This checks the declared [N_i, V_i, M_i, N_j, V_j, M_j] slots
+        # by magnitude without asserting OpenSees' sign convention.
+        assert raw == pytest.approx([0.0, raw[1], raw[2], 0.0, raw[4], 0.0])
+        assert abs(raw[0]) == pytest.approx(0.0, abs=1e-9)
+        assert abs(raw[1]) == pytest.approx(1000.0, rel=1e-9)
+        assert abs(raw[2]) == pytest.approx(2000.0, rel=1e-9)
+        assert abs(raw[3]) == pytest.approx(0.0, abs=1e-9)
+        assert abs(raw[4]) == pytest.approx(1000.0, rel=1e-9)
+        assert abs(raw[5]) == pytest.approx(0.0, abs=1e-9)
+        assert raw[1] == pytest.approx(-raw[4], rel=1e-9)
         assert MODULE.verify_capture_artifact(artifact)
     finally:
         ops.wipe()
