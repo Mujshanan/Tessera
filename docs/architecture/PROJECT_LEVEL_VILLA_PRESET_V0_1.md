@@ -10,8 +10,8 @@ deterministic checks and GHRS-SCALE enclosure gate.
 
 ## Policy boundaries
 
-- Slab zone tags are controlled identifiers. Configured solid-zone overrides
-  route to a distinct solid-slab template family. Unknown zone tags ABSTAIN.
+- Slab zone tags are mandatory controlled identifiers. Explicit typical-zone tags use the configured default; configured solid-zone overrides
+  route to a distinct solid-slab template family. Missing or unknown zone tags ABSTAIN.
 - Spans outside the configured ribbed-slab interval ABSTAIN. A solid-zone
   override does not waive the selected solid template's own span and scope
   checks.
