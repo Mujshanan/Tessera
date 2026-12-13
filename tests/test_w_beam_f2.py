@@ -72,6 +72,10 @@ def make_input(*, example, method="LRFD", pending=False, lb_ft=None, demand=None
             "reviewer_disposition": disposition,
         },
         "section_properties": {
+            "shape_family": "W",
+            "manufacturing_process": "ROLLED",
+            "symmetry": "DOUBLY_SYMMETRIC",
+            "is_modified": false,
             "bf_m": 7.50 * INCH,
             "tf_m": 0.570 * INCH,
             "tw_m": 0.355 * INCH,
