@@ -156,3 +156,48 @@ def test_cal_evidence_from_different_manifest_cannot_certify():
         template_approved_for_pilot=True,
     )
     assert status["artifact_status"] == "DRAFT_UNVERIFIED"
+
+
+
+def test_cal_rejects_rehashed_forged_production_diagnostics():
+    from hashlib import sha256
+    import json
+
+    result = evaluate_w_col(valid_input())
+    changed = copy.deepcopy(result)
+    changed["production_calculation"]["calculation"]["critical_stress_fcr_pa"] *= 1.01
+    body = dict(changed)
+    body.pop("manifest_sha256")
+    changed["manifest_sha256"] = sha256(json.dumps(
+        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    evidence = verify_w_col_result(changed)
+    assert evidence["cal_verdict"] == "ABSTAIN"
+    assert "PRODUCTION_CALCULATION_DIAGNOSTICS_MISMATCH" in evidence["reason"]
+
+
+def test_cal_rejects_rehashed_forged_demand_interval_and_clause():
+    from hashlib import sha256
+    import json
+
+    result = evaluate_w_col(valid_input())
+    changed = copy.deepcopy(result)
+    changed["demand_interval_n"] = [0.0, 0.0]
+    body = dict(changed)
+    body.pop("manifest_sha256")
+    changed["manifest_sha256"] = sha256(json.dumps(
+        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    assert verify_w_col_result(changed)["cal_verdict"] == "ABSTAIN"
+
+    changed = copy.deepcopy(result)
+    changed["clause_id"] = "AISC360-22:E4"
+    body = dict(changed)
+    body.pop("manifest_sha256")
+    changed["manifest_sha256"] = sha256(json.dumps(
+        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    assert verify_w_col_result(changed)["cal_verdict"] == "ABSTAIN"
