@@ -28,12 +28,16 @@ supplied end-action values within declared absolute/relative tolerances.
 
 ## Provenance contract
 
-The call requires SHA-256-shaped identifiers for model fingerprint, geometry,
-load definition and end actions, plus units and a local-axis identifier. These
-are caller-supplied identity fields; this module does not authenticate the
-source artifacts or prove they correspond to the analyzed OpenSees domain.
-That binding must be enforced by the upstream evidence adapter before CAL
-admission.
+The call requires SHA-256-shaped identifiers for model, geometry, load
+definition and end actions, plus units and a local-axis identifier.
+`RecoveryProvenance.from_artifacts` now computes these digests from the actual
+JSON-compatible evidence payloads using canonical JSON (sorted keys, compact
+separators, finite numeric values). Changes to any payload change its digest.
+This establishes content identity only: it does not authenticate who produced
+the payload, prove that a payload was extracted from the analyzed OpenSees
+domain, or prove solver correctness. The upstream adapter must populate the
+payloads from the immutable model, geometry, load and end-action artifacts and
+bind their analysis-result identity before CAL admission.
 
 ## Explicit abstentions / limitations
 
@@ -74,3 +78,8 @@ The first run exposed an interval-state capture defect in the integration routin
 The fix freezes each interval's starting shear and moment before computing its
 terminal actions. The passing run is on commit
 `78ce1c9b4fb42467eb2f2f1af8de26bc2e6e995c`.
+
+
+The content-addressing helper has focused tests for key-order invariance,
+payload sensitivity, and rejection of non-JSON/non-finite values. It does not
+replace source authentication or analysis-result linkage.
