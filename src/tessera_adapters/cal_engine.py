@@ -369,6 +369,7 @@ class CALWColumnGate(CALStructuralGate):
             sidecar_timeout_seconds=sidecar_timeout_seconds,
         )
         self.task_version = "w-col-aisc360-e3-0.1"
+        self.verifier_id = type(self).verifier_id
         self.artifact_roots = (self.adapter_dir, Path(__file__).resolve().parents[1] / "tessera_core")
         self.artifact_files = {
             "solver": Path(__file__).resolve().parents[1] / "tessera_core" / "w_col_aisc360_braced.py",
