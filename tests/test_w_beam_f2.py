@@ -163,7 +163,7 @@ def test_noncompact_flange_is_outside_f2_domain():
 
 def test_branch_at_lp_is_yielding_only():
     base = make_input(example="F.1-2B")
-    # Use the independently published Lp from the Companion for exact-boundary branch testing.
+    # Use the computed Lp for an exact branch-boundary test.
     payload = base.model_dump(mode="python")
     lp_m = calculate_w_beam_f2(base).lp_m
     payload["unbraced_length_m"] = lp_m
@@ -201,3 +201,15 @@ def test_independent_verifier_detects_tampered_production_result():
     verification = verify_w_beam_f2(value, production)
     assert verification["independent_calculation_agrees"] is False
     assert verification["checks"]["mn_nm"] is False
+
+
+def test_branch_immediately_above_lr_is_elastic():
+    base = make_input(example="F.1-2B")
+    result0 = calculate_w_beam_f2(base)
+    lb = result0.lr_m + 1e-8
+    payload = base.model_dump(mode="python")
+    payload["unbraced_length_m"] = lb
+    payload["cb_moment_diagram"]["unbraced_segment_end_m"] = lb
+    value = WBeamF2Input.model_validate(payload)
+    result = calculate_w_beam_f2(value)
+    assert result.ltb_branch == "ELASTIC_LTB_F2_3_F2_4"
