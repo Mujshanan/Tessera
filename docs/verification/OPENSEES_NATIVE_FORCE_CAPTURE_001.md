@@ -37,17 +37,23 @@ This prototype does **not**:
 - run an analysis or prove that the supplied result digest identifies the
   current OpenSees domain state;
 - authenticate the solver executable or its build;
-- interpret local-force vector ordering or signs;
+- provide a general force-vector interpretation registry;
 - transform local forces into global axes;
 - recover element section forces at interior stations;
 - reconstruct distributed-load effects or a continuous moment diagram;
-- independently verify equilibrium or compare against a second solver;
+- independently verify the complete assembled model equilibrium or compare
+  against a second solver;
 - authorize a W-beam F2 calculation or issue a CAL verdict.
 
-In particular, element-end forces alone are insufficient to establish the
-interior bending-moment envelope for a member under distributed loading.
-The W-beam F2 adapter must continue to ABSTAIN for cases where the continuous
-moment diagram is not independently established.
+The live cantilever fixture checks the six-entry response against the
+analytical end-action magnitudes and the equal/opposite end-shear relation.
+This is a bounded regression for one 2D `elasticBeamColumn` formulation and
+one load case, not a universal sign/layout contract.
+
+Element-end forces alone are insufficient to establish the interior
+bending-moment envelope for a member under distributed loading. The W-beam F2
+adapter must continue to ABSTAIN for cases where the continuous moment diagram
+is not independently established.
 
 ## Tests
 
@@ -59,7 +65,14 @@ OpenSees response provider to test:
 - duplicate element tags and missing layout metadata;
 - artifact tamper detection.
 
-These are contract tests, not a live OpenSeesPy integration test. Promotion
-requires a live solver fixture for each supported element formulation, an
-independent source-to-export parity check, documented force layouts and units,
-and CI execution on the declared Python/OpenSeesPy versions.
+`tests/test_opensees_native_force_capture_live.py` runs a live 2D cantilever
+analysis with OpenSeesPy 3.8.0.0 and checks the captured response against the
+analytical shear and fixed-end moment magnitudes. CI has executed the full
+suite on Python 3.12 and 3.13, plus an IFC-enabled Python 3.12 job.
+
+Promotion still requires:
+- supported-formulation-specific response layouts and local-axis definitions;
+- distributed-load and additional element-formulation fixtures;
+- independent source-to-export parity and assembled equilibrium checks;
+- interior section-force sampling or a verified polynomial recovery method;
+- CI execution on every declared Python/OpenSeesPy version.
