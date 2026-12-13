@@ -196,9 +196,8 @@ def finalize_run(
         bucket = retraining_bucket(
             verdict, human_audited=item_id in human_audited_item_ids,
         )
-        # A non-certified row must not be mistaken for a release-ready quantity row.
-        if status is not ArtifactStatus.CERTIFIED:
-            clean_quantities = {}
+        # Draft and shadow rows retain quantities for comparison and review.
+        # Exporters must enforce artifact_status before any project release.
         rows_without_manifest.append(ArtifactRow(
             artifact_id=f"{run_id}:{item_id}",
             item_id=item_id,
@@ -212,6 +211,9 @@ def finalize_run(
             for reason in reasons or ("UNSPECIFIED_ABSTAIN",):
                 causes[reason] = causes.get(reason, 0) + 1
 
+    item_ids = [row.item_id for row in rows_without_manifest]
+    if len(item_ids) != len(set(item_ids)):
+        raise ValueError("item_id values must be unique within a run")
     total = len(rows_without_manifest)
     pass_count = counts[TemplateVerdict.PASS.value]
     abstain_count = counts[TemplateVerdict.ABSTAIN.value]
@@ -256,7 +258,8 @@ def finalize_run(
     )
     telemetry = {
         "item_count": total,
-        "coverage_rate": pass_count / total,
+        "coverage_rate": (total - abstain_count) / total,
+        "pass_rate": pass_count / total,
         "abstain_rate": abstain_count / total,
         "fail_rate": fail_count / total,
         "abstain_causes": dict(sorted(causes.items())),
