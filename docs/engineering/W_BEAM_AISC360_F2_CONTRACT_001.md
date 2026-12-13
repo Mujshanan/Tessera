@@ -204,3 +204,37 @@ Software verification status is not professional approval. The terminal artifact
 ## 10. Release rule
 
 Until all applicable exit gates are complete, the template is `DRAFT_UNVERIFIED`. Passing software tests alone does not authorize the template for engineering design. A CAL PASS means only that the configured evidence obligations passed; it is not a code-compliance opinion, solver validation, physical model validation, or professional sign-off.
+
+
+## Exact continuous-profile F1-1 handoff (bounded prototype)
+
+A new `continuous_moment_f1_adapter` accepts the retained interval-polynomial
+result from the bounded 2D Euler-Bernoulli recovery prototype. It does not
+route that profile through the existing piecewise-linear station adapter.
+Instead, it checks solver/version, model fingerprint, analysis-result digest,
+member, load-combination, moment component, units and local-axis identity;
+checks segment bounds and interval coverage; and independently recomputes the
+quarter, midpoint, three-quarter ordinates and the continuous absolute maximum
+from the interval polynomials.
+
+The adapter returns the existing `CbMomentDiagramEvidence` together with a
+canonical profile hash and `SourceEvidence` whose reviewer disposition is
+`PENDING`. The latter must be supplied as the W-beam input's
+`moment_diagram_evidence`; it must not be silently promoted to ACCEPTED.
+The adapter also invokes the separate
+`verify_continuous_cb_profile` implementation in
+`w_beam_f2_verifier.py`. A mismatch, incomplete interval coverage, unsupported
+units, or identity mismatch raises a fail-closed error.
+
+Supported force/moment unit declarations are `N,m` and `kN,m`; the adapter
+converts kN*m ordinates to N*m before creating the F2 contract. Segment
+coordinates remain metres. The handoff is numerical evidence only: its hashes
+establish content identity, not source authenticity. It does not prove that
+the upstream loads and end actions were extracted from the same native solver
+run, and it does not issue a CAL verdict or engineering approval.
+
+The bridge is intentionally duck-typed and does not import the separate
+prototype branch. The matching recovery-provenance fields are being added in
+the companion continuous-envelope PR. Until both changes are integrated and
+reviewed together, this is a tested contract boundary rather than a released
+end-to-end workflow.
