@@ -115,3 +115,22 @@ The consolidation branch introduces a versioned, editor-independent graph contra
 This is a bounded orchestration foundation, not yet the complete Engineering Runtime: the existing WorkflowEngine still lacks durable multi-process scheduling, retries, cancellation, worker isolation and crash recovery. Registered handlers execute in-process and are not a security sandbox. No production engineering release or professional approval is granted by graph execution.
 
 See [Canonical Graph Runtime 0.2](docs/architecture/TESSERA_CANONICAL_GRAPH_RUNTIME_0_2.md) and the [repository consolidation plan](docs/architecture/REPOSITORY_CONSOLIDATION_PLAN_2026-12-14.md).
+
+
+## Composable structural node slice (draft integration)
+
+The project-bound M3 graph is decomposed into nine host-registered nodes:
+immutable revision resolution, analytical model generation, CAL admission,
+OpenSeesPy analysis, independent direct-stiffness reference, gross quantity
+takeoff, CAL reconciliation, revision-bound evidence creation, and engineer
+review reporting. The graph is pinned to one Project Revision and every node
+uses run-scoped caching.
+
+The solver and independent reference nodes both depend on successful CAL
+admission. A branch-head move blocks execution before solver dispatch. Without
+the external CAL adapter, local numerical reconciliation remains explicitly
+a prototype result, not certified CAL PASS. Review readiness is never engineer
+approval or construction release.
+
+See [Structural Node Library 0.1](docs/architecture/STRUCTURAL_NODE_LIBRARY_0_1.md)
+and the [implementation PR #62](https://github.com/Mujshanan/Tessera/pull/62).
