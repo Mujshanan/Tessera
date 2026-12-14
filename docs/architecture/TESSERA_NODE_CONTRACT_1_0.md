@@ -43,9 +43,21 @@ A manifest declares:
 8. Lifecycle status.
 
 Port names must be unique within each direction. A physical unit requires a
-physical dimension. Unit conversion is not implicit: a workflow must contain
-an explicit, versioned conversion operation, and the conversion must be
-included in the execution fingerprint.
+physical dimension in Node Contract 1.0. Canonical graph ports retain
+`schema_id`, `dimension`, and `coordinate_system` metadata in addition to
+the existing `schema_version` and `unit` fields. These fields participate in
+the graph fingerprint.
+
+Legacy graph ports may omit dimensions during the migration period; they
+remain compatible only under exact unit matching. New Node Contract manifests
+must declare a dimension whenever they declare a physical unit.
+
+Connections require compatible physical dimensions, exact units, matching
+coordinate systems when declared, and matching schema identifiers when
+declared. The graph runtime does not silently convert values. A workflow must
+contain an explicit, versioned conversion node for unit changes or an explicit
+transformation node for coordinate-frame changes. Such nodes and their
+implementations are part of the graph fingerprint and execution evidence.
 
 ## Trust and execution boundary
 
