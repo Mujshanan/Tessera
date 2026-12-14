@@ -161,10 +161,7 @@ def test_live_native_capture_to_recovery_f1_f2_and_independent_verification():
         test_accepted_profile = handoff.profile_evidence.model_copy(
             update={"reviewer_disposition": "ACCEPTED"}
         )
-        test_accepted_cb_source = _source(
-            "ACCEPTED", "TEST-ONLY: accepted synthetic OpenSees profile fixture",
-            handoff.profile_sha256,
-        )
+        test_accepted_cb_source = test_accepted_profile.model_dump(mode="python")
         section_source = _source(
             "ACCEPTED", "TEST-ONLY: provisional W18x50 properties fixture",
             "a" * 64,
