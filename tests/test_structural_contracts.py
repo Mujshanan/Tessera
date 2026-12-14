@@ -89,3 +89,43 @@ def test_unit_conversion_rejects_unknown_units_and_non_finite_values():
         convert_to_canonical(math.inf, "length", "m")
     with pytest.raises(TypeError):
         convert_to_canonical(True, "length", "m")
+
+
+def test_evidence_contract_classifier_distinguishes_current_historical_and_unknown():
+    from tessera_core.assurance import create_evidence_record
+    from tessera_core.structural_contracts import (
+        classify_evidence_contract, contract_registry_fingerprint,
+    )
+
+    current_fp = contract_registry_fingerprint()
+    base = {
+        "graph": "a" * 64,
+        "node_contracts": current_fp,
+        "node_contract_schema": CONTRACT_SCHEMA,
+    }
+    record = create_evidence_record(
+        project_id="P1", revision_id="R1", model_fingerprint="m",
+        solver_identity={"solver": "reference"}, verification={"status": "VERIFICATION_PASSED"},
+        run_id="RUN1", context_fingerprints=base,
+    )
+    assert classify_evidence_contract(record)["status"] == "VALID_CURRENT_CONTRACT"
+
+    historical_fp = "b" * 64
+    historical_context = {**base, "node_contracts": historical_fp}
+    historical = create_evidence_record(
+        project_id="P1", revision_id="R0", model_fingerprint="m0",
+        solver_identity={"solver": "reference"}, verification={"status": "VERIFICATION_PASSED"},
+        run_id="RUN0", context_fingerprints=historical_context,
+    )
+    assert classify_evidence_contract(historical)["status"] == "UNKNOWN_CONTRACT"
+    trusted_archive = {CONTRACT_SCHEMA: {historical_fp}}
+    assert classify_evidence_contract(
+        historical, known_registry_fingerprints=trusted_archive
+    )["status"] == "VALID_HISTORICAL_CONTRACT"
+
+    tampered = dict(record)
+    tampered["run_id"] = "TAMPERED"
+    assert classify_evidence_contract(tampered)["status"] == "INVALID_EVIDENCE"
+    assert classify_evidence_contract(
+        record, expected_graph_fingerprint="c" * 64
+    )["status"] == "GRAPH_MISMATCH"
