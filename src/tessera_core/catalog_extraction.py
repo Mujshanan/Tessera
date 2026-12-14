@@ -69,9 +69,16 @@ def extract_mapped_shape_record(
     manifest = _read_json(manifest_path, "CATALOG_MANIFEST_INVALID")
     mapping = _read_json(mapping_path, "CATALOG_COLUMN_MAPPING_INVALID")
     workbook = Path(workbook_path)
+    if not isinstance(designation, str) or not designation.strip():
+        raise CatalogExtractionError("CATALOG_DESIGNATION_REQUIRED")
 
     if manifest.get("catalog_id") != "aisc_shapes_database" or manifest.get("catalog_version") != "16.0":
         raise CatalogExtractionError("CATALOG_ID_OR_VERSION_MISMATCH")
+    if manifest.get("publisher") != "American Institute of Steel Construction":
+        raise CatalogExtractionError("CATALOG_PUBLISHER_MISMATCH")
+    official_url = manifest.get("official_landing_page")
+    if not isinstance(official_url, str) or not official_url.startswith("https://www.aisc.org/"):
+        raise CatalogExtractionError("CATALOG_OFFICIAL_SOURCE_URL_INVALID")
     if manifest.get("source_status") != "ACQUIRED_FROM_OFFICIAL_AISC":
         raise CatalogExtractionError("OFFICIAL_SOURCE_ACQUISITION_NOT_CONFIRMED")
     if manifest.get("license_status") != "AUTHORIZED_FOR_INTERNAL_USE":
