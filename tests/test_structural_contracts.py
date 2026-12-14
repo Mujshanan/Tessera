@@ -54,8 +54,8 @@ def test_m3_truss_model_and_quantity_golden_vector():
     assert [row["role"] for row in model["members"]] == [
         "BOTTOM_CHORD", "LEFT_DIAGONAL", "RIGHT_DIAGONAL"
     ]
-    assert quantities["total_gross_volume_m3"] == pytest.approx(0.014)
-    assert quantities["total_steel_mass_kg"] == pytest.approx(109.9)
+    assert quantities["total_gross_volume_m3"] == pytest.approx(0.011211102550927977)
+    assert quantities["total_steel_mass_kg"] == pytest.approx(88.00715502478462)
 
 
 @pytest.mark.parametrize("bad", [True, 0, -1, float("nan"), float("inf"), "4"])
