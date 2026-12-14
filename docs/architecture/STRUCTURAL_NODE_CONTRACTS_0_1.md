@@ -86,3 +86,30 @@ A change to any node port/domain/unit/requiredness/semantic version or project
 field contract therefore changes the registry fingerprint; because the value is
 embedded in graph source, it also changes graph identity and downstream evidence
 identity. Historical evidence retains the fingerprints used at execution time.
+
+
+## Historical evidence retrieval and contract provenance
+
+The project store schema is now version 2. Migration from schema v1 adds a nullable
+canonical evidence-payload column to immutable evidence links. New evidence links
+persist both the evidence hash and the complete hash-verified record; the store
+rejects a payload whose embedded integrity hash differs from the link hash.
+Existing v1 rows remain hash-only and are classified as
+`LEGACY_HASH_ONLY`: they are not upgraded or represented as revalidated.
+
+`load_and_classify_execution_evidence` reloads immutable evidence for an
+execution and classifies each record:
+
+- `VALID_CURRENT_CONTRACT`: integrity, graph identity and current registry match.
+- `VALID_HISTORICAL_CONTRACT`: integrity is valid and the fingerprint is present
+  in an explicitly supplied trusted historical registry archive.
+- `UNKNOWN_CONTRACT`: the historical registry cannot be established.
+- `GRAPH_MISMATCH`: the evidence graph fingerprint differs from the expected graph.
+- `INVALID_EVIDENCE`: evidence or evidence-link integrity fails.
+- `LEGACY_HASH_ONLY`: only a hash was stored, so the record cannot be reloaded.
+
+Historical registries are never inferred from a version label or accepted solely
+because a hash is well-formed. The caller must supply trusted schema-to-fingerprint
+entries from a version-controlled archive. The current review-report gate accepts
+only `VALID_CURRENT_CONTRACT`; historical evidence can be inspected and
+classified but is not automatically promoted to current review eligibility.
