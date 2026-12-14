@@ -320,6 +320,11 @@ def build_truss_node_runtime(
             project_id=project_id, revision_id=revision_id,
             model_fingerprint=model_fp, solver_identity=SOLVER_IDENTITY,
             verification=verification, run_id=ctx["run_id"],
+            execution_fingerprints={
+                "solver": solver_fp,
+                "rules": rules_fp,
+                "result": result_fp,
+            },
             context_fingerprints={
                 "load_case": stable_digest(bundle["load_case"]),
                 "quantities": stable_digest(quantities_result),
