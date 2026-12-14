@@ -206,3 +206,75 @@ def contract_registry_fingerprint() -> str:
         ensure_ascii=False, allow_nan=False,
     ).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+
+def classify_evidence_contract(
+    record: Mapping[str, Any],
+    *,
+    expected_graph_fingerprint: str | None = None,
+    evidence_link_fingerprint: str | None = None,
+    known_registry_fingerprints: Mapping[str, set[str]] | None = None,
+) -> dict[str, Any]:
+    """Verify evidence integrity and classify its node-contract provenance.
+
+    Only the current registry is trusted by default. Historical registries must
+    be explicitly supplied by a trusted, version-controlled registry archive;
+    an unknown fingerprint is never silently treated as compatible.
+    """
+    from tessera_core.assurance import verify_evidence_record
+
+    if not isinstance(record, Mapping):
+        return {"status": "INVALID_EVIDENCE", "reason": "EVIDENCE_NOT_MAPPING"}
+    if not verify_evidence_record(record):
+        return {"status": "INVALID_EVIDENCE", "reason": "INTEGRITY_HASH_MISMATCH"}
+
+    context = record.get("context_fingerprints")
+    if not isinstance(context, Mapping):
+        return {"status": "INVALID_EVIDENCE", "reason": "CONTEXT_FINGERPRINTS_MISSING"}
+    linked = record.get("integrity_sha256")
+    if evidence_link_fingerprint is not None and linked != evidence_link_fingerprint:
+        return {"status": "INVALID_EVIDENCE", "reason": "EVIDENCE_LINK_HASH_MISMATCH"}
+
+    graph_fp = context.get("graph")
+    if not isinstance(graph_fp, str) or len(graph_fp) != 64:
+        return {"status": "INVALID_EVIDENCE", "reason": "GRAPH_FINGERPRINT_MISSING"}
+    if expected_graph_fingerprint is not None and graph_fp != expected_graph_fingerprint:
+        return {
+            "status": "GRAPH_MISMATCH", "reason": "GRAPH_FINGERPRINT_MISMATCH",
+            "graph_fingerprint": graph_fp,
+        }
+
+    schema = record.get("node_contract_schema")
+    contract_fp = context.get("node_contracts")
+    if not isinstance(schema, str) or not schema:
+        return {"status": "UNKNOWN_CONTRACT", "reason": "CONTRACT_SCHEMA_MISSING"}
+    if not isinstance(contract_fp, str) or len(contract_fp) != 64:
+        return {"status": "UNKNOWN_CONTRACT", "reason": "CONTRACT_FINGERPRINT_MISSING"}
+
+    trusted = dict(known_registry_fingerprints or {})
+    trusted.setdefault(CONTRACT_SCHEMA, set())
+    trusted[CONTRACT_SCHEMA] = set(trusted[CONTRACT_SCHEMA]) | {
+        contract_registry_fingerprint()
+    }
+    if contract_fp not in trusted.get(schema, set()):
+        return {
+            "status": "UNKNOWN_CONTRACT",
+            "reason": "CONTRACT_REGISTRY_NOT_AVAILABLE",
+            "contract_schema": schema,
+            "contract_fingerprint": contract_fp,
+        }
+    if schema == CONTRACT_SCHEMA and contract_fp == contract_registry_fingerprint():
+        return {
+            "status": "VALID_CURRENT_CONTRACT",
+            "reason": None,
+            "contract_schema": schema,
+            "contract_fingerprint": contract_fp,
+            "graph_fingerprint": graph_fp,
+        }
+    return {
+        "status": "VALID_HISTORICAL_CONTRACT",
+        "reason": "CONTRACT_DIFFERS_FROM_CURRENT",
+        "contract_schema": schema,
+        "contract_fingerprint": contract_fp,
+        "graph_fingerprint": graph_fp,
+    }
