@@ -71,3 +71,18 @@ The test suite in `tests/test_structural_contracts.py` validates registry
 coverage, SI metadata, conversions, golden model/quantity vectors and
 adversarial input rejection. CI is the execution authority; documentation and
 this source file alone do not constitute a passing validation claim.
+
+
+## Graph and evidence binding
+
+The canonical registry has a deterministic SHA-256 fingerprint. The structural
+workflow embeds both the contract schema identifier and this fingerprint in the
+graph source, which is part of the canonical graph fingerprint (unlike editor
+layout metadata). The graph fingerprint and contract fingerprint are then
+included in the execution rules fingerprint and the hash-protected evidence
+record's context fingerprints. Review reports expose both fingerprints.
+
+A change to any node port/domain/unit/requiredness/semantic version or project
+field contract therefore changes the registry fingerprint; because the value is
+embedded in graph source, it also changes graph identity and downstream evidence
+identity. Historical evidence retains the fingerprints used at execution time.
