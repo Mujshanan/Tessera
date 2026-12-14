@@ -94,7 +94,7 @@ def verify_structural_results(
 
 def create_evidence_record(
     *, project_id, revision_id, model_fingerprint, solver_identity,
-    verification, run_id, context_fingerprints=None,
+    verification, run_id, context_fingerprints=None, execution_fingerprints=None,
 ):
     payload = {
         "schema": "TESSERA-CAL-EVIDENCE-0.1",
@@ -105,6 +105,7 @@ def create_evidence_record(
         "run_id": run_id,
         "verification": verification,
         "context_fingerprints": context_fingerprints or {},
+        "execution_fingerprints": execution_fingerprints or {},
     }
     return {**payload, "integrity_sha256": stable_digest(payload)}
 
