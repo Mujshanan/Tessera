@@ -114,4 +114,4 @@ The consolidation branch introduces a versioned, editor-independent graph contra
 
 This is a bounded orchestration foundation, not yet the complete Engineering Runtime: the existing WorkflowEngine still lacks durable multi-process scheduling, retries, cancellation, worker isolation and crash recovery. Registered handlers execute in-process and are not a security sandbox. No production engineering release or professional approval is granted by graph execution.
 
-See [Canonical Graph Runtime 0.2](docs/architecture/TESSERA_CANONICAL_GRAPH_RUNTIME_0_2.md).
+See [Canonical Graph Runtime 0.2](docs/architecture/TESSERA_CANONICAL_GRAPH_RUNTIME_0_2.md) and the [repository consolidation plan](docs/architecture/REPOSITORY_CONSOLIDATION_PLAN_2026-12-14.md).
