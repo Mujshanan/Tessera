@@ -64,6 +64,8 @@ def test_node_graph_runs_all_stages_and_emits_revision_bound_review_report(proje
     fingerprints = evidence["record"]["context_fingerprints"]
     assert fingerprints["graph"] == report["graph_fingerprint"]
     assert fingerprints["node_contracts"] == report["node_contract_fingerprint"]
+    assert fingerprints["node_contract_schema"] == report["node_contract_schema"]
+    assert report["contract_provenance_status"] == "VALID_CURRENT_CONTRACT"
     assert report["approval_status"] == "AWAITING_ENGINEER"
     assert report["release_status"] == "READY_FOR_ENGINEER_REVIEW"
     assert report["graph_node_sequence"] == [
