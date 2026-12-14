@@ -244,7 +244,7 @@ def classify_evidence_contract(
             "graph_fingerprint": graph_fp,
         }
 
-    schema = record.get("node_contract_schema")
+    schema = context.get("node_contract_schema")
     contract_fp = context.get("node_contracts")
     if not isinstance(schema, str) or not schema:
         return {"status": "UNKNOWN_CONTRACT", "reason": "CONTRACT_SCHEMA_MISSING"}
