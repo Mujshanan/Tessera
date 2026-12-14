@@ -156,3 +156,80 @@ def test_execution_and_evidence_links_are_immutable():
             "UPDATE evidence_links SET evidence_fingerprint='changed' WHERE evidence_id=?",
             ("EV-IMMUTABLE",),
         )
+
+
+def test_evidence_payload_is_persisted_and_retrievable_with_immutable_hash():
+    from tessera_core.assurance import create_evidence_record, verify_evidence_record
+
+    store = ProjectVersionStore()
+    revision = store.create_project("P-EVIDENCE", initial_snapshot())
+    execution = store.record_execution(
+        project_id="P-EVIDENCE", revision_id=revision, run_id="RUN-EVIDENCE",
+        model_fingerprint="m", solver_fingerprint="s",
+        rules_fingerprint="r", result_fingerprint="o",
+    )
+    record = create_evidence_record(
+        project_id="P-EVIDENCE", revision_id=revision, model_fingerprint="m",
+        solver_identity={"id": "solver"}, verification={"status": "VERIFICATION_PASSED"},
+        run_id="RUN-EVIDENCE",
+        context_fingerprints={
+            "graph": "a" * 64, "node_contracts": "b" * 64,
+            "node_contract_schema": "TESSERA-NODE-CONTRACTS-0.1",
+        },
+    )
+    store.attach_evidence(
+        execution, "EV-PERSISTED", record["integrity_sha256"], evidence_record=record
+    )
+    loaded = store.get_execution_evidence(execution)
+    assert loaded[0]["record"] == record
+    assert verify_evidence_record(loaded[0]["record"])
+    assert loaded[0]["evidence_fingerprint"] == record["integrity_sha256"]
+    assert store.db.execute("PRAGMA user_version").fetchone()[0] == 2
+
+
+def test_evidence_link_rejects_payload_hash_mismatch():
+    store = ProjectVersionStore()
+    revision = store.create_project("P-EVIDENCE-BAD", initial_snapshot())
+    execution = store.record_execution(
+        project_id="P-EVIDENCE-BAD", revision_id=revision, run_id="RUN-EVIDENCE-BAD",
+        model_fingerprint="m", solver_fingerprint="s",
+        rules_fingerprint="r", result_fingerprint="o",
+    )
+    with pytest.raises(ValueError, match="does not match"):
+        store.attach_evidence(
+            execution, "EV-BAD", "wrong-hash",
+            evidence_record={"integrity_sha256": "different"},
+        )
+
+
+def test_legacy_hash_only_evidence_is_not_misrepresented_as_revalidated():
+    from tessera_core.structural_contracts import load_and_classify_execution_evidence
+
+    store = ProjectVersionStore()
+    revision = store.create_project("P-LEGACY", initial_snapshot())
+    execution = store.record_execution(
+        project_id="P-LEGACY", revision_id=revision, run_id="RUN-LEGACY",
+        model_fingerprint="m", solver_fingerprint="s",
+        rules_fingerprint="r", result_fingerprint="o",
+    )
+    store.attach_evidence(execution, "EV-LEGACY", "legacy-hash")
+    loaded = load_and_classify_execution_evidence(store, execution)
+    assert loaded[0]["record"] is None
+    assert loaded[0]["contract_classification"]["status"] == "LEGACY_HASH_ONLY"
+
+
+def test_schema_v1_database_migrates_evidence_payload_column():
+    connection = sqlite3.connect(":memory:", isolation_level=None)
+    connection.execute(
+        "CREATE TABLE evidence_links (evidence_id TEXT PRIMARY KEY, "
+        "execution_id TEXT NOT NULL, evidence_fingerprint TEXT NOT NULL, "
+        "created_at TEXT NOT NULL)"
+    )
+    connection.execute("PRAGMA user_version=1")
+    store = ProjectVersionStore(connection=connection)
+    columns = {
+        row[1] for row in store.db.execute("PRAGMA table_info(evidence_links)")
+    }
+    assert "evidence_json" in columns
+    assert store.db.execute("PRAGMA user_version").fetchone()[0] == 2
+    store.close()
