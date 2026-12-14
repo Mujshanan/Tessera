@@ -17,6 +17,7 @@ from .graph_contract import (
 )
 from .graph_runtime import CALGraphGate, GraphRuntime, NodeImplementation, NodeRegistry
 from .graph_import import graph_from_envelope
+from .structural_graph import build_truss_revision_runtime, run_truss_revision
 
 
 __all__ = [
@@ -26,7 +27,8 @@ __all__ = [
     "RepresentationLink", "TaskDef", "WorkflowEngine",
     "ExternalInputContract", "GraphEdge", "NodeInstance", "NodeType", "PortSpec",
     "WorkflowGraph", "CALGraphGate", "GraphRuntime", "NodeImplementation",
-    "NodeRegistry", "graph_from_envelope",
+    "NodeRegistry", "graph_from_envelope", "build_truss_revision_runtime",
+    "run_truss_revision",
     "create_evidence_record", "make_audit_event", "stable_digest",
     "verify_audit_chain", "verify_evidence_record",
     "verify_structural_results",
