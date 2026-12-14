@@ -100,3 +100,18 @@ a prototype, not an OS sandbox or remote attestation system. The report still
 requires engineer approval.
 
 See [the CAL structural integration contract](docs/architecture/CAL_STRUCTURAL_INTEGRATION_0_1.md).
+
+
+## Canonical workflow graph foundation (draft integration)
+
+The consolidation branch introduces a versioned, editor-independent graph contract and a single graph runtime compiled into the existing `WorkflowEngine`.
+
+- The graph contract owns typed ports, versioned node manifests, explicit external-input provenance, semantic fingerprints and immutable execution snapshots.
+- The graph importer normalizes editor envelopes into the canonical graph. Dify/LFX are authoring surfaces; neither defines Tessera's engineering semantics or executes graph-supplied code.
+- The runtime resolves only host-registered implementations, checks declared capabilities and execution/determinism policies, and binds graph execution to a project revision.
+- CAL remains a separate fail-closed assurance boundary. A required CAL gate must admit before node execution; a verification PASS is accepted only when the returned run, graph, admission, output hash and ledger/closure claims match.
+- Cache scope is explicit (`run`, `revision`, `project`, `shared`) and is included in the execution environment fingerprint.
+
+This is a bounded orchestration foundation, not yet the complete Engineering Runtime: the existing WorkflowEngine still lacks durable multi-process scheduling, retries, cancellation, worker isolation and crash recovery. Registered handlers execute in-process and are not a security sandbox. No production engineering release or professional approval is granted by graph execution.
+
+See [Canonical Graph Runtime 0.2](docs/architecture/TESSERA_CANONICAL_GRAPH_RUNTIME_0_2.md).
