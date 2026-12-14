@@ -112,7 +112,8 @@ def test_duplicate_designation_fails_closed(tmp_path):
 
 
 def test_unmapped_or_missing_header_fails_closed(tmp_path):
-    workbook, manifest_path, mapping_path, mapping = _fixture(tmp_path)
+    workbook, manifest_path, mapping_path, _ = _fixture(tmp_path)
+    mapping = json.loads(mapping_path.read_text(encoding="utf-8"))
     mapping["properties"]["bf"]["metric"] = "guessed metric header"
     mapping_path.write_text(json.dumps(mapping), encoding="utf-8")
     with pytest.raises(CatalogExtractionError, match="CATALOG_MAPPED_HEADER_NOT_FOUND"):
