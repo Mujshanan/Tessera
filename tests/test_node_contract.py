@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
+from jsonschema import Draft202012Validator
 
 from tessera_core.node_contract import validate_node_manifest
 
@@ -116,3 +117,33 @@ def test_schema_declares_strict_contract_and_expected_version():
     assert schema["$schema"].endswith("2020-12/schema")
     assert schema["additionalProperties"] is False
     assert schema["properties"]["contract_version"]["const"] == "1.0"
+
+
+def test_reference_validator_and_json_schema_accept_same_valid_manifest(manifest):
+    schema_path = Path(__file__).parents[1] / "schemas" / "node-contract-1.0.schema.json"
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema).validate(manifest)
+    assert validate_node_manifest(manifest) == manifest
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda m: m.update(contract_version="2.0"),
+        lambda m: m["node"].update(version="1.0"),
+        lambda m: m["node"].update(unreviewed_field=True),
+        lambda m: m["node"]["inputs"][1].pop("dimension"),
+        lambda m: m["node"]["inputs"][0].update(cardinality="zero"),
+        lambda m: m["node"]["execution"].update(cache_scope="forever"),
+        lambda m: m["node"]["assurance"].update(evidence_required="yes"),
+    ],
+)
+def test_reference_validator_and_json_schema_reject_same_invalid_manifests(manifest, mutate):
+    schema_path = Path(__file__).parents[1] / "schemas" / "node-contract-1.0.schema.json"
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    candidate = deepcopy(manifest)
+    mutate(candidate)
+    with pytest.raises(ValueError):
+        validate_node_manifest(candidate)
+    assert not Draft202012Validator(schema).is_valid(candidate)
