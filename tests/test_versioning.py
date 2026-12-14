@@ -216,3 +216,20 @@ def test_legacy_hash_only_evidence_is_not_misrepresented_as_revalidated():
     loaded = load_and_classify_execution_evidence(store, execution)
     assert loaded[0]["record"] is None
     assert loaded[0]["contract_classification"]["status"] == "LEGACY_HASH_ONLY"
+
+
+def test_schema_v1_database_migrates_evidence_payload_column():
+    connection = sqlite3.connect(":memory:", isolation_level=None)
+    connection.execute(
+        "CREATE TABLE evidence_links (evidence_id TEXT PRIMARY KEY, "
+        "execution_id TEXT NOT NULL, evidence_fingerprint TEXT NOT NULL, "
+        "created_at TEXT NOT NULL)"
+    )
+    connection.execute("PRAGMA user_version=1")
+    store = ProjectVersionStore(connection=connection)
+    columns = {
+        row[1] for row in store.db.execute("PRAGMA table_info(evidence_links)")
+    }
+    assert "evidence_json" in columns
+    assert store.db.execute("PRAGMA user_version").fetchone()[0] == 2
+    store.close()
