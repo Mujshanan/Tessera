@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8,<10"]
+test = ["pytest>=8,<10", "openpyxl>=3.1,<4"]
 ifc = ["ifcopenshell>=0.8,<0.9"]
 cal = ["movingspace @ git+https://github.com/Mujshanan/MovingSpace.git@0c4015d60886028e974e8e2b4c5385527a6ac4e1"]
 
