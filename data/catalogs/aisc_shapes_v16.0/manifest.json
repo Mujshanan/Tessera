@@ -19,6 +19,14 @@
     "AISC lists member pricing at USD 0 and non-member pricing at USD 100 on the official landing page.",
     "Do not treat a third-party mirror as an authoritative source or copy its bytes into the production catalog without provenance and redistribution-rights review.",
     "The previously circulated SHA-256 82d0ceb96a0d938ae1a6bd9637cb10a1e269225b5d668dce5b0bdc8d86013496 remains unverified and is intentionally not recorded as the catalog hash.",
-    "Promotion to VERIFIED requires the exact workbook bytes acquired through an authorized source, independent SHA-256 calculation, worksheet/column mapping, source-row traceability, and independent W18X50 spot checks in both unit systems."
-  ]
+    "Promotion to VERIFIED requires the exact workbook bytes acquired through an authorized source, independent SHA-256 calculation, worksheet/column mapping, source-row traceability, and independent W18X50 spot checks in both unit systems.",
+    "The official AISC landing page identifies the standard v16.0 workbook as an Excel file with US customary and metric values; member price USD 0 and non-member price USD 100. This is an access/pricing statement, not a license grant for redistribution."
+  ],
+  "access_policy": {
+    "official_download_format": "Microsoft Excel workbook (.xlsx)",
+    "member_price_usd": 0,
+    "non_member_price_usd": 100,
+    "page_statement": "AISC describes both current and historic databases as free downloads for members.",
+    "checked_against_official_landing_page": "2026-12-14"
+  }
 }
