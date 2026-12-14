@@ -19,7 +19,10 @@ from tessera_core.graph_contract import (
     ExternalInputContract, GraphEdge, NodeInstance, NodeType, PortSpec, WorkflowGraph,
 )
 from tessera_core.graph_runtime import GraphRuntime, NodeImplementation, NodeRegistry
-from tessera_core.structural_contracts import (\n    CONTRACT_SCHEMA, contract_registry_fingerprint, validate_truss_inputs,\n)\nfrom tessera_core.production import (
+from tessera_core.structural_contracts import (
+    CONTRACT_SCHEMA, contract_registry_fingerprint, validate_truss_inputs,
+)
+from tessera_core.production import (
     CAL_RULESET, PROJECT_SCHEMA, SOLVER_IDENTITY,
     _validate_load_case, _validate_structure,
     build_truss_model, calculate_steel_quantities,
@@ -297,7 +300,11 @@ def build_truss_node_runtime(
         verification = inputs["verification"]
         model_fp = bundle["model_fingerprint"]
         solver_fp = stable_digest(SOLVER_IDENTITY)
-        rules_fp = stable_digest({\n            "rules": CAL_RULESET,\n            "graph_fingerprint": graph_fingerprint,\n            "node_contract_fingerprint": node_contract_fp,\n        })
+        rules_fp = stable_digest({
+            "rules": CAL_RULESET,
+            "graph_fingerprint": graph_fingerprint,
+            "node_contract_fingerprint": node_contract_fp,
+        })
         result_fp = stable_digest({
             "solver": inputs["solver_result"],
             "reference": inputs["reference_result"],
