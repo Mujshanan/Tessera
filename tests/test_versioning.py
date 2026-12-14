@@ -200,3 +200,19 @@ def test_evidence_link_rejects_payload_hash_mismatch():
             execution, "EV-BAD", "wrong-hash",
             evidence_record={"integrity_sha256": "different"},
         )
+
+
+def test_legacy_hash_only_evidence_is_not_misrepresented_as_revalidated():
+    from tessera_core.structural_contracts import load_and_classify_execution_evidence
+
+    store = ProjectVersionStore()
+    revision = store.create_project("P-LEGACY", initial_snapshot())
+    execution = store.record_execution(
+        project_id="P-LEGACY", revision_id=revision, run_id="RUN-LEGACY",
+        model_fingerprint="m", solver_fingerprint="s",
+        rules_fingerprint="r", result_fingerprint="o",
+    )
+    store.attach_evidence(execution, "EV-LEGACY", "legacy-hash")
+    loaded = load_and_classify_execution_evidence(store, execution)
+    assert loaded[0]["record"] is None
+    assert loaded[0]["contract_classification"]["status"] == "LEGACY_HASH_ONLY"
