@@ -13,7 +13,7 @@ import sqlite3
 import uuid
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class ConcurrentUpdateError(RuntimeError):
@@ -135,6 +135,7 @@ class ProjectVersionStore:
                     evidence_id TEXT PRIMARY KEY,
                     execution_id TEXT NOT NULL REFERENCES executions(execution_id),
                     evidence_fingerprint TEXT NOT NULL,
+                    evidence_json TEXT,
                     created_at TEXT NOT NULL
                 );
                 CREATE TRIGGER revisions_no_update
@@ -164,7 +165,16 @@ class ProjectVersionStore:
                 PRAGMA user_version=1;
                 COMMIT;
             """)
-        elif version != SCHEMA_VERSION:
+            version = 1
+        if version == 1:
+            self.db.executescript("""
+                BEGIN IMMEDIATE;
+                ALTER TABLE evidence_links ADD COLUMN evidence_json TEXT;
+                PRAGMA user_version=2;
+                COMMIT;
+            """)
+            version = 2
+        if version != SCHEMA_VERSION:
             raise RuntimeError(f"No migration path from schema {version}")
 
     def close(self):
@@ -375,13 +385,42 @@ class ProjectVersionStore:
         )
         return execution_id
 
-    def attach_evidence(self, execution_id, evidence_id, evidence_fingerprint):
+    def attach_evidence(
+        self, execution_id, evidence_id, evidence_fingerprint, *, evidence_record=None,
+    ):
+        """Persist an immutable evidence link and its canonical payload when supplied."""
+        if evidence_record is not None:
+            encoded = _canonical_json(evidence_record)
+            actual = evidence_record.get("integrity_sha256")
+            if actual != evidence_fingerprint:
+                raise ValueError("Evidence payload hash does not match evidence link")
+        else:
+            encoded = None
         self.db.execute(
             """INSERT INTO evidence_links
-            (evidence_id,execution_id,evidence_fingerprint,created_at)
-            VALUES (?,?,?,?)""",
-            (evidence_id, execution_id, evidence_fingerprint, _now()),
+            (evidence_id,execution_id,evidence_fingerprint,evidence_json,created_at)
+            VALUES (?,?,?,?,?)""",
+            (evidence_id, execution_id, evidence_fingerprint, encoded, _now()),
         )
+
+    def get_execution_evidence(self, execution_id):
+        """Load immutable evidence payloads linked to an execution."""
+        rows = self.db.execute(
+            "SELECT evidence_id,evidence_fingerprint,evidence_json,created_at "
+            "FROM evidence_links WHERE execution_id=? ORDER BY created_at,evidence_id",
+            (execution_id,),
+        ).fetchall()
+        if not rows:
+            raise KeyError(f"No evidence linked to execution {execution_id}")
+        return [
+            {
+                "evidence_id": row["evidence_id"],
+                "evidence_fingerprint": row["evidence_fingerprint"],
+                "record": json.loads(row["evidence_json"]) if row["evidence_json"] else None,
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
 
     def execution_status(self, execution_id, *, branch="main"):
         row = self.db.execute(
