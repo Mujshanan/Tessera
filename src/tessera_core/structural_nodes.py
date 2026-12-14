@@ -338,7 +338,9 @@ def build_truss_node_runtime(
             execution_id, f"EVIDENCE-{ctx['run_id']}", record["integrity_sha256"],
             evidence_record=record,
         )
-        stored = load_and_classify_execution_evidence(version_store, execution_id)
+        stored = load_and_classify_execution_evidence(
+            version_store, execution_id, expected_graph_fingerprint=graph_fingerprint,
+        )
         evidence_classification = classify_evidence_contract(
             stored[0]["record"],
             expected_graph_fingerprint=graph_fingerprint,
