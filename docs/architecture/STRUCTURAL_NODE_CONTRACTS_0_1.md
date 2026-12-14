@@ -113,3 +113,25 @@ because a hash is well-formed. The caller must supply trusted schema-to-fingerpr
 entries from a version-controlled archive. The current review-report gate accepts
 only `VALID_CURRENT_CONTRACT`; historical evidence can be inspected and
 classified but is not automatically promoted to current review eligibility.
+
+
+## Evidence-to-execution binding
+
+When a full evidence payload is attached to an execution, the version store checks
+the payload's project ID, immutable revision ID, run ID, and model fingerprint
+against the target execution row before persistence. A valid evidence hash alone
+is not sufficient: a correctly hashed record from another project, revision, run,
+or model cannot be cross-linked to this execution. Hash-only legacy links remain
+supported for migration compatibility and are classified as legacy during reload.
+
+
+## Solver, rules, and result fingerprint binding
+
+Evidence payloads now carry an `execution_fingerprints` object containing the
+solver, rules, and result SHA-256 fingerprints. The version store compares all
+three against the immutable execution row at attachment time. On reload, the
+loader compares the persisted payload with the execution row again before
+classifying node-contract provenance. Older full-payload records without these
+fields are reported as `INCOMPLETE_EXECUTION_BINDING`; they are not silently
+upgraded or accepted as fully bound evidence. Hash-only legacy rows remain
+`LEGACY_HASH_ONLY`.

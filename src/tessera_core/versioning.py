@@ -388,11 +388,47 @@ class ProjectVersionStore:
         self, execution_id, evidence_id, evidence_fingerprint, *, evidence_record=None,
     ):
         """Persist an immutable evidence link and its canonical payload when supplied."""
+        execution = self.db.execute(
+            "SELECT project_id,revision_id,run_id,model_fingerprint,"
+            "solver_fingerprint,rules_fingerprint,result_fingerprint "
+            "FROM executions WHERE execution_id=?",
+            (execution_id,),
+        ).fetchone()
+        if execution is None:
+            raise KeyError(f"Unknown execution: {execution_id}")
+
         if evidence_record is not None:
+            if not isinstance(evidence_record, dict):
+                raise TypeError("Evidence record must be a mapping")
             encoded = _canonical_json(evidence_record)
             actual = evidence_record.get("integrity_sha256")
             if actual != evidence_fingerprint:
                 raise ValueError("Evidence payload hash does not match evidence link")
+
+            expected_bindings = {
+                "project_id": execution["project_id"],
+                "revision_id": execution["revision_id"],
+                "run_id": execution["run_id"],
+                "model_fingerprint": execution["model_fingerprint"],
+            }
+            for field, expected in expected_bindings.items():
+                if evidence_record.get(field) != expected:
+                    raise ValueError(
+                        f"Evidence {field} does not match linked execution"
+                    )
+            expected_fingerprints = {
+                "solver": execution["solver_fingerprint"],
+                "rules": execution["rules_fingerprint"],
+                "result": execution["result_fingerprint"],
+            }
+            supplied_fingerprints = evidence_record.get("execution_fingerprints")
+            if not isinstance(supplied_fingerprints, dict):
+                raise ValueError("Evidence execution_fingerprints must be a mapping")
+            for field, expected in expected_fingerprints.items():
+                if supplied_fingerprints.get(field) != expected:
+                    raise ValueError(
+                        f"Evidence execution fingerprint {field} does not match linked execution"
+                    )
         else:
             encoded = None
         self.db.execute(
@@ -405,8 +441,11 @@ class ProjectVersionStore:
     def get_execution_evidence(self, execution_id):
         """Load immutable evidence payloads linked to an execution."""
         rows = self.db.execute(
-            "SELECT evidence_id,evidence_fingerprint,evidence_json,created_at "
-            "FROM evidence_links WHERE execution_id=? ORDER BY created_at,evidence_id",
+            "SELECT l.evidence_id,l.evidence_fingerprint,l.evidence_json,l.created_at,"
+            "e.project_id,e.revision_id,e.run_id,e.model_fingerprint,"
+            "e.solver_fingerprint,e.rules_fingerprint,e.result_fingerprint "
+            "FROM evidence_links l JOIN executions e USING(execution_id) "
+            "WHERE l.execution_id=? ORDER BY l.created_at,l.evidence_id",
             (execution_id,),
         ).fetchall()
         if not rows:
@@ -416,6 +455,11 @@ class ProjectVersionStore:
                 "evidence_id": row["evidence_id"],
                 "evidence_fingerprint": row["evidence_fingerprint"],
                 "record": json.loads(row["evidence_json"]) if row["evidence_json"] else None,
+                "execution_fingerprints": {
+                    "solver": row["solver_fingerprint"],
+                    "rules": row["rules_fingerprint"],
+                    "result": row["result_fingerprint"],
+                },
                 "created_at": row["created_at"],
             }
             for row in rows
