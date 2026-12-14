@@ -20,7 +20,7 @@ from tessera_core.graph_contract import (
 )
 from tessera_core.graph_runtime import GraphRuntime, NodeImplementation, NodeRegistry
 from tessera_core.structural_contracts import (
-    CONTRACT_SCHEMA, classify_evidence_contract, contract_registry_fingerprint,
+    CONTRACT_SCHEMA, contract_registry_fingerprint,
     load_and_classify_execution_evidence, validate_truss_inputs,
 )
 from tessera_core.production import (
