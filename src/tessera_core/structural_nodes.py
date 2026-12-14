@@ -21,7 +21,7 @@ from tessera_core.graph_contract import (
 from tessera_core.graph_runtime import GraphRuntime, NodeImplementation, NodeRegistry
 from tessera_core.structural_contracts import (
     CONTRACT_SCHEMA, classify_evidence_contract, contract_registry_fingerprint,
-    validate_truss_inputs,
+    load_and_classify_execution_evidence, validate_truss_inputs,
 )
 from tessera_core.production import (
     CAL_RULESET, PROJECT_SCHEMA, SOLVER_IDENTITY,
@@ -338,7 +338,7 @@ def build_truss_node_runtime(
             execution_id, f"EVIDENCE-{ctx['run_id']}", record["integrity_sha256"],
             evidence_record=record,
         )
-        stored = version_store.get_execution_evidence(execution_id)
+        stored = load_and_classify_execution_evidence(version_store, execution_id)
         evidence_classification = classify_evidence_contract(
             stored[0]["record"],
             expected_graph_fingerprint=graph_fingerprint,
