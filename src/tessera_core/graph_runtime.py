@@ -365,7 +365,10 @@ class GraphRuntime:
             "cal_admission": dict(admission) if isinstance(admission, Mapping) else None,
             "cal_verification": dict(verification) if isinstance(verification, Mapping) else verification,
             "cal_verdict": reported_verdict,
-            "release_status": "READY_FOR_ENGINEER_REVIEW" if cal_valid else "BLOCKED",
+            "release_status": (
+                "READY_FOR_ENGINEER_REVIEW"
+                if cal_valid and execution["all_tasks_succeeded"] else "BLOCKED"
+            ),
             "solver_or_node_execution_started": True,
         }
 
