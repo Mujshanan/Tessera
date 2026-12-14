@@ -114,6 +114,9 @@ class PortSpec:
     provenance_requirements: tuple[str, ...] = ()
     domain_guarantees: tuple[str, ...] = ()
     domain_requirements: tuple[str, ...] = ()
+    schema_id: str | None = None
+    dimension: str | None = None
+    coordinate_system: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not self.name.strip():
@@ -122,6 +125,14 @@ class PortSpec:
             raise ValueError(f"Unsupported port data type: {self.data_type}")
         if self.cardinality not in _CARDINALITIES:
             raise ValueError(f"Unsupported port cardinality: {self.cardinality}")
+        for name in ("unit", "schema_id", "dimension", "coordinate_system"):
+            value = getattr(self, name)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValueError(f"Port {name} must be a non-empty string when declared")
+        if self.unit is not None and self.dimension is None:
+            # Legacy ports remain valid during the migration, but new
+            # Node Contract manifests require dimensions for physical units.
+            pass
         if not isinstance(self.required, bool):
             raise TypeError("Port required must be boolean")
         for name in ("provenance_guarantees", "provenance_requirements",
@@ -147,6 +158,8 @@ def _port_dict(port: "PortSpec") -> dict[str, Any]:
         "name": port.name, "data_type": port.data_type, "unit": port.unit,
         "required": port.required, "schema_version": port.schema_version,
         "cardinality": port.cardinality, "domain": port.domain,
+        "schema_id": port.schema_id, "dimension": port.dimension,
+        "coordinate_system": port.coordinate_system,
         "provenance_guarantees": list(port.provenance_guarantees),
         "provenance_requirements": list(port.provenance_requirements),
         "domain_guarantees": list(port.domain_guarantees),
@@ -324,8 +337,36 @@ class WorkflowGraph:
             source, target = source_ports[edge.source_port], target_ports[edge.target_port]
             if source.data_type != target.data_type:
                 raise ValueError(f"Port type mismatch: {edge.source_node}.{source.name} -> {edge.target_node}.{target.name}")
+            if source.dimension != target.dimension and (
+                source.dimension is not None or target.dimension is not None
+            ):
+                raise ValueError(
+                    f"Port physical dimension mismatch: {edge.source_node}.{source.name} "
+                    f"({source.dimension}) -> {edge.target_node}.{target.name} "
+                    f"({target.dimension})"
+                )
             if source.unit != target.unit:
-                raise ValueError(f"Port unit mismatch: {edge.source_node}.{source.name} -> {edge.target_node}.{target.name}; insert an explicit conversion node")
+                raise ValueError(
+                    f"Port unit mismatch: {edge.source_node}.{source.name} "
+                    f"({source.unit}) -> {edge.target_node}.{target.name} "
+                    f"({target.unit}); insert an explicit conversion node"
+                )
+            if source.coordinate_system != target.coordinate_system and (
+                source.coordinate_system is not None or target.coordinate_system is not None
+            ):
+                raise ValueError(
+                    f"Port coordinate system mismatch: {edge.source_node}.{source.name} "
+                    f"({source.coordinate_system}) -> {edge.target_node}.{target.name} "
+                    f"({target.coordinate_system}); insert an explicit transformation node"
+                )
+            if source.schema_id != target.schema_id and (
+                source.schema_id is not None or target.schema_id is not None
+            ):
+                raise ValueError(
+                    f"Port schema identifier mismatch: {edge.source_node}.{source.name} "
+                    f"({source.schema_id}) -> {edge.target_node}.{target.name} "
+                    f"({target.schema_id})"
+                )
             if source.schema_version != target.schema_version:
                 raise ValueError(f"Port schema mismatch: {edge.source_node}.{source.name} -> {edge.target_node}.{target.name}")
             if source.domain and target.domain and source.domain != target.domain:
