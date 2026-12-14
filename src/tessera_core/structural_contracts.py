@@ -173,3 +173,36 @@ def validate_truss_inputs(structure: Mapping[str, Any],
         raise ValueError("load_node must be apex node 3 in M3 truss schema")
     if load_case["direction"] != "GLOBAL_Y_NEGATIVE":
         raise ValueError("unsupported M3 truss load direction")
+
+
+def contract_registry_payload() -> dict[str, Any]:
+    """Return the canonical, JSON-compatible semantic node-contract catalogue."""
+    from dataclasses import asdict
+
+    return {
+        "schema": CONTRACT_SCHEMA,
+        "nodes": {
+            node_id: asdict(contract)
+            for node_id, contract in sorted(NODE_CONTRACTS.items())
+        },
+        "project_fields": {
+            "structure": {
+                name: asdict(field) for name, field in sorted(TRUSS_STRUCTURE_FIELDS.items())
+            },
+            "load_case": {
+                name: asdict(field) for name, field in sorted(TRUSS_LOAD_FIELDS.items())
+            },
+        },
+    }
+
+
+def contract_registry_fingerprint() -> str:
+    """SHA-256 of the canonical semantic node-contract catalogue."""
+    import hashlib
+    import json
+
+    encoded = json.dumps(
+        contract_registry_payload(), sort_keys=True, separators=(",", ":"),
+        ensure_ascii=False, allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
