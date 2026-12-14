@@ -785,3 +785,33 @@ def test_legacy_unit_ports_remain_compatible_during_contract_migration():
     graph.add_node(NodeInstance("sink", "sink", "1"))
     graph.connect(GraphEdge("source", "load", "sink", "load"))
     assert graph.validate() == ["source", "sink"]
+
+
+def test_importer_preserves_schema_dimension_and_coordinate_port_metadata():
+    envelope = {
+        "contract_version": "0.1", "graph_id": "PORT-METADATA-IMPORT",
+        "graph_revision": "r1", "project_id": "p1",
+        "nodes": [{"node_id": "n", "type_id": "source", "version": "1"}],
+        "edges": [],
+    }
+    manifests = {
+        ("source", "1"): {
+            "type_id": "source", "version": "1", "implementation_ref": "source.impl",
+            "outputs": [{
+                "name": "displacement", "data_type": "number",
+                "unit": "mm", "dimension": "length",
+                "coordinate_system": "global",
+                "schema_id": "structural.displacement",
+            }],
+        }
+    }
+    graph = graph_from_envelope(envelope, manifests)
+    port = graph.node_types[("source", "1")].outputs[0]
+    assert port.unit == "mm"
+    assert port.dimension == "length"
+    assert port.coordinate_system == "global"
+    assert port.schema_id == "structural.displacement"
+    serialized = graph.to_dict()["node_types"][0]["outputs"][0]
+    assert serialized["dimension"] == "length"
+    assert serialized["coordinate_system"] == "global"
+    assert serialized["schema_id"] == "structural.displacement"
