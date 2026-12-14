@@ -397,8 +397,7 @@ A lighter design is not necessarily cheaper or easier to fabricate. Engineering 
 
 The Deliverables Engine should comprise:
 
-1. Deliverable Registry.
-2. Data Extractor.
+1. Deliverable Registry.2. Data Extractor.
 3. Data Transformer.
 4. Template Renderer.
 5. Format Exporter.
@@ -797,7 +796,6 @@ Create only after the PR audit and scope review:
 8. **E3-01:** Specify configuration schema and compatibility-rule contract.
 9. **E3-02:** Implement immutable Variant baseline and semantic diff.
 10. **E3-03:** Implement revision-aware dependency impact and stale-result blocking.
-
 Subsequent issues should be split by independently testable deliverables. Avoid umbrella issues that mix architecture, implementation, UI and engineering validation.
 
 ### 13.3 Required issue template
@@ -1144,3 +1142,18 @@ The slice is complete only when:
 - a human can review the report and make the final engineering decision.
 
 **Implementation rule:** architecture documents describe the intended system; only code merged into the target branch, tested at an identified commit and supported by the required engineering evidence may be reported as implemented or verified.
+
+### 17.4 Existing implementation candidates identified during repository review
+
+The following existing work must be reviewed and reconciled before opening duplicate implementation work. Status below is a repository snapshot from 14 December 2026; draft PRs and their historical CI statements are not evidence of current-main integration or current-head validation.
+
+| Existing item | Recorded scope | Required next action |
+|---|---|---|
+| [PR #16](https://github.com/Mujshanan/Tessera/pull/16) | Vertical-slice acceptance and revision-bound recomputation | Review dependency/base SHAs and acceptance claims; retain the distinction between local reconciliation and authoritative CAL assurance. |
+| [PR #19](https://github.com/Mujshanan/Tessera/pull/19) | Canonical typed node graph, graph compiler/execution and CAL-gated truss workflow | Review as a possible first Runtime/Node-Graph implementation; verify exact head CI, dependency pins, trusted in-process node registry and limitations before merge. |
+| [PR #23](https://github.com/Mujshanan/Tessera/pull/23) | CAL sidecar adapter binding, CAL_REQUIRED/LOCAL_DEMO modes and fail-closed release behavior | Reconcile with PR #19 and the exact MovingSpace CAL protocol/version; verify current-head CI and licensing before merge or release. |
+| [Issue #20](https://github.com/Mujshanan/Tessera/issues/20) | TRUSS-001 authoritative CAL integration and acceptance requirements | Use as the primary cross-repository vertical-slice acceptance checklist. |
+| [Issue #10](https://github.com/Mujshanan/Tessera/issues/10) | External-assurance sidecar contract and operational hardening requirements | Preserve as a separate hardening scope; do not claim sandboxing, attestation, WORM storage or equivalent controls without implementation and tests. |
+| [Issue #5](https://github.com/Mujshanan/Tessera/issues/5) | Versioned artifacts, immutable overrides and governance event ledger | Reconcile with the narrower Tessera event/revision contracts; avoid duplicating CAL-owned assurance governance. |
+
+**Sequencing rule:** first reconcile PR #16, #19 and #23 as one dependency-aware vertical-slice stack. Do not start a parallel Node Runtime or CAL adapter implementation until this review determines what is already implemented, what is safely mergeable, and what remains missing. The new Runtime and event architecture in Sections 16–17 should extend these contracts rather than replace them.
