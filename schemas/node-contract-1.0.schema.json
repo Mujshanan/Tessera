@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://tessera.engineering/schemas/node-contract-1.0.schema.json",
+  "$id": "urn:tessera:schema:node-contract:1.0",
   "title": "Tessera Node Contract 1.0",
   "type": "object",
   "additionalProperties": false,
