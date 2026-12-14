@@ -815,3 +815,82 @@ def test_importer_preserves_schema_dimension_and_coordinate_port_metadata():
     assert serialized["dimension"] == "length"
     assert serialized["coordinate_system"] == "global"
     assert serialized["schema_id"] == "structural.displacement"
+
+
+def test_external_input_must_match_declared_unit_dimension_and_coordinate_frame():
+    graph = WorkflowGraph("G-EXTERNAL-PHYSICAL")
+    graph.register_type(NodeType(
+        "input", "1", "input.impl",
+        inputs=(PortSpec(
+            "displacement", "number", unit="mm", dimension="length",
+            coordinate_system="global", schema_id="structural.displacement",
+        ),),
+        outputs=(PortSpec("ready", "boolean"),),
+    ))
+    graph.add_node(NodeInstance("n", "input", "1"))
+    graph.declare_external_input(ExternalInputContract(
+        "n", "displacement", "project://revision/model/displacement",
+        unit="m", dimension="length", coordinate_system="global",
+        schema_id="structural.displacement",
+    ))
+    with pytest.raises(ValueError, match="External input unit mismatch"):
+        graph.validate()
+
+    graph.external_input_contracts[("n", "displacement")] = ExternalInputContract(
+        "n", "displacement", "project://revision/model/displacement",
+        unit="mm", dimension="force", coordinate_system="global",
+        schema_id="structural.displacement",
+    )
+    with pytest.raises(ValueError, match="External input dimension mismatch"):
+        graph.validate()
+
+
+def test_external_input_physical_metadata_is_serialized_and_imported():
+    graph = WorkflowGraph("G-EXTERNAL-METADATA")
+    graph.register_type(NodeType(
+        "input", "1", "input.impl",
+        inputs=(PortSpec(
+            "load", "number", unit="kN", dimension="force",
+            coordinate_system="global", schema_id="structural.load",
+        ),),
+        outputs=(PortSpec("ready", "boolean"),),
+    ))
+    graph.add_node(NodeInstance("n", "input", "1"))
+    graph.declare_external_input(ExternalInputContract(
+        "n", "load", "project://revision/load",
+        unit="kN", dimension="force", coordinate_system="global",
+        schema_id="structural.load",
+    ))
+    data = graph.to_dict()["external_input_contracts"][0]
+    assert data["unit"] == "kN"
+    assert data["dimension"] == "force"
+    assert data["coordinate_system"] == "global"
+    assert data["schema_id"] == "structural.load"
+
+    envelope = {
+        "contract_version": "0.1", "graph_id": "EXT-IMPORT",
+        "graph_revision": "r1", "project_id": "p1",
+        "nodes": [{"node_id": "n", "type_id": "input", "version": "1"}],
+        "edges": [],
+        "external_input_contracts": [{
+            "node_id": "n", "port": "load", "source_ref": "project://revision/load",
+            "unit": "kN", "dimension": "force", "coordinate_system": "global",
+            "schema_id": "structural.load",
+        }],
+    }
+    manifests = {
+        ("input", "1"): {
+            "type_id": "input", "version": "1", "implementation_ref": "input.impl",
+            "inputs": [{
+                "name": "load", "data_type": "number", "unit": "kN",
+                "dimension": "force", "coordinate_system": "global",
+                "schema_id": "structural.load",
+            }],
+            "outputs": [{"name": "ready", "data_type": "boolean"}],
+        }
+    }
+    imported = graph_from_envelope(envelope, manifests)
+    imported.validate()
+    contract = imported.external_input_contracts[("n", "load")]
+    assert contract.unit == "kN"
+    assert contract.dimension == "force"
