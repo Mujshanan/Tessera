@@ -278,3 +278,34 @@ def classify_evidence_contract(
         "contract_fingerprint": contract_fp,
         "graph_fingerprint": graph_fp,
     }
+
+
+def load_and_classify_execution_evidence(
+    version_store: Any,
+    execution_id: str,
+    *,
+    known_registry_fingerprints: Mapping[str, set[str]] | None = None,
+) -> list[dict[str, Any]]:
+    """Reload persisted evidence and classify its contract provenance.
+
+    Legacy links created before evidence-payload persistence are returned as
+    LEGACY_HASH_ONLY; their integrity and contract provenance cannot be
+    independently revalidated from the local store.
+    """
+    stored_items = version_store.get_execution_evidence(execution_id)
+    classified = []
+    for item in stored_items:
+        record = item.get("record")
+        if record is None:
+            classification = {
+                "status": "LEGACY_HASH_ONLY",
+                "reason": "EVIDENCE_PAYLOAD_NOT_PERSISTED",
+            }
+        else:
+            classification = classify_evidence_contract(
+                record,
+                evidence_link_fingerprint=item["evidence_fingerprint"],
+                known_registry_fingerprints=known_registry_fingerprints,
+            )
+        classified.append({**item, "contract_classification": classification})
+    return classified
