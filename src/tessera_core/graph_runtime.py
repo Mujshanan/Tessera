@@ -114,6 +114,10 @@ class NodeRegistry:
             raise PermissionError(
                 f"Determinism policy is not permitted by this runtime: {node_type.determinism_policy}"
             )
+        if node_type.determinism_policy == "nondeterministic" and implementation.cache_scope != "run":
+            raise PermissionError(
+                "Nondeterministic implementations must use run-scoped caching"
+            )
         return implementation
 
 
@@ -276,6 +280,7 @@ class GraphRuntime:
                     "execution_class": self._graph._ports(node_id).execution_class,
                     "determinism_policy": self._graph._ports(node_id).determinism_policy,
                     "required_capabilities": list(self._graph._ports(node_id).required_capabilities),
+                    "cache_scope": self._cache_scopes[node_id],
                 }
                 for node_id in sorted(self._graph.nodes)
             },
