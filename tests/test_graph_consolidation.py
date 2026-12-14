@@ -125,7 +125,7 @@ def test_editor_envelope_import_maps_to_one_canonical_runtime_model():
     assert graph.project_id == "P-1"
     assert graph.graph_revision == "rev-1"
     assert set(graph.node_types) == {("source", "1"), ("scale", "1")}
-    result = _runtime_without_cal(graph, _registry()).run("RUN-IMPORTED")
+    result = _runtime_without_cal(graph, _registry()).run("RUN-IMPORTED", revision_id="rev-1")
     assert result["outputs"]["n2"] == {"result": 15.0}
 
 
@@ -412,7 +412,7 @@ def test_registry_enforces_execution_class_capabilities_and_determinism():
 def test_required_cal_policy_blocks_before_any_node_execution():
     calls = []
     graph, registry = _required_cal_graph(calls)
-    result = GraphRuntime(graph, registry).run("RUN-CAL-MISSING")
+    result = GraphRuntime(graph, registry).run("RUN-CAL-MISSING", revision_id="R-1")
     assert result["cal_verdict"] == "ABSTAIN"
     assert result["cal_reason"] == "CAL_GATE_REQUIRED"
     assert result["solver_or_node_execution_started"] is False
@@ -435,7 +435,7 @@ def test_cal_admission_binding_mismatch_blocks_before_execution():
         def verify_graph(self, **kwargs):
             raise AssertionError("verification cannot follow a rejected admission")
 
-    result = GraphRuntime(graph, registry, cal_gate=BadAdmission()).run("RUN-CAL-BAD")
+    result = GraphRuntime(graph, registry, cal_gate=BadAdmission()).run("RUN-CAL-BAD", revision_id="R-1")
     assert result["cal_verdict"] == "ABSTAIN"
     assert result["cal_reason"] == "CAL_ADMISSION_BINDING_MISMATCH"
     assert result["solver_or_node_execution_started"] is False
@@ -466,7 +466,7 @@ def test_cal_pass_requires_binding_matched_ledger_closure():
                 "outputs_hash": execution["outputs_hash"],
             }
 
-    result = GraphRuntime(graph, registry, cal_gate=PassingGate()).run("RUN-CAL-PASS")
+    result = GraphRuntime(graph, registry, cal_gate=PassingGate()).run("RUN-CAL-PASS", revision_id="R-1")
     assert calls == ["called"]
     assert result["cal_verdict"] == "PASS"
     assert result["release_status"] == "READY_FOR_ENGINEER_REVIEW"
@@ -495,7 +495,7 @@ def test_cal_verification_failure_blocks_release_after_execution():
                 "cal_binding_hash": admission["cal_binding_hash"],
             }
 
-    result = GraphRuntime(graph, registry, cal_gate=BrokenClosureGate()).run("RUN-CAL-CLOSURE")
+    result = GraphRuntime(graph, registry, cal_gate=BrokenClosureGate()).run("RUN-CAL-CLOSURE", revision_id="R-1")
     assert calls == ["called"]
     assert result["cal_verdict"] == "ABSTAIN"
     assert result["release_status"] == "BLOCKED"
