@@ -156,3 +156,47 @@ def test_execution_and_evidence_links_are_immutable():
             "UPDATE evidence_links SET evidence_fingerprint='changed' WHERE evidence_id=?",
             ("EV-IMMUTABLE",),
         )
+
+
+def test_evidence_payload_is_persisted_and_retrievable_with_immutable_hash():
+    from tessera_core.assurance import create_evidence_record, verify_evidence_record
+
+    store = ProjectVersionStore()
+    revision = store.create_project("P-EVIDENCE", initial_snapshot())
+    execution = store.record_execution(
+        project_id="P-EVIDENCE", revision_id=revision, run_id="RUN-EVIDENCE",
+        model_fingerprint="m", solver_fingerprint="s",
+        rules_fingerprint="r", result_fingerprint="o",
+    )
+    record = create_evidence_record(
+        project_id="P-EVIDENCE", revision_id=revision, model_fingerprint="m",
+        solver_identity={"id": "solver"}, verification={"status": "VERIFICATION_PASSED"},
+        run_id="RUN-EVIDENCE",
+        context_fingerprints={
+            "graph": "a" * 64, "node_contracts": "b" * 64,
+            "node_contract_schema": "TESSERA-NODE-CONTRACTS-0.1",
+        },
+    )
+    store.attach_evidence(
+        execution, "EV-PERSISTED", record["integrity_sha256"], evidence_record=record
+    )
+    loaded = store.get_execution_evidence(execution)
+    assert loaded[0]["record"] == record
+    assert verify_evidence_record(loaded[0]["record"])
+    assert loaded[0]["evidence_fingerprint"] == record["integrity_sha256"]
+    assert store.db.execute("PRAGMA user_version").fetchone()[0] == 2
+
+
+def test_evidence_link_rejects_payload_hash_mismatch():
+    store = ProjectVersionStore()
+    revision = store.create_project("P-EVIDENCE-BAD", initial_snapshot())
+    execution = store.record_execution(
+        project_id="P-EVIDENCE-BAD", revision_id=revision, run_id="RUN-EVIDENCE-BAD",
+        model_fingerprint="m", solver_fingerprint="s",
+        rules_fingerprint="r", result_fingerprint="o",
+    )
+    with pytest.raises(ValueError, match="does not match"):
+        store.attach_evidence(
+            execution, "EV-BAD", "wrong-hash",
+            evidence_record={"integrity_sha256": "different"},
+        )
