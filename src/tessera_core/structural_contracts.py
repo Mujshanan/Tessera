@@ -303,11 +303,24 @@ def load_and_classify_execution_evidence(
                 "reason": "EVIDENCE_PAYLOAD_NOT_PERSISTED",
             }
         else:
-            classification = classify_evidence_contract(
-                record,
-                expected_graph_fingerprint=expected_graph_fingerprint,
-                evidence_link_fingerprint=item["evidence_fingerprint"],
-                known_registry_fingerprints=known_registry_fingerprints,
-            )
+            expected_fingerprints = item.get("execution_fingerprints")
+            supplied_fingerprints = record.get("execution_fingerprints")
+            if not isinstance(supplied_fingerprints, Mapping):
+                classification = {
+                    "status": "INCOMPLETE_EXECUTION_BINDING",
+                    "reason": "EXECUTION_FINGERPRINTS_NOT_PERSISTED",
+                }
+            elif dict(supplied_fingerprints) != dict(expected_fingerprints or {}):
+                classification = {
+                    "status": "INVALID_EVIDENCE",
+                    "reason": "EXECUTION_FINGERPRINT_MISMATCH",
+                }
+            else:
+                classification = classify_evidence_contract(
+                    record,
+                    expected_graph_fingerprint=expected_graph_fingerprint,
+                    evidence_link_fingerprint=item["evidence_fingerprint"],
+                    known_registry_fingerprints=known_registry_fingerprints,
+                )
         classified.append({**item, "contract_classification": classification})
     return classified
