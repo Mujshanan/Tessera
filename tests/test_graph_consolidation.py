@@ -611,3 +611,30 @@ def test_node_implementation_rejects_unknown_cache_scope():
             "x", "1", "x.impl", "py312", lambda inputs, config: {},
             cache_scope="unbounded",
         )
+
+
+def test_nondeterministic_implementation_requires_run_scoped_cache():
+    graph = WorkflowGraph("G-NONDETERMINISTIC")
+    graph.register_type(NodeType(
+        "sample", "1", "sample.impl",
+        outputs=(PortSpec("value", "number"),),
+        determinism_policy="nondeterministic",
+        cal_policy="exempt",
+    ))
+    graph.add_node(NodeInstance("sample", "sample", "1"))
+    registry = NodeRegistry(
+        allowed_determinism_policies={"nondeterministic"},
+    )
+    registry.register(NodeImplementation(
+        "sample", "1", "sample.impl", "py312",
+        lambda inputs, config: {"value": 0.5},
+        cache_scope="shared",
+    ))
+    with pytest.raises(PermissionError, match="run-scoped caching"):
+        GraphRuntime(graph, registry)
+
+
+def test_runtime_rejects_blank_run_identity():
+    runtime = _runtime_without_cal(_graph(), _registry())
+    with pytest.raises(ValueError, match="run_id"):
+        runtime.run(" ")
