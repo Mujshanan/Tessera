@@ -20,7 +20,8 @@ from tessera_core.graph_contract import (
 )
 from tessera_core.graph_runtime import GraphRuntime, NodeImplementation, NodeRegistry
 from tessera_core.structural_contracts import (
-    CONTRACT_SCHEMA, contract_registry_fingerprint, validate_truss_inputs,
+    CONTRACT_SCHEMA, classify_evidence_contract, contract_registry_fingerprint,
+    validate_truss_inputs,
 )
 from tessera_core.production import (
     CAL_RULESET, PROJECT_SCHEMA, SOLVER_IDENTITY,
@@ -325,6 +326,7 @@ def build_truss_node_runtime(
                 "rules": rules_fp,
                 "graph": graph_fingerprint,
                 "node_contracts": node_contract_fp,
+                "node_contract_schema": CONTRACT_SCHEMA,
             },
         )
         execution_id = version_store.record_execution(
@@ -333,21 +335,35 @@ def build_truss_node_runtime(
             rules_fingerprint=rules_fp, result_fingerprint=result_fp,
         )
         version_store.attach_evidence(
-            execution_id, f"EVIDENCE-{ctx['run_id']}", record["integrity_sha256"]
+            execution_id, f"EVIDENCE-{ctx['run_id']}", record["integrity_sha256"],
+            evidence_record=record,
+        )
+        stored = version_store.get_execution_evidence(execution_id)
+        evidence_classification = classify_evidence_contract(
+            stored[0]["record"],
+            expected_graph_fingerprint=graph_fingerprint,
+            evidence_link_fingerprint=stored[0]["evidence_fingerprint"],
         )
         status = version_store.execution_status(execution_id, branch=branch)["status"]
         return {"evidence": {
             "record": record, "execution_id": execution_id,
             "integrity_valid": verify_evidence_record(record),
             "execution_status": status,
+            "contract_classification": evidence_classification,
         }}
 
     def report(inputs, config):
         ev, ver, qty, ctx = (
             inputs["evidence"], inputs["verification"], inputs["quantities"], inputs["context"]
         )
-        if not ev["integrity_valid"] or ev["execution_status"] != "CURRENT":
-            raise RuntimeError("REPORT_GATE_REJECTED: evidence invalid or execution stale")
+        if (
+            not ev["integrity_valid"]
+            or ev["execution_status"] != "CURRENT"
+            or ev["contract_classification"]["status"] != "VALID_CURRENT_CONTRACT"
+        ):
+            raise RuntimeError(
+                "REPORT_GATE_REJECTED: evidence integrity, contract provenance, or execution status invalid"
+            )
         return {"report": {
             "project_id": project_id, "revision_id": revision_id,
             "execution_id": ev["execution_id"],
@@ -362,6 +378,7 @@ def build_truss_node_runtime(
             "cal_ledger_valid": ver.get("cal_ledger_valid"),
             "cal_closure_valid": ver.get("cal_closure_valid"),
             "evidence_status": "EVIDENCE_VALID",
+            "contract_provenance_status": ev["contract_classification"]["status"],
             "approval_status": "AWAITING_ENGINEER",
             "release_status": "READY_FOR_ENGINEER_REVIEW",
             "quantity_summary": {
