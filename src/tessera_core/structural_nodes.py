@@ -16,7 +16,7 @@ from tessera_core.assurance import (
     verify_structural_results,
 )
 from tessera_core.graph_contract import (
-    ExternalInputContract, NodeInstance, NodeType, PortSpec, WorkflowGraph,
+    ExternalInputContract, GraphEdge, NodeInstance, NodeType, PortSpec, WorkflowGraph,
 )
 from tessera_core.graph_runtime import GraphRuntime, NodeImplementation, NodeRegistry
 from tessera_core.production import (
@@ -164,7 +164,7 @@ def build_truss_node_runtime(
     ))
 
     def edge(source: str, output: str, target: str, input_name: str) -> None:
-        graph.connect(node_ids[source], output, node_ids[target], input_name)
+        graph.connect(GraphEdge(node_ids[source], output, node_ids[target], input_name))
 
     edge(REVISION_NODE,"context",MODEL_NODE,"context")
     edge(REVISION_NODE,"context",ADMISSION_NODE,"context")
