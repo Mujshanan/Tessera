@@ -60,6 +60,7 @@ def build_truss_node_runtime(
     if pinned["project_id"] != project_id:
         raise ValueError("Revision belongs to another project")
     snapshot_fp = pinned["snapshot_fingerprint"]
+    node_contract_fp = contract_registry_fingerprint()
 
     graph = WorkflowGraph(
         f"structural-truss-nodes:{project_id}:{revision_id}",
@@ -70,6 +71,8 @@ def build_truss_node_runtime(
             "revision_id": revision_id,
             "snapshot_fingerprint": snapshot_fp,
             "revision_schema_version": pinned["schema_version"],
+            "node_contract_schema": CONTRACT_SCHEMA,
+            "node_contract_fingerprint": node_contract_fp,
         },
         metadata={"display_name": "Composable structural truss workflow"},
     )
@@ -196,6 +199,8 @@ def build_truss_node_runtime(
         edge(source, output, target, inp)
     graph.declare_output("report", "report")
 
+    graph_fingerprint = graph.fingerprint
+
     tolerances = {
         "displacement_m": CAL_RULESET["displacement_tolerance_m"],
         "reaction_N": CAL_RULESET["reaction_tolerance_N"],
@@ -227,8 +232,7 @@ def build_truss_node_runtime(
             load_case = objects["LOAD-CASE-01"]["payload"]
         except (KeyError, TypeError) as exc:
             raise ValueError("Project snapshot is missing structural inputs") from exc
-        _validate_structure(structure)
-        _validate_load_case(load_case)
+        validate_truss_inputs(structure, load_case)
         model = build_truss_model(structure)
         return {"model_bundle": {
             "structure": structure, "load_case": load_case, "model": model,
@@ -319,6 +323,8 @@ def build_truss_node_runtime(
                 "load_case": stable_digest(bundle["load_case"]),
                 "quantities": stable_digest(quantities_result),
                 "rules": rules_fp,
+                "graph": graph_fingerprint,
+                "node_contracts": node_contract_fp,
             },
         )
         execution_id = version_store.record_execution(
@@ -345,6 +351,9 @@ def build_truss_node_runtime(
         return {"report": {
             "project_id": project_id, "revision_id": revision_id,
             "execution_id": ev["execution_id"],
+            "graph_fingerprint": graph_fingerprint,
+            "node_contract_schema": CONTRACT_SCHEMA,
+            "node_contract_fingerprint": node_contract_fp,
             "computation_status": "COMPUTATION_PASSED",
             "verification_status": ver["status"],
             "cal_verdict": ver.get("cal_verdict", "LOCAL_PROTOTYPE"),
