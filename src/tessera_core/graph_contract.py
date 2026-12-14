@@ -257,6 +257,10 @@ class ExternalInputContract:
     domain: str | None = None
     provenance_guarantees: tuple[str, ...] = ()
     domain_guarantees: tuple[str, ...] = ()
+    unit: str | None = None
+    dimension: str | None = None
+    coordinate_system: str | None = None
+    schema_id: str | None = None
 
 
 class WorkflowGraph:
@@ -406,6 +410,20 @@ class WorkflowGraph:
                     f"External input domain mismatch: {node_id}.{port_name}; "
                     f"expected={port.domain!r}, received={contract.domain!r}"
                 )
+            physical_metadata_required = any((
+                port.dimension is not None,
+                port.coordinate_system is not None,
+                port.schema_id is not None,
+            ))
+            if physical_metadata_required:
+                for field_name in ("unit", "dimension", "coordinate_system", "schema_id"):
+                    expected = getattr(port, field_name)
+                    received = getattr(contract, field_name)
+                    if expected != received:
+                        raise ValueError(
+                            f"External input {field_name} mismatch: {node_id}.{port_name}; "
+                            f"expected={expected!r}, received={received!r}"
+                        )
             if not set(port.provenance_requirements).issubset(contract.provenance_guarantees):
                 raise ValueError(
                     f"External input provenance requirements are not met: {node_id}.{port_name}"
@@ -538,6 +556,9 @@ class WorkflowGraph:
                     "source_ref": item.source_ref, "domain": item.domain,
                     "provenance_guarantees": list(item.provenance_guarantees),
                     "domain_guarantees": list(item.domain_guarantees),
+                    "unit": item.unit, "dimension": item.dimension,
+                    "coordinate_system": item.coordinate_system,
+                    "schema_id": item.schema_id,
                 }
                 for _, item in sorted(self.external_input_contracts.items())
             ],
