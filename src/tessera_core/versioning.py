@@ -388,11 +388,33 @@ class ProjectVersionStore:
         self, execution_id, evidence_id, evidence_fingerprint, *, evidence_record=None,
     ):
         """Persist an immutable evidence link and its canonical payload when supplied."""
+        execution = self.db.execute(
+            "SELECT project_id,revision_id,run_id,model_fingerprint "
+            "FROM executions WHERE execution_id=?",
+            (execution_id,),
+        ).fetchone()
+        if execution is None:
+            raise KeyError(f"Unknown execution: {execution_id}")
+
         if evidence_record is not None:
+            if not isinstance(evidence_record, dict):
+                raise TypeError("Evidence record must be a mapping")
             encoded = _canonical_json(evidence_record)
             actual = evidence_record.get("integrity_sha256")
             if actual != evidence_fingerprint:
                 raise ValueError("Evidence payload hash does not match evidence link")
+
+            expected_bindings = {
+                "project_id": execution["project_id"],
+                "revision_id": execution["revision_id"],
+                "run_id": execution["run_id"],
+                "model_fingerprint": execution["model_fingerprint"],
+            }
+            for field, expected in expected_bindings.items():
+                if evidence_record.get(field) != expected:
+                    raise ValueError(
+                        f"Evidence {field} does not match linked execution"
+                    )
         else:
             encoded = None
         self.db.execute(
