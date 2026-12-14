@@ -317,3 +317,160 @@ def test_schema_v1_database_migrates_evidence_payload_column():
     assert "evidence_json" in columns
     assert store.db.execute("PRAGMA user_version").fetchone()[0] == 2
     store.close()
+
+
+
+def _make_bound_evidence_store(project_id="P-ADVERSARIAL", run_id="RUN-ADVERSARIAL"):
+    from tessera_core.assurance import create_evidence_record
+    from tessera_core.structural_contracts import (
+        CONTRACT_SCHEMA, contract_registry_fingerprint,
+    )
+
+    store = ProjectVersionStore()
+    revision = store.create_project(project_id, initial_snapshot())
+    execution = store.record_execution(
+        project_id=project_id, revision_id=revision, run_id=run_id,
+        model_fingerprint="model-fp", solver_fingerprint="solver-fp",
+        rules_fingerprint="rules-fp", result_fingerprint="result-fp",
+    )
+    record = create_evidence_record(
+        project_id=project_id, revision_id=revision, run_id=run_id,
+        model_fingerprint="model-fp", solver_identity={"id": "solver"},
+        verification={"status": "VERIFICATION_PASSED"},
+        context_fingerprints={
+            "graph": "a" * 64,
+            "node_contracts": contract_registry_fingerprint(),
+            "node_contract_schema": CONTRACT_SCHEMA,
+        },
+        execution_fingerprints={
+            "solver": "solver-fp", "rules": "rules-fp", "result": "result-fp",
+        },
+    )
+    return store, execution, record
+
+
+def test_reload_rejects_payload_tampering_even_if_sqlite_immutability_trigger_is_bypassed():
+    from tessera_core.structural_contracts import load_and_classify_execution_evidence
+
+    store, execution, record = _make_bound_evidence_store()
+    store.attach_evidence(
+        execution, "EV-TAMPERED", record["integrity_sha256"], evidence_record=record
+    )
+
+    # Simulate an administrator or compromised storage layer bypassing normal
+    # API protections. The immutable link remains, but its stored payload changes.
+    store.db.execute("DROP TRIGGER evidence_no_update")
+    tampered = dict(record)
+    tampered["verification"] = {"status": "VERIFICATION_FAILED"}
+    import json
+    store.db.execute(
+        "UPDATE evidence_links SET evidence_json=? WHERE evidence_id=?",
+        (json.dumps(tampered, sort_keys=True), "EV-TAMPERED"),
+    )
+
+    loaded = load_and_classify_execution_evidence(store, execution)
+    assert loaded[0]["contract_classification"] == {
+        "status": "INVALID_EVIDENCE", "reason": "INTEGRITY_HASH_MISMATCH",
+    }
+
+
+def test_reload_rejects_direct_database_insert_with_wrong_execution_fingerprints():
+    from tessera_core.assurance import create_evidence_record
+    from tessera_core.structural_contracts import load_and_classify_execution_evidence
+
+    store, execution, record = _make_bound_evidence_store()
+    forged = create_evidence_record(
+        project_id=record["project_id"], revision_id=record["revision_id"],
+        run_id=record["run_id"], model_fingerprint=record["model_fingerprint"],
+        solver_identity=record["solver_identity"], verification=record["verification"],
+        context_fingerprints=record["context_fingerprints"],
+        execution_fingerprints={
+            "solver": "attacker-solver", "rules": "rules-fp", "result": "result-fp",
+        },
+    )
+    # Bypass attach_evidence(), while retaining a self-consistent evidence hash.
+    import json
+    store.db.execute(
+        "INSERT INTO evidence_links "
+        "(evidence_id,execution_id,evidence_fingerprint,evidence_json,created_at) "
+        "VALUES (?,?,?,?,?)",
+        ("EV-DIRECT-INSERT", execution, forged["integrity_sha256"],
+         json.dumps(forged, sort_keys=True), "2026-12-14T00:00:00+00:00"),
+    )
+
+    loaded = load_and_classify_execution_evidence(store, execution)
+    classification = next(
+        item["contract_classification"] for item in loaded
+        if item["evidence_id"] == "EV-DIRECT-INSERT"
+    )
+    assert classification == {
+        "status": "INVALID_EVIDENCE", "reason": "EXECUTION_FINGERPRINT_MISMATCH",
+    }
+
+
+def test_reload_marks_pre_binding_full_payload_incomplete_not_current():
+    from tessera_core.assurance import create_evidence_record, stable_digest
+    from tessera_core.structural_contracts import load_and_classify_execution_evidence
+
+    store, execution, current = _make_bound_evidence_store()
+    legacy = create_evidence_record(
+        project_id=current["project_id"], revision_id=current["revision_id"],
+        run_id=current["run_id"], model_fingerprint=current["model_fingerprint"],
+        solver_identity=current["solver_identity"], verification=current["verification"],
+        context_fingerprints=current["context_fingerprints"],
+    )
+    legacy.pop("execution_fingerprints")
+    legacy.pop("integrity_sha256")
+    legacy["integrity_sha256"] = stable_digest(legacy)
+
+    import json
+    store.db.execute(
+        "INSERT INTO evidence_links "
+        "(evidence_id,execution_id,evidence_fingerprint,evidence_json,created_at) "
+        "VALUES (?,?,?,?,?)",
+        ("EV-PRE-BINDING", execution, legacy["integrity_sha256"],
+         json.dumps(legacy, sort_keys=True), "2026-12-14T00:00:01+00:00"),
+    )
+
+    loaded = load_and_classify_execution_evidence(store, execution)
+    classification = next(
+        item["contract_classification"] for item in loaded
+        if item["evidence_id"] == "EV-PRE-BINDING"
+    )
+    assert classification == {
+        "status": "INCOMPLETE_EXECUTION_BINDING",
+        "reason": "EXECUTION_FINGERPRINTS_NOT_PERSISTED",
+    }
+
+
+def test_historical_contract_evidence_reloads_only_with_matching_execution_binding():
+    from tessera_core.assurance import create_evidence_record
+    from tessera_core.structural_contracts import (
+        CONTRACT_SCHEMA, load_and_classify_execution_evidence,
+    )
+
+    store, execution, current = _make_bound_evidence_store(
+        project_id="P-HISTORICAL", run_id="RUN-HISTORICAL"
+    )
+    historical_fp = "b" * 64
+    historical = create_evidence_record(
+        project_id=current["project_id"], revision_id=current["revision_id"],
+        run_id=current["run_id"], model_fingerprint=current["model_fingerprint"],
+        solver_identity=current["solver_identity"], verification=current["verification"],
+        context_fingerprints={
+            **current["context_fingerprints"], "node_contracts": historical_fp,
+        },
+        execution_fingerprints=current["execution_fingerprints"],
+    )
+    store.attach_evidence(
+        execution, "EV-HISTORICAL", historical["integrity_sha256"],
+        evidence_record=historical,
+    )
+
+    loaded = load_and_classify_execution_evidence(
+        store, execution,
+        known_registry_fingerprints={CONTRACT_SCHEMA: {historical_fp}},
+    )
+    classification = loaded[0]["contract_classification"]
+    assert classification["status"] == "VALID_HISTORICAL_CONTRACT"
+    assert classification["reason"] == "CONTRACT_DIFFERS_FROM_CURRENT"
