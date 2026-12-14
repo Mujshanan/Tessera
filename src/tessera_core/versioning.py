@@ -135,7 +135,6 @@ class ProjectVersionStore:
                     evidence_id TEXT PRIMARY KEY,
                     execution_id TEXT NOT NULL REFERENCES executions(execution_id),
                     evidence_fingerprint TEXT NOT NULL,
-                    evidence_json TEXT,
                     created_at TEXT NOT NULL
                 );
                 CREATE TRIGGER revisions_no_update
