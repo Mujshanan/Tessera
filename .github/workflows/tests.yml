@@ -2,7 +2,7 @@ name: Python tests
 
 on:
   push:
-    branches: ["main", "milestone-1/**", "milestone-2/**", "feat/poc-*", "feat/m4-ifc-canonical-identity", "feat/m4-2-ifc-column-inventory", "feat/m4-3-ifc-geometry-units-v2", "feat/m4-3-ifc-geometry-units-mainline", "feature/w-beam-aisc360-f2-contract-001"]
+    branches: ["main", "milestone-1/**", "milestone-2/**", "feat/poc-*", "feat/m4-ifc-canonical-identity", "feat/m4-2-ifc-column-inventory", "feat/m4-3-ifc-geometry-units-v2", "feat/m4-3-ifc-geometry-units-mainline", "feature/w-beam-aisc360-f2-contract-001", "feature/native-to-f1-f2-independent-wbeam-001"]
   pull_request:
     branches: ["main", "milestone-1/**", "milestone-2/**", "feat/poc-*", "feat/m4-ifc-canonical-identity", "feat/m4-2-ifc-column-inventory", "fix/w-col-eor-promotion-provenance-001"]
 
