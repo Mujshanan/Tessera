@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tessera.engineering/schemas/node-contract-1.0.schema.json",
+  "title": "Tessera Node Contract 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_version", "node"],
+  "properties": {
+    "contract_version": { "const": "1.0" },
+    "node": { "$ref": "#/$defs/node" }
+  },
+  "$defs": {
+    "nonEmptyString": { "type": "string", "minLength": 1, "pattern": "\\\\S" },
+    "semanticVersion": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\\\.(0|[1-9][0-9]*)\\\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\\\+[0-9A-Za-z.-]+)?$"
+    },
+    "port": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "data_type", "schema", "required", "cardinality"],
+      "properties": {
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "data_type": { "enum": ["number", "integer", "string", "boolean", "object", "array", "model", "document"] },
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "version"],
+          "properties": {
+            "id": { "$ref": "#/$defs/nonEmptyString" },
+            "version": { "$ref": "#/$defs/semanticVersion" }
+          }
+        },
+        "required": { "type": "boolean" },
+        "cardinality": { "enum": ["one", "optional-one", "many"] },
+        "unit": { "$ref": "#/$defs/nonEmptyString" },
+        "dimension": { "$ref": "#/$defs/nonEmptyString" },
+        "coordinate_system": { "$ref": "#/$defs/nonEmptyString" },
+        "constraints": { "type": "object" }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["unit"] },
+          "then": { "required": ["dimension"] }
+        }
+      ]
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "discipline", "category", "description", "implementation", "inputs", "outputs", "execution", "assurance", "lifecycle"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$" },
+        "version": { "$ref": "#/$defs/semanticVersion" },
+        "discipline": { "$ref": "#/$defs/nonEmptyString" },
+        "category": { "$ref": "#/$defs/nonEmptyString" },
+        "description": { "$ref": "#/$defs/nonEmptyString" },
+        "implementation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["adapter", "implementation_id"],
+          "properties": {
+            "adapter": { "$ref": "#/$defs/nonEmptyString" },
+            "implementation_id": { "$ref": "#/$defs/nonEmptyString" }
+          }
+        },
+        "inputs": { "type": "array", "items": { "$ref": "#/$defs/port" } },
+        "outputs": { "type": "array", "items": { "$ref": "#/$defs/port" } },
+        "execution": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["execution_class", "determinism", "cache_scope", "requires_revision"],
+          "properties": {
+            "execution_class": { "enum": ["pure", "io", "solver", "external"] },
+            "determinism": { "enum": ["deterministic", "seeded", "controlled", "nondeterministic"] },
+            "cache_scope": { "enum": ["none", "run", "revision", "project", "shared"] },
+            "requires_revision": { "type": "boolean" }
+          }
+        },
+        "assurance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["admission_required", "independent_reference", "evidence_required"],
+          "properties": {
+            "admission_required": { "type": "boolean" },
+            "independent_reference": { "type": "boolean" },
+            "evidence_required": { "type": "boolean" }
+          }
+        },
+        "lifecycle": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": {
+            "status": { "enum": ["experimental", "active", "deprecated", "disabled"] }
+          }
+        }
+      }
+    }
+  }
+}
