@@ -56,12 +56,12 @@ def _validate_port(port: Any, path: str) -> None:
     required = {"name", "data_type", "schema", "required", "cardinality"}
     p = _object(port, path, required, _PORT_KEYS)
     _nonempty_string(p["name"], f"{path}.name")
-    if p["data_type"] not in {
+    if not isinstance(p["data_type"], str) or p["data_type"] not in {
         "number", "integer", "string", "boolean", "object", "array", "model", "document"
     }:
         raise ValueError(f"{path}.data_type is unsupported")
     _boolean(p["required"], f"{path}.required")
-    if p["cardinality"] not in {"one", "optional-one", "many"}:
+    if not isinstance(p["cardinality"], str) or p["cardinality"] not in {"one", "optional-one", "many"}:
         raise ValueError(f"{path}.cardinality is unsupported")
 
     schema = _object(p["schema"], f"{path}.schema", {"id", "version"}, {"id", "version"})
@@ -69,14 +69,13 @@ def _validate_port(port: Any, path: str) -> None:
     if not _SEMVER.fullmatch(_nonempty_string(schema["version"], f"{path}.schema.version")):
         raise ValueError(f"{path}.schema.version must be semantic versioning")
 
-    unit = p.get("unit")
-    dimension = p.get("dimension")
-    if unit is not None:
-        _nonempty_string(unit, f"{path}.unit")
-        _nonempty_string(dimension, f"{path}.dimension")
-    elif dimension is not None:
-        _nonempty_string(dimension, f"{path}.dimension")
-    if p.get("coordinate_system") is not None:
+    if "unit" in p:
+        _nonempty_string(p["unit"], f"{path}.unit")
+        if "dimension" not in p:
+            raise ValueError(f"{path}.dimension is required when unit is declared")
+    if "dimension" in p:
+        _nonempty_string(p["dimension"], f"{path}.dimension")
+    if "coordinate_system" in p:
         _nonempty_string(p["coordinate_system"], f"{path}.coordinate_system")
     if "constraints" in p and not isinstance(p["constraints"], Mapping):
         raise ValueError(f"{path}.constraints must be an object")
@@ -126,11 +125,11 @@ def validate_node_manifest(manifest: Any) -> dict[str, Any]:
         {"execution_class", "determinism", "cache_scope", "requires_revision"},
         {"execution_class", "determinism", "cache_scope", "requires_revision"},
     )
-    if execution["execution_class"] not in {"pure", "io", "solver", "external"}:
+    if not isinstance(execution["execution_class"], str) or execution["execution_class"] not in {"pure", "io", "solver", "external"}:
         raise ValueError("$.node.execution.execution_class is unsupported")
-    if execution["determinism"] not in {"deterministic", "seeded", "controlled", "nondeterministic"}:
+    if not isinstance(execution["determinism"], str) or execution["determinism"] not in {"deterministic", "seeded", "controlled", "nondeterministic"}:
         raise ValueError("$.node.execution.determinism is unsupported")
-    if execution["cache_scope"] not in {"none", "run", "revision", "project", "shared"}:
+    if not isinstance(execution["cache_scope"], str) or execution["cache_scope"] not in {"none", "run", "revision", "project", "shared"}:
         raise ValueError("$.node.execution.cache_scope is unsupported")
     _boolean(execution["requires_revision"], "$.node.execution.requires_revision")
 
@@ -145,7 +144,7 @@ def validate_node_manifest(manifest: Any) -> dict[str, Any]:
     lifecycle = _object(
         node["lifecycle"], "$.node.lifecycle", {"status"}, {"status"}
     )
-    if lifecycle["status"] not in {"experimental", "active", "deprecated", "disabled"}:
+    if not isinstance(lifecycle["status"], str) or lifecycle["status"] not in {"experimental", "active", "deprecated", "disabled"}:
         raise ValueError("$.node.lifecycle.status is unsupported")
 
     # Return a detached JSON-compatible structure; callers must still bind the
