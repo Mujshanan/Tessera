@@ -341,11 +341,7 @@ def build_truss_node_runtime(
         stored = load_and_classify_execution_evidence(
             version_store, execution_id, expected_graph_fingerprint=graph_fingerprint,
         )
-        evidence_classification = classify_evidence_contract(
-            stored[0]["record"],
-            expected_graph_fingerprint=graph_fingerprint,
-            evidence_link_fingerprint=stored[0]["evidence_fingerprint"],
-        )
+        evidence_classification = stored[0]["contract_classification"]
         status = version_store.execution_status(execution_id, branch=branch)["status"]
         return {"evidence": {
             "record": record, "execution_id": execution_id,
