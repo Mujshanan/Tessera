@@ -27,6 +27,9 @@ def _port(value: Mapping[str, Any]) -> PortSpec:
         provenance_requirements=tuple(value.get("provenance_requirements", ())),
         domain_guarantees=tuple(value.get("domain_guarantees", ())),
         domain_requirements=tuple(value.get("domain_requirements", ())),
+        schema_id=value.get("schema_id"),
+        dimension=value.get("dimension"),
+        coordinate_system=value.get("coordinate_system"),
     )
 
 
