@@ -240,6 +240,35 @@ def test_evidence_link_rejects_unknown_execution_and_non_mapping_payload():
         )
 
 
+@pytest.mark.parametrize(
+    ("field", "wrong_value"),
+    [("solver", "solver-other"), ("rules", "rules-other"), ("result", "result-other")],
+)
+def test_evidence_link_rejects_solver_rules_and_result_fingerprint_mismatch(field, wrong_value):
+    from tessera_core.assurance import create_evidence_record
+
+    store = ProjectVersionStore()
+    revision = store.create_project("P-FP-BOUND", initial_snapshot())
+    execution = store.record_execution(
+        project_id="P-FP-BOUND", revision_id=revision, run_id="RUN-FP-BOUND",
+        model_fingerprint="model", solver_fingerprint="solver",
+        rules_fingerprint="rules", result_fingerprint="result",
+    )
+    fingerprints = {"solver": "solver", "rules": "rules", "result": "result"}
+    fingerprints[field] = wrong_value
+    record = create_evidence_record(
+        project_id="P-FP-BOUND", revision_id=revision, run_id="RUN-FP-BOUND",
+        model_fingerprint="model", solver_identity={"id": "solver"},
+        verification={"status": "VERIFICATION_PASSED"},
+        execution_fingerprints=fingerprints,
+    )
+    with pytest.raises(ValueError, match=field):
+        store.attach_evidence(
+            execution, "EV-FP-CROSS-LINK", record["integrity_sha256"],
+            evidence_record=record,
+        )
+
+
 def test_evidence_link_rejects_payload_hash_mismatch():
     store = ProjectVersionStore()
     revision = store.create_project("P-EVIDENCE-BAD", initial_snapshot())
