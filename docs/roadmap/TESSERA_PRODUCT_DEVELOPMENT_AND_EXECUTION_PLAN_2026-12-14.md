@@ -248,7 +248,6 @@ Project records and artifacts remain authoritative outside ephemeral agent/runti
 ## 6. Design configuration and variant management
 
 This capability formalizes the Design-to-Fabrication direction.
-
 ### 6.1 Configuration model
 
 A design configuration combines continuous, integer, categorical, boolean and derived variables.
@@ -498,7 +497,6 @@ The active master roadmap M1–M6 remains the governing near-term sequence. The 
 **Dependency:** Stage 0 PR-stack review; authoritative standards/catalogue access and qualified engineering review.
 
 ### Stage 2 — Canonical model and IFC interoperability
-
 **Objective:** make imported and generated engineering objects traceable and revision-aware without silently converting physical geometry into analytical assumptions.
 
 **Tasks**
@@ -747,7 +745,6 @@ For each numerical feature, record:
 - what the evidence does and does not establish.
 
 ### 12.3 CAL boundary
-
 CAL verifies only declared contracts and evidence obligations. It does not infer that the model is physically adequate, that a code is completely implemented, or that an engineer has approved a design.
 
 A CAL PASS must not be displayed as engineering approval. FAIL and ABSTAIN must block downstream release where the contract requires it.
@@ -917,3 +914,233 @@ Do not begin these until the preceding contracts and gates are satisfied:
 - ML-based engineering results without deterministic evaluation;
 - marketplace, multi-tenant SaaS and complex microservices before a repeatable pilot;
 - rewriting the entire product in Rust or adopting an orchestration framework as the canonical project store.
+
+---
+
+## 16. Consolidated target architecture: Engineering Intelligence, Agents and Runtime
+
+This section consolidates the longer-term product architecture discussed after the initial roadmap. It is a target architecture, not a claim that the described services are implemented. It clarifies ownership and interfaces while preserving the staged delivery order in Sections 10–15.
+
+### 16.1 Engineering Intelligence and decision boundary
+
+Tessera's Engineering Intelligence Layer coordinates five distinct capabilities:
+
+1. **Engineering Knowledge Engine:** retrieves versioned engineering knowledge, source records, design-basis information and project context.
+2. **Configuration and Constraint Engine:** evaluates supported configurations, compatibility rules and explicit constraints.
+3. **Engineering Evaluation Engine:** invokes deterministic analysis, design checks and other engineering calculations.
+4. **Optimization and Exploration Engine:** generates and evaluates candidates within declared design spaces.
+5. **Decision Intelligence Engine:** compares candidates, exposes trade-offs and prepares decision records for human review.
+
+These capabilities must not be collapsed into one AI agent. Hard constraints remain gates; soft objectives remain comparison criteria. Unknown or unsupported states must remain visible. The Decision Engine supports decisions but does not exercise professional approval authority. CAL remains an independent assurance boundary and does not rank or select designs.
+
+### 16.2 Agent, component, tool, workflow and solver
+
+Use the following canonical distinctions:
+
+| Concept | Responsibility | Example |
+|---|---|---|
+| Agent | Interprets intent, reasons, plans and coordinates authorized work | Engineering Supervisor |
+| Component | Performs a bounded, versioned operation with explicit contracts | Geometry Validator |
+| Tool | Provides a controlled interface to an internal or external capability | OpenSeesPy adapter |
+| Workflow | Reusable definition of operations and dependencies | Steel Truss Analysis |
+| Execution Plan | Compiled, revision-specific plan derived from a workflow | Plan for a specific project revision |
+| Execution Run | One actual attempt to execute that plan | A recorded analysis run |
+| Solver | Performs numerical engineering computation | OpenSeesPy |
+| CAL | Checks declared contracts and evidence obligations | CAL verification run |
+
+Prefer deterministic Components or Services whenever the task is a well-defined calculation or transformation. Do not create an Agent for every Component. Agents must not reproduce solver calculations through language-model reasoning.
+
+### 16.3 Agent architecture and minimum initial set
+
+Use a supervised, permission-limited agent model. The initial product implementation should contain no more than three specialized agents:
+
+- **Engineering Supervisor Agent:** parses engineering intent, gathers authorized context, prepares a structured plan, selects eligible tools/components, monitors execution and consolidates results.
+- **Analysis Diagnosis Agent:** interprets solver logs, numerical results and independent-comparison outputs; produces diagnostic findings and proposed next actions.
+- **Documentation Agent:** prepares reports and structured deliverables from revision-bound, traceable source data; clearly distinguishes calculated results, assumptions, unresolved items and proposals.
+
+Model, Design, Optimization, Change Impact, Fabrication and Drawing agents are later extensions, introduced only when the corresponding deterministic contracts and workflows are stable. A Project Assistant may initially be a user-facing role of the Supervisor rather than a separate agent.
+
+Every agent must declare identity, version, purpose, input/output schemas, tool allowlist, permission scope, resource/time limits, failure and abstention behavior, and audit requirements. Tool calls must be typed, scoped, logged and idempotent where possible. Imported files, retrieved text and model-generated content are untrusted inputs.
+
+### 16.4 Agent lifecycle and governance
+
+The standard lifecycle is:
+
+1. Receive a task bound to a project and, where applicable, an exact Revision.
+2. Parse intent into a structured request with objectives, hard constraints, required evaluations and approval requirements.
+3. Gather only authorized context and identify missing or ambiguous information.
+4. Propose a structured execution plan.
+5. Validate the plan against server-side policy and tool permissions.
+6. Obtain human approval where required.
+7. Execute approved operations through published Components, Tools and Runtime services.
+8. Validate outputs and preserve source references.
+9. Produce recommendations, diagnostics and evidence references.
+10. Record the trace and request a human decision where the task has approval consequences.
+
+Permission levels should distinguish read, analyze/recommend, execute bounded operations, create draft changes/proposals, and human approval. The backend Policy Engine—not prompts—enforces authorization. No Agent may approve its own work, bypass a failed/abstained required verification, modify an approved Revision in place, or release engineering deliverables without the required human gate.
+
+### 16.5 Agent orchestration boundary
+
+LangGraph may be used as an orchestration adapter for agent routing, conditional flow, temporary state and checkpoints. It is not the canonical definition store, project database, engineering state store, evidence registry or authorization authority.
+
+Canonical agent definitions, tool contracts, policies, workflow definitions, project state and execution records remain owned by Tessera. This keeps the orchestration framework replaceable without rewriting engineering Components or changing canonical contracts. Checkpoints are operational recovery data, not engineering records of truth.
+
+### 16.6 Engineering Runtime responsibilities
+
+The Tessera Engineering Runtime compiles an approved Workflow Definition into a revision-specific Execution Plan and coordinates its actual execution. It owns:
+
+- dependency resolution, topological ordering and conditional branches;
+- bounded loops for optimization or iterative workflows;
+- scheduling, worker selection, concurrency and resource limits;
+- policy checks, approval pauses and cancellation;
+- node/task state transitions and retry classification;
+- checkpointing, recovery and safe re-execution;
+- artifact references, cache decisions and dependency invalidation;
+- execution records, traces, logs and operational metrics.
+
+Keep the following entities distinct:
+
+- **Workflow Definition:** reusable, versioned workflow specification.
+- **Execution Plan:** compiled plan bound to exact inputs, versions and policy.
+- **Execution Run:** one attempt to execute that plan.
+- **Node Execution:** one operation within a run.
+- **Artifact:** an immutable output or input file/object.
+- **Evidence Record:** a claim-supporting record with provenance and integrity metadata.
+- **Approval Record:** an attributable human decision.
+
+A technically successful process is not necessarily an engineering-successful result. Preserve separate states for execution, engineering evaluation, verification and approval. For example, a solver process may complete while a differential comparison fails; this must not be collapsed into an overall PASS.
+
+### 16.7 Execution graph, workers and recovery
+
+Represent ordinary acyclic workflows as dependency graphs. Execute independent nodes in parallel only when their input snapshots, resource limits and side-effect policies permit it. Use explicit conditional routing for failure handling and bounded iteration for optimization; do not model uncontrolled loops as ordinary DAG dependencies.
+
+Use isolated workers for Python engineering components, Rust/CAL integration, documentation generation, geometry processing, AI tasks and local commercial-software adapters. Worker environments must record runtime/dependency versions, resource limits, permissions and environment fingerprints.
+
+A checkpoint does not imply that an external solver can resume internally. If the solver lacks resumable state, restart that node from its immutable inputs while retaining valid completed upstream artifacts. Retry only classified transient/retryable failures. Side-effecting operations require idempotency keys or explicit reconciliation before retry.
+
+### 16.8 Execution identity, caching and provenance
+
+Bind every run to Project ID, exact Revision ID, workflow and compiled-plan versions, input snapshot digests, component/adapter/solver versions, configuration, environment fingerprint, runtime settings and policy version.
+
+Keep distinct identifiers for Execution ID, Node Execution ID, Idempotency Key, Input Snapshot Hash and Artifact Hash. Reuse cached results only when the complete declared dependency fingerprint matches and the component's determinism/cache policy permits reuse. Non-deterministic AI or externally time-varying operations must not be treated as reproducible merely because their visible inputs appear identical.
+
+### 16.9 Canonical data and event architecture
+
+TCEM and the project/revision records remain the canonical engineering state. Introduce an explicit event model to communicate changes without making an event stream a substitute for validated project state.
+
+Distinguish:
+
+- **Engineering Events:** a domain change or proposed/accepted engineering-state transition, such as a member section change or a support idealization update.
+- **Execution Events:** operational facts such as a node queued, started, completed, failed or retried.
+- **Evidence Events:** evidence created, checked, superseded or withdrawn.
+- **Governance Events:** review requested, approved, rejected or released.
+
+Each event should carry a stable event ID, event type/schema version, project and revision context, aggregate/entity identity, actor/agent identity, timestamp, correlation/causation IDs, payload reference and provenance. Events are append-only records; corrections are new events, not silent edits.
+
+A controlled command/validation path changes canonical state and emits the corresponding event after the state transition is accepted. Consumers update projections, dashboards, queues and impact assessments. Do not allow an arbitrary event consumer to mutate engineering state without the command and policy boundary.
+
+### 16.10 Revision, invalidation and change propagation
+
+A Revision is an immutable, reviewable engineering snapshot. An Execution Run is not a Revision; an event is not an approval; an artifact is not evidence of correctness by itself.
+
+Model dependencies between inputs, components, results and deliverables. When an upstream value changes:
+
+1. identify direct dependants;
+2. traverse declared transitive dependencies;
+3. classify outputs as affected, proven unaffected or unknown;
+4. mark affected/unknown results and evidence stale or requiring review;
+5. rerun only proven-eligible operations;
+6. preserve old records and create new run/evidence identities;
+7. require the appropriate review before promoting a new Revision or releasing deliverables.
+
+If impact cannot be established, choose conservative invalidation or abstention rather than silently reusing a result. Event delivery may be at-least-once; consumers must be idempotent and tolerate duplicate or out-of-order delivery using event identity, aggregate version and causation metadata.
+
+### 16.11 Local/cloud execution and operational resilience
+
+Use a hybrid model. Cloud services may own collaboration, project metadata, agent coordination and centralized governance; a Local Agent may execute authorized work against local files, installed engineering software and local compute resources. Local execution must retain durable local state and reconcile safely with cloud state after connectivity returns.
+
+The first implementation should remain a lightweight modular application: FastAPI/API services, PostgreSQL for canonical metadata and transactional state, file/object storage for immutable artifacts, Python workers, the version-pinned CAL interface and a local execution connector when required. Add a broker, distributed scheduler or container orchestration only when measured workload and isolation requirements justify them.
+
+### 16.12 Observability and operational measures
+
+Capture trace/correlation IDs across agent, workflow, node, worker and adapter boundaries. Record agent/tool versions, policy decisions, input references, retries, duration, resource use, errors, outputs, artifact digests, human overrides and approvals. Measure task completion quality, diagnosis usefulness, proposal acceptance, rework, abstention quality, execution cost and time saved—not merely agent activity or token volume.
+
+---
+
+## 17. Updated implementation programme and first vertical slice
+
+The target architecture above does not authorize building all platform layers at once. The implementation order remains dependency-driven and must be reconciled with the exact current repository/PR baseline before coding.
+
+### 17.1 Immediate work sequence
+
+**P0 — Establish a trustworthy repository baseline**
+- Audit open PRs, branches, exact base/head SHAs, stacking and CI evidence.
+- Identify the actual default-branch implementation and avoid duplicating work already in review.
+- Select one small, mergeable implementation path and record blockers.
+- Do not mark historical test counts or branch-local features as current-main capabilities without exact-SHA verification.
+
+**P1 — Finish one deterministic engineering vertical slice**
+- Freeze one bounded structural benchmark and its design basis.
+- Stabilize canonical input/output contracts and object identity.
+- Complete production calculation, independent reference, negative cases and golden vectors.
+- Bind outputs to input snapshots, versions and reproducible execution records.
+- Integrate CAL through its version-pinned external contract; keep CAL independently testable.
+
+**P2 — Implement the minimum Runtime contracts**
+- Define Workflow Definition, Execution Plan, Execution Run, Node Execution and Artifact records.
+- Implement dependency scheduling, node states, cancellation and classified retries.
+- Add immutable input snapshots, artifact digests and safe cache/idempotency rules.
+- Demonstrate recovery after worker/process interruption.
+- Keep the first deployment single-process or modestly multi-worker; defer distributed infrastructure.
+
+**P3 — Establish TCEM revision and event foundations**
+- Freeze the first supported TCEM schema subset for the vertical slice.
+- Implement immutable Revision snapshots and semantic change records.
+- Define versioned Engineering, Execution, Evidence and Governance event envelopes.
+- Add idempotent event handling and dependency-based stale-result invalidation.
+- Keep event projections separate from canonical transactional state.
+
+**P4 — Add controlled agent assistance**
+- Start with Engineering Supervisor, Analysis Diagnosis and Documentation roles.
+- Expose only typed, permission-checked tools backed by published Components and Runtime APIs.
+- Require plans and approval gates for consequential operations.
+- Store traces and outputs as auditable proposals linked to exact project/revision/run identities.
+- Add LangGraph only if it demonstrably simplifies orchestration without owning canonical state.
+
+**P5 — Productize the proven workflow**
+- Build the project workspace and node-editor experience over stable backend contracts.
+- Add template and component authoring/publishing controls.
+- Add configuration exploration, optimization, drawing/fabrication and additional agents only as their dependencies become testable.
+- Validate the workflow with a real pilot and measured before/after outcomes.
+
+### 17.2 First end-to-end Runtime demonstration
+
+Use the bounded Steel Truss benchmark as the first execution demonstration, provided the repository audit confirms that its model, calculation and independent reference are available and reviewable.
+
+1. Create a project and immutable initial Revision.
+2. Validate the TCEM input snapshot and declared design basis.
+3. Compile a versioned workflow into an Execution Plan.
+4. Create an Execution Run and record the environment.
+5. Run geometry/model validation.
+6. Run the production solver and independent reference from the same declared input snapshot.
+7. Compare results using explicit tolerances and failure classifications.
+8. Run the declared design checks and CAL contract checks.
+9. Preserve all logs, results, digests and evidence references.
+10. Generate a report that distinguishes execution status, engineering evaluation, CAL disposition and human approval.
+11. Interrupt and recover a test run to demonstrate safe resumption/re-execution.
+12. Change one upstream input and demonstrate correct invalidation of affected downstream results.
+
+### 17.3 Definition of done for the first vertical slice
+
+The slice is complete only when:
+- it runs from a clean, documented setup on a named commit;
+- all required contracts and tests pass on that exact commit;
+- the independent reference is genuinely separate from the production calculation path;
+- inputs, versions, outputs and evidence are hash-bound and traceable;
+- failed, unsupported and ambiguous cases are retained and handled explicitly;
+- retries do not create duplicate side effects or silently reuse stale outputs;
+- interruption/recovery and one change-invalidation scenario are demonstrated;
+- CAL's declared scope and limitations are visible;
+- a human can review the report and make the final engineering decision.
+
+**Implementation rule:** architecture documents describe the intended system; only code merged into the target branch, tested at an identified commit and supported by the required engineering evidence may be reported as implemented or verified.
