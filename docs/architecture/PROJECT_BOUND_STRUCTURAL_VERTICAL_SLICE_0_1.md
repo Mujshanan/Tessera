@@ -55,3 +55,20 @@ This is one vertical-slice adapter around the three-member 2D truss fixture. It
 does not yet provide a general TCEM snapshot resolver, multi-node structural
 domain graph, durable distributed scheduler, sandboxed workers, general IFC
 execution, design-code verification, or engineer identity/approval service.
+
+## API entry point
+
+Import the adapter explicitly from `tessera_core.structural_graph` rather than from the `tessera_core` package root. This keeps solver imports out of the lightweight core package path, which is also used by the isolated CAL sidecar.
+
+```python
+from tessera_core.structural_graph import run_truss_revision
+
+result = run_truss_revision(
+    version_store,
+    project_id="PROJECT-001",
+    revision_id=revision_id,
+    run_id="RUN-001",
+    branch="main",
+    cal_gate=cal_gate,
+)
+```
