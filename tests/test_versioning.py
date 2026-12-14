@@ -187,6 +187,59 @@ def test_evidence_payload_is_persisted_and_retrievable_with_immutable_hash():
     assert store.db.execute("PRAGMA user_version").fetchone()[0] == 2
 
 
+@pytest.mark.parametrize(
+    ("field", "wrong_value"),
+    [
+        ("project_id", "P-OTHER"),
+        ("revision_id", "R-OTHER"),
+        ("run_id", "RUN-OTHER"),
+        ("model_fingerprint", "MODEL-OTHER"),
+    ],
+)
+def test_evidence_link_rejects_payload_bound_to_another_execution(field, wrong_value):
+    from tessera_core.assurance import create_evidence_record
+
+    store = ProjectVersionStore()
+    revision = store.create_project("P-BOUND", initial_snapshot())
+    execution = store.record_execution(
+        project_id="P-BOUND", revision_id=revision, run_id="RUN-BOUND",
+        model_fingerprint="MODEL-BOUND", solver_fingerprint="s",
+        rules_fingerprint="r", result_fingerprint="o",
+    )
+    bindings = {
+        "project_id": "P-BOUND",
+        "revision_id": revision,
+        "run_id": "RUN-BOUND",
+        "model_fingerprint": "MODEL-BOUND",
+    }
+    bindings[field] = wrong_value
+    record = create_evidence_record(
+        **bindings, solver_identity={"id": "solver"},
+        verification={"status": "VERIFICATION_PASSED"},
+    )
+    with pytest.raises(ValueError, match=field):
+        store.attach_evidence(
+            execution, "EV-CROSS-LINK", record["integrity_sha256"],
+            evidence_record=record,
+        )
+
+
+def test_evidence_link_rejects_unknown_execution_and_non_mapping_payload():
+    store = ProjectVersionStore()
+    with pytest.raises(KeyError, match="Unknown execution"):
+        store.attach_evidence("missing", "EV-MISSING", "hash")
+    revision = store.create_project("P-TYPE", initial_snapshot())
+    execution = store.record_execution(
+        project_id="P-TYPE", revision_id=revision, run_id="RUN-TYPE",
+        model_fingerprint="m", solver_fingerprint="s",
+        rules_fingerprint="r", result_fingerprint="o",
+    )
+    with pytest.raises(TypeError, match="mapping"):
+        store.attach_evidence(
+            execution, "EV-TYPE", "hash", evidence_record=["not", "a", "mapping"]
+        )
+
+
 def test_evidence_link_rejects_payload_hash_mismatch():
     store = ProjectVersionStore()
     revision = store.create_project("P-EVIDENCE-BAD", initial_snapshot())
