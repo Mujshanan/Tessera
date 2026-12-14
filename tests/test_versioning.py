@@ -176,6 +176,7 @@ def test_evidence_payload_is_persisted_and_retrievable_with_immutable_hash():
             "graph": "a" * 64, "node_contracts": "b" * 64,
             "node_contract_schema": "TESSERA-NODE-CONTRACTS-0.1",
         },
+        execution_fingerprints={"solver": "s", "rules": "r", "result": "o"},
     )
     store.attach_evidence(
         execution, "EV-PERSISTED", record["integrity_sha256"], evidence_record=record
@@ -216,6 +217,7 @@ def test_evidence_link_rejects_payload_bound_to_another_execution(field, wrong_v
     record = create_evidence_record(
         **bindings, solver_identity={"id": "solver"},
         verification={"status": "VERIFICATION_PASSED"},
+        execution_fingerprints={"solver": "s", "rules": "r", "result": "o"},
     )
     with pytest.raises(ValueError, match=field):
         store.attach_evidence(
