@@ -129,6 +129,10 @@ def graph_from_envelope(
             domain=item.get("domain"),
             provenance_guarantees=tuple(item.get("provenance_guarantees", ())),
             domain_guarantees=tuple(item.get("domain_guarantees", ())),
+            unit=item.get("unit"),
+            dimension=item.get("dimension"),
+            coordinate_system=item.get("coordinate_system"),
+            schema_id=item.get("schema_id"),
         ))
     graph.validate()
     return graph
