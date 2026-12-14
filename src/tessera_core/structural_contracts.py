@@ -284,6 +284,7 @@ def load_and_classify_execution_evidence(
     version_store: Any,
     execution_id: str,
     *,
+    expected_graph_fingerprint: str | None = None,
     known_registry_fingerprints: Mapping[str, set[str]] | None = None,
 ) -> list[dict[str, Any]]:
     """Reload persisted evidence and classify its contract provenance.
@@ -304,6 +305,7 @@ def load_and_classify_execution_evidence(
         else:
             classification = classify_evidence_contract(
                 record,
+                expected_graph_fingerprint=expected_graph_fingerprint,
                 evidence_link_fingerprint=item["evidence_fingerprint"],
                 known_registry_fingerprints=known_registry_fingerprints,
             )
