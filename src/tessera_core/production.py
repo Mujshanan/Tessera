@@ -570,11 +570,115 @@ class TrussProductionWorkflow:
             task_id: json.loads(event_json).get("details", {}).get("error")
             for task_id, event_json in failures
         }
+
+        # A failed/blocked workflow still receives an immutable execution
+        # identity and envelope. It never receives successful evidence.
+        failed_execution = None
+        if report is None and any(state in {"FAILED", "BLOCKED"} for state in states.values()):
+            execution_status = (
+                "FAILED" if any(state == "FAILED" for state in states.values())
+                else "ABSTAINED"
+            )
+            model_output = self.engine.tasks["MODEL"].output
+            model_fp = stable_digest(
+                model_output if model_output is not None
+                else {"task": "MODEL", "state": states.get("MODEL")}
+            )
+            solver_fp = stable_digest(SOLVER_IDENTITY)
+            rules_fp = stable_digest(CAL_RULESET)
+            failure_fp = stable_digest({
+                "execution_status": execution_status,
+                "task_states": states,
+                "failure_details": failure_details,
+            })
+            execution_id = self.store.record_execution(
+                project_id=self.project_id,
+                revision_id=revision_id,
+                run_id=run_id,
+                model_fingerprint=model_fp,
+                solver_fingerprint=solver_fp,
+                rules_fingerprint=rules_fp,
+                result_fingerprint=failure_fp,
+            )
+            if self._active_candidate_manifest is not None:
+                self.manifest_lifecycle.bind_execution(
+                    execution_id, self._active_candidate_manifest
+                )
+            provenance = self.manifest_lifecycle.recorded_manifest(execution_id)
+            node_implementations = [
+                {"node_id": "model", "type_id": "structural.truss-model", "type_version": "1",
+                 "implementation_ref": "tessera.production:build_truss_model@1"},
+                {"node_id": "cal-admission", "type_id": "assurance.admission", "type_version": "1",
+                 "implementation_ref": "tessera.production:_admit_and_gate@1"},
+                {"node_id": "solver", "type_id": "structural.solve", "type_version": "1",
+                 "implementation_ref": "tessera_adapters.opensees_truss:run_opensees@3.8.0.0"},
+                {"node_id": "reference", "type_id": "structural.reference", "type_version": "1",
+                 "implementation_ref": "tessera_adapters.opensees_truss:direct_stiffness@1"},
+                {"node_id": "quantities", "type_id": "structural.quantities", "type_version": "1",
+                 "implementation_ref": "tessera.production:calculate_steel_quantities@1"},
+                {"node_id": "verification", "type_id": "assurance.reconciliation", "type_version": "1",
+                 "implementation_ref": "tessera.production:_verify_and_gate@1"},
+                {"node_id": "evidence", "type_id": "assurance.evidence", "type_version": "1",
+                 "implementation_ref": "tessera.production:_create_and_record_evidence@1"},
+            ]
+            graph_fingerprint = stable_digest({
+                "graph_id": "M3-TRUSS-PRODUCTION",
+                "node_implementations": node_implementations,
+            })
+            envelope = create_execution_envelope(
+                schema="TESSERA-EXECUTION-ENVELOPE-0.1",
+                execution_id=execution_id,
+                project_id=self.project_id,
+                revision_id=revision_id,
+                revision_fingerprint=revision["snapshot_fingerprint"],
+                graph_id="M3-TRUSS-PRODUCTION",
+                graph_fingerprint=graph_fingerprint,
+                node_implementations=node_implementations,
+                input_hash=stable_digest({
+                    "structure": structure,
+                    "load_case": load_case,
+                }),
+                output_hash=None,
+                environment={
+                    "runtime": f"CPython {platform.python_version()}",
+                    "platform": f"{sys.platform}-{platform.machine()}",
+                },
+                started_at=self._active_started_at,
+                completed_at=datetime.now(timezone.utc).isoformat(),
+                execution_status=execution_status,
+                # A task failure is not proof of a CAL FAIL. Only an
+                # authoritative CAL result may establish FAIL/PASS.
+                cal_verdict="ABSTAIN",
+                cal_evidence_refs=[],
+            )
+            self.store.attach_execution_envelope(execution_id, envelope)
+            binding_receipt = None
+            binding_status = "UNKNOWN"
+            if provenance["status"] == "BOUND":
+                binding_receipt = self.manifest_lifecycle.bind_execution_candidate(
+                    execution_id, envelope
+                )
+                binding_status = self.manifest_lifecycle.recorded_execution_candidate_binding(
+                    execution_id, self.store.get_execution_envelope(execution_id)
+                )["status"]
+            failed_execution = {
+                "execution_id": execution_id,
+                "execution_status": execution_status,
+                "execution_envelope_sha256": envelope["integrity_sha256"],
+                "candidate_provenance_status": provenance["status"],
+                "candidate_binding_status": binding_status,
+                "candidate_binding_sha256": (
+                    binding_receipt["binding_sha256"] if binding_receipt else None
+                ),
+                "evidence_created": False,
+            }
+
         return {
             "run_id": run_id,
             "revision_id": revision_id,
             "task_states": states,
             "report": report,
             "failure_details": failure_details,
+            "failed_execution": failed_execution,
             "call_counts": dict(self.call_counts),
         }
