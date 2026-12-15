@@ -134,3 +134,12 @@ def test_solution_transplant_abstains():
     altered = u[:]
     altered[-1] += 1e-4
     assert verify_cre_certificate(p, nodes, altered, cert)["reason"] == "revision_or_artifact_binding_mismatch"
+
+
+def test_classical_relocation_improves_the_declared_manufactured_case():
+    p = BarProblem()
+    uniform = uniform_mesh(p, 8)
+    relocated = classical_monitor_mesh(p, 8)
+    uniform_error = energy_error(p, uniform, solve_p1_bar(p, uniform))
+    relocated_error = energy_error(p, relocated, solve_p1_bar(p, relocated))
+    assert relocated_error < uniform_error
