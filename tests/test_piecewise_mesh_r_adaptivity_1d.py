@@ -91,3 +91,44 @@ def test_piecewise_missing_certificate_abstains():
     nodes = interface_aligned_uniform_mesh(p, 4)
     u = solve_p1(p, nodes)
     assert verify_certificate(p, nodes, u, None)["verdict"] == "ABSTAIN"
+
+
+def test_localized_load_is_supported_only_on_declared_interval():
+    p = PiecewiseBarProblem()
+    left, right = p.localized_load_interval
+    assert math.isclose(p.force_derivative(left), p.force_amplitude * (1 - 2*left/p.length) / p.length)
+    assert math.isclose(p.force_derivative(right), p.force_amplitude * (1 - 2*right/p.length) / p.length)
+    midpoint = (left + right) / 2
+    base_derivative = p.force_amplitude * (1 - 2*midpoint/p.length) / p.length
+    assert not math.isclose(p.force_derivative(midpoint), base_derivative)
+
+
+def test_mesh_must_align_localized_load_boundaries():
+    p = PiecewiseBarProblem()
+    bad = [0.0, 0.25, 0.5, 0.75, 1.0]
+    try:
+        validate_mesh(p, bad)
+    except ValueError as exc:
+        assert "localized-load" in str(exc)
+    else:
+        raise AssertionError("mesh crossing localized-load breakpoints was accepted")
+
+
+def test_localized_load_cre_matches_manufactured_energy_error():
+    p = PiecewiseBarProblem()
+    nodes = interface_aligned_uniform_mesh(p, 12)
+    u = solve_p1(p, nodes)
+    actual = energy_error(p, nodes, u)
+    cre = cre_estimator(p, nodes, u)
+    assert cre + 1e-9 >= actual
+    assert math.isclose(cre, actual, rel_tol=2e-8, abs_tol=2e-8)
+
+
+def test_certificate_is_invalidated_after_load_revision():
+    p = PiecewiseBarProblem()
+    nodes = interface_aligned_uniform_mesh(p, 8)
+    u = solve_p1(p, nodes)
+    cert = make_certificate(p, nodes, u)
+    changed = PiecewiseBarProblem(localized_force_amplitude=1.1)
+    changed_u = solve_p1(changed, nodes)
+    assert verify_certificate(changed, nodes, changed_u, cert)["verdict"] == "ABSTAIN"
