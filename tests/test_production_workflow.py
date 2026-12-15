@@ -1,4 +1,5 @@
 import copy
+import sqlite3
 
 import pytest
 
@@ -296,6 +297,21 @@ def test_m3_persists_envelope_and_candidate_binding_receipt_across_restart(tmp_p
     receipt = lifecycle.recorded_execution_candidate_binding(execution_id, envelope)
     assert receipt["status"] == "BOUND"
     assert receipt["receipt"]["candidate_manifest_sha256"] == manifest["manifest_sha256"]
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        store.db.execute(
+            "UPDATE execution_candidate_binding_receipts SET binding_sha256=? WHERE execution_id=?",
+            ("0" * 64, execution_id),
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        store.db.execute(
+            "DELETE FROM execution_candidate_binding_receipts WHERE execution_id=?",
+            (execution_id,),
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        store.db.execute(
+            "DELETE FROM execution_envelopes WHERE execution_id=?",
+            (execution_id,),
+        )
     store.close()
 
     reopened = ProjectVersionStore(str(database))
