@@ -12,8 +12,10 @@ import json
 import sqlite3
 import uuid
 
+from .execution_envelope import canonical_json as _canonical_envelope_json, verify_execution_envelope
 
-SCHEMA_VERSION = 1
+
+SCHEMA_VERSION = 2
 
 
 class ConcurrentUpdateError(RuntimeError):
@@ -137,6 +139,20 @@ class ProjectVersionStore:
                     evidence_fingerprint TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+                CREATE TABLE execution_envelopes (
+                    execution_id TEXT PRIMARY KEY REFERENCES executions(execution_id),
+                    envelope_json TEXT NOT NULL,
+                    envelope_sha256 TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE TRIGGER execution_envelopes_no_update
+                BEFORE UPDATE ON execution_envelopes BEGIN
+                    SELECT RAISE(ABORT, 'execution envelopes are immutable');
+                END;
+                CREATE TRIGGER execution_envelopes_no_delete
+                BEFORE DELETE ON execution_envelopes BEGIN
+                    SELECT RAISE(ABORT, 'execution envelopes are immutable');
+                END;
                 CREATE TRIGGER revisions_no_update
                 BEFORE UPDATE ON revisions BEGIN
                     SELECT RAISE(ABORT, 'revisions are immutable');
@@ -161,7 +177,27 @@ class ProjectVersionStore:
                 BEFORE DELETE ON evidence_links BEGIN
                     SELECT RAISE(ABORT, 'evidence links are immutable');
                 END;
-                PRAGMA user_version=1;
+                PRAGMA user_version=2;
+                COMMIT;
+            """)
+        elif version == 1:
+            self.db.executescript("""
+                BEGIN IMMEDIATE;
+                CREATE TABLE execution_envelopes (
+                    execution_id TEXT PRIMARY KEY REFERENCES executions(execution_id),
+                    envelope_json TEXT NOT NULL,
+                    envelope_sha256 TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE TRIGGER execution_envelopes_no_update
+                BEFORE UPDATE ON execution_envelopes BEGIN
+                    SELECT RAISE(ABORT, 'execution envelopes are immutable');
+                END;
+                CREATE TRIGGER execution_envelopes_no_delete
+                BEFORE DELETE ON execution_envelopes BEGIN
+                    SELECT RAISE(ABORT, 'execution envelopes are immutable');
+                END;
+                PRAGMA user_version=2;
                 COMMIT;
             """)
         elif version != SCHEMA_VERSION:
@@ -374,6 +410,44 @@ class ProjectVersionStore:
              solver_fingerprint, rules_fingerprint, result_fingerprint, _now()),
         )
         return execution_id
+
+    def attach_execution_envelope(self, execution_id, envelope):
+        """Attach one immutable envelope to an existing execution record."""
+        if not verify_execution_envelope(envelope):
+            raise ValueError("Execution envelope is invalid or its integrity hash does not match")
+        row = self.db.execute(
+            "SELECT project_id,revision_id FROM executions WHERE execution_id=?",
+            (execution_id,),
+        ).fetchone()
+        if row is None:
+            raise KeyError(execution_id)
+        if envelope["execution_id"] != execution_id:
+            raise ValueError("Envelope execution_id does not match the execution record")
+        if envelope["project_id"] != row["project_id"]:
+            raise ValueError("Envelope project_id does not match the execution record")
+        if envelope["revision_id"] != row["revision_id"]:
+            raise ValueError("Envelope revision_id does not match the execution record")
+        encoded = _canonical_envelope_json(dict(envelope))
+        self.db.execute(
+            """INSERT INTO execution_envelopes
+            (execution_id,envelope_json,envelope_sha256,created_at)
+            VALUES (?,?,?,?)""",
+            (execution_id, encoded, envelope["integrity_sha256"], _now()),
+        )
+        return envelope["integrity_sha256"]
+
+    def get_execution_envelope(self, execution_id):
+        """Return the stored envelope after rechecking its integrity digest."""
+        row = self.db.execute(
+            "SELECT envelope_json,envelope_sha256 FROM execution_envelopes WHERE execution_id=?",
+            (execution_id,),
+        ).fetchone()
+        if row is None:
+            raise KeyError(f"No execution envelope for {execution_id}")
+        envelope = json.loads(row["envelope_json"])
+        if envelope.get("integrity_sha256") != row["envelope_sha256"] or not verify_execution_envelope(envelope):
+            raise RuntimeError("Stored execution envelope failed integrity verification")
+        return envelope
 
     def attach_evidence(self, execution_id, evidence_id, evidence_fingerprint):
         self.db.execute(
