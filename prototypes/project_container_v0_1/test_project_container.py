@@ -66,3 +66,17 @@ def test_corrupt_database_artifact_is_detected(tmp_path: Path) -> None:
     con.close()
     with pytest.raises(ProjectFormatError, match="integrity failure"):
         verify_project(project)
+
+
+def test_symlinked_artifact_is_rejected(tmp_path: Path) -> None:
+    project = create_project(tmp_path / "source.tessera", "Symlink test")
+    add_artifact(project, "model.bin", b"payload")
+    exported = export_directory(project, tmp_path / "export")
+    artifact = exported / "artifacts" / "model.bin"
+    artifact.unlink()
+    outside = tmp_path / "outside.bin"
+    outside.write_bytes(b"payload")
+    artifact.symlink_to(outside)
+
+    with pytest.raises(ProjectFormatError, match="symlink artifact path"):
+        import_directory(exported, tmp_path / "symlink.tessera")
