@@ -93,11 +93,11 @@ These are planning estimates, not measured facts or a claim of certification. Th
 | Release target | Estimated completion | What remains |
 |---|---:|---|
 | Tessera engineering automation MVP (bounded workflows) | **40%** | Merge/reconcile M4.1 and CAL integration; clean-checkout acceptance; usability and release packaging |
-| CAL assurance MVP (controlled prototype) | **50%** | Manifest hardening; CAL-ADV-001; review/merge; recovery/replay and evidence-integrity acceptance |
+| CAL assurance MVP (controlled prototype) | **52%** | Finish cross-language CRT vectors and ledger-closure parity; implement CAL-ADV-001; reconcile/merge integration branches; recovery/replay and evidence-integrity acceptance |
 | Integrated engineering pilot (one bounded template) | **35%** | TRUSS-001 end-to-end acceptance; engineering review; reproducible evidence; pilot operating procedure |
 | Production-ready commercial release | **15%** | Licensing, hardened isolation, storage/attestation, operational security, broader qualification, support and release governance |
 
-**How to interpret:** The MVP and pilot percentages are weighted estimates of required acceptance evidence. They are not additive. A green PR CI run does not count as a merged release, a solver qualification or professional approval. Confidence is medium-low until branch heads and all acceptance workflows are rechecked.
+**How to interpret:** The MVP and pilot percentages are weighted estimates of required acceptance evidence. They are not additive. A green PR CI run does not count as a merged release, a solver qualification or professional approval. Confidence is medium for the current CAL PR #74 head because exact-SHA CI passed; overall shipping estimates remain provisional because the branch is draft/unmerged and the integrated pilot gates remain open.
 
 ## 7. Definition of a shippable controlled pilot
 
