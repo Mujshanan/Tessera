@@ -169,5 +169,67 @@
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "cal_verdict": {
+            "const": "PASS"
+          }
+        },
+        "required": [
+          "cal_verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "execution_status": {
+            "const": "SUCCEEDED"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "execution_status": {
+            "enum": [
+              "FAILED",
+              "ABSTAINED"
+            ]
+          }
+        },
+        "required": [
+          "execution_status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "output_hash": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cal_verdict": {
+            "const": "NOT_REQUIRED"
+          }
+        },
+        "required": [
+          "cal_verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "cal_evidence_refs": {
+            "maxItems": 0
+          }
+        }
+      }
+    }
+  ]
 }
