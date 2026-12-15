@@ -200,6 +200,10 @@ class CandidateManifestLifecycle:
         from .execution_candidate_binding import create_execution_candidate_binding
 
         receipt = create_execution_candidate_binding(envelope, self)
+        if receipt.get("execution_id") != execution_id:
+            raise CandidateManifestBindingError(
+                "Envelope execution_id does not match requested receipt execution"
+            )
         encoded = canonical_json(receipt)
         self.db.execute("BEGIN IMMEDIATE")
         try:
