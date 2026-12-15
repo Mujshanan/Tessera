@@ -255,8 +255,29 @@ class CandidateManifestLifecycle:
         return {**result, "receipt": receipt}
 
     def evaluate_reuse(self, execution_id: str, current_manifest: Any) -> dict:
-        """Evaluate whether evidence from this execution is reusable for a candidate."""
+        """Evaluate reuse only for successful, envelope-backed executions."""
         recorded = self.recorded_manifest(execution_id)
         if recorded["status"] != "BOUND":
             return {"status": "UNKNOWN", "reason": recorded["reason"]}
+        from .execution_envelope import verify_execution_envelope
+        try:
+            envelope = self._load_execution_envelope(execution_id)
+        except (KeyError, RuntimeError, ValueError):
+            return {"status": "UNKNOWN", "reason": "EXECUTION_ENVELOPE_MISSING_OR_INVALID"}
+        if not verify_execution_envelope(envelope):
+            return {"status": "UNKNOWN", "reason": "EXECUTION_ENVELOPE_MISSING_OR_INVALID"}
+        if envelope["execution_status"] != "SUCCEEDED":
+            return {"status": "UNKNOWN", "reason": "EXECUTION_NOT_SUCCESSFUL"}
         return evaluate_evidence_reuse(recorded["manifest"], current_manifest)
+
+    def _load_execution_envelope(self, execution_id: str) -> dict:
+        row = self.db.execute(
+            "SELECT envelope_json,envelope_sha256 FROM execution_envelopes WHERE execution_id=?",
+            (execution_id,),
+        ).fetchone()
+        if row is None:
+            raise KeyError(execution_id)
+        envelope = json.loads(row["envelope_json"])
+        if envelope.get("integrity_sha256") != row["envelope_sha256"]:
+            raise RuntimeError("Stored execution envelope hash mismatch")
+        return envelope
