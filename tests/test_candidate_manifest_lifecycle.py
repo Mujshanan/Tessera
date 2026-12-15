@@ -165,4 +165,4 @@ def test_schema_is_additive_and_reopening_keeps_immutable_binding():
     # Re-initialization is the migration/reopen path; it must be idempotent.
     reopened = CandidateManifestLifecycle(store.db)
     assert reopened.recorded_manifest(execution_id)["status"] == "BOUND"
-    assert store.db.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert store.db.execute("PRAGMA user_version").fetchone()[0] == 2
