@@ -33,7 +33,8 @@ Do not duplicate the CAL engine inside Tessera or translate local numerical agre
 
 - [PR #71](https://github.com/Mujshanan/MovingSpace/pull/71): mainline-based CAL package integration. Recorded commit `d18f388ba643e7bc58a5b1b186c6b23bff662df2`; CAL tests and Ruff passed on Python 3.11 and 3.12; full MovingSpace test workflow also passed.
 - [PR #72](https://github.com/Mujshanan/MovingSpace/pull/72): supports additional attested engineering dependency artifacts while retaining mandatory core roles. Recorded commit `0c4015d60886028e974e8e2b4c5385527a6ac4e1`; Python 3.11 and 3.12 CI passed.
-- These are open review branches in the recorded project state, not assumed merged to `main`.
+- These are open review branches, not merged to `main`. PR #71 currently reports non-mergeable; PR #72 remains open and draft.
+- [PR #74 — signed CRT revision-transfer guard](https://github.com/Mujshanan/MovingSpace/pull/74) is open/draft, based on the CAL integration branch. Its prior head passed Python 3.11/3.12 tests and Ruff; current head `214a601a823f14ee25f025d9614cdeb7179066fa` adds public-constructor validation and regression tests, but no CI result has yet been observed for that exact head.
 - [Issue #73 — CAL-ADV-001](https://github.com/Mujshanan/MovingSpace/issues/73): adversarial evidence-integrity benchmark. Open; implementation remains outstanding.
 
 ## 4. What is implemented vs not yet established
@@ -63,7 +64,7 @@ Do not duplicate the CAL engine inside Tessera or translate local numerical agre
 
 ### P0 — Release-blocking
 
-1. Harden CandidateManifest: enforce `MAX_DEPENDENCIES = 500` at every creation/validation boundary; reject malformed entries and fail closed. This was discussed as a code change today but is **not recorded here as committed or tested**.
+1. Close PR #74's exact-head CI and review its public-constructor validation; then expand frozen cross-language negative vectors and Rust/sidecar ledger-closure parity. The previous handover's `CandidateManifest` target is not present in the inspected CAL integration branch; the related existing type is `ArtifactAttestation`, and PR #72's extensible artifact-role change must be reconciled with the PR #71 base.
 2. Implement CAL-ADV-001: fixtures for commit drift, environment drift, hidden diagnostics, incomplete pipelines, proof-status overclaim, benchmark-scope overclaim and flake masking.
 3. Review and reconcile MovingSpace PRs #71 and #72; resolve dependency compatibility, security boundaries and license decision.
 4. Complete TRUSS-001 using the actual CAL engine; preserve exact revision/run/artifact/verifier identity.
