@@ -11,6 +11,9 @@ Tessera/
 │   │   ├── parameters.py
 │   │   ├── peg.py
 │   │   ├── workflow.py
+│   │   ├── graph_contract.py
+│   │   ├── graph_import.py
+│   │   ├── graph_runtime.py
 │   │   └── assurance.py
 │   └── tessera_adapters/
 │       ├── __init__.py
@@ -47,7 +50,9 @@ Tessera/
 
 - Tessera owns orchestration, typed interfaces, project state and integration contracts.
 - PEG owns engineering object identity, relationships, dependency and provenance semantics.
-- The workflow engine owns scheduling, task state, caching and execution history.
+- The workflow engine owns the current in-process scheduling, task state, caching and execution history.
+- The canonical graph contract owns editor-independent workflow semantics; graph importers normalize authoring formats and never execute graph-supplied code.
+- GraphRuntime compiles validated graph snapshots into the existing WorkflowEngine through a host-owned implementation registry. It is not yet a durable distributed worker system or sandbox.
 - CAL owns admission, independent verification, evidence validity, abstention and approval gates.
 - Specialist solvers own their numerical solution within declared model assumptions.
 - User interfaces and AI orchestration are clients of these contracts, not competing sources of truth.
