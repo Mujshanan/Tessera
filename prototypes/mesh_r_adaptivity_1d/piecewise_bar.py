@@ -25,6 +25,8 @@ class PiecewiseBarProblem:
     interfaces: tuple[float, ...] = (0.5,)
     ea_values: tuple[float, ...] = (1.0, 4.0)
     force_amplitude: float = 0.4
+    localized_load_interval: tuple[float, float] = (0.35, 0.65)
+    localized_force_amplitude: float = 0.8
 
     def validate(self) -> None:
         if not math.isfinite(self.length) or self.length <= 0:
@@ -39,18 +41,31 @@ class PiecewiseBarProblem:
             raise ValueError("interfaces must be strictly increasing")
         if any(ea <= 0 for ea in self.ea_values):
             raise ValueError("EA values must be positive")
-        if not math.isfinite(self.force_amplitude):
-            raise ValueError("force amplitude must be finite")
+        if not math.isfinite(self.force_amplitude) or not math.isfinite(self.localized_force_amplitude):
+            raise ValueError("force amplitudes must be finite")
+        left, right = self.localized_load_interval
+        if not (math.isfinite(left) and math.isfinite(right) and 0 < left < right < self.length):
+            raise ValueError("localized-load interval must lie strictly inside the bar")
 
     def ea_at(self, x: float) -> float:
         return self.ea_values[sum(x >= q for q in self.interfaces)]
 
     def exact_force(self, x: float) -> float:
         z = x / self.length
-        return 1.0 + self.force_amplitude * z * (1.0 - z)
+        base = 1.0 + self.force_amplitude * z * (1.0 - z)
+        left, right = self.localized_load_interval
+        if left < x < right:
+            q = (x-left)/(right-left)
+            base += self.localized_force_amplitude * q*q*(1.0-q)*(1.0-q)
+        return base
 
     def force_derivative(self, x: float) -> float:
-        return self.force_amplitude * (1.0 - 2.0*x/self.length) / self.length
+        derivative = self.force_amplitude * (1.0 - 2.0*x/self.length) / self.length
+        left, right = self.localized_load_interval
+        if left < x < right:
+            q = (x-left)/(right-left)
+            derivative += (2.0*self.localized_force_amplitude*q*(1.0-q)*(1.0-2.0*q)/(right-left))
+        return derivative
 
     def body_load(self, x: float) -> float:
         return -self.force_derivative(x)
@@ -66,7 +81,7 @@ class PiecewiseBarProblem:
         """Integrate N/EA region by region; interfaces are integration breaks."""
         if not 0 <= x <= self.length:
             raise ValueError("x lies outside the bar")
-        breaks = (0.0,) + self.interfaces + (self.length,)
+        breaks = tuple(sorted((0.0, self.length, *self.interfaces, *self.localized_load_interval)))
         total = 0.0
         for i, (a, b) in enumerate(zip(breaks, breaks[1:])):
             right = min(x, b)
@@ -102,16 +117,17 @@ def validate_mesh(problem: PiecewiseBarProblem, nodes: Sequence[float]) -> None:
         raise ValueError("bar endpoints must be mesh nodes")
     if any(b-a <= 1e-10 for a, b in zip(x, x[1:])):
         raise ValueError("mesh must be strictly increasing")
-    for interface in problem.interfaces:
-        if not any(abs(interface-node) <= 1e-12 for node in x):
-            raise ValueError("every material interface must coincide with a mesh node")
+    required_breaks = (*problem.interfaces, *problem.localized_load_interval)
+    for point in required_breaks:
+        if not any(abs(point-node) <= 1e-12 for node in x):
+            raise ValueError("every material interface and localized-load boundary must coincide with a mesh node")
 
 
 def interface_aligned_uniform_mesh(problem: PiecewiseBarProblem, elements_per_region: int = 8) -> list[float]:
     problem.validate()
     if elements_per_region < 1:
         raise ValueError("elements_per_region must be positive")
-    breaks = (0.0,) + problem.interfaces + (problem.length,)
+    breaks = tuple(sorted((0.0, problem.length, *problem.interfaces, *problem.localized_load_interval)))
     nodes: list[float] = []
     for a, b in zip(breaks, breaks[1:]):
         segment = [a+(b-a)*i/elements_per_region for i in range(elements_per_region+1)]
