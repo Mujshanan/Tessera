@@ -591,15 +591,24 @@ class TrussProductionWorkflow:
                 "task_states": states,
                 "failure_details": failure_details,
             })
-            execution_id = self.store.record_execution(
-                project_id=self.project_id,
-                revision_id=revision_id,
-                run_id=run_id,
-                model_fingerprint=model_fp,
-                solver_fingerprint=solver_fp,
-                rules_fingerprint=rules_fp,
-                result_fingerprint=failure_fp,
-            )
+            existing_execution = self.store.db.execute(
+                "SELECT execution_id FROM executions WHERE project_id=? AND run_id=?",
+                (self.project_id, run_id),
+            ).fetchone()
+            if existing_execution is None:
+                execution_id = self.store.record_execution(
+                    project_id=self.project_id,
+                    revision_id=revision_id,
+                    run_id=run_id,
+                    model_fingerprint=model_fp,
+                    solver_fingerprint=solver_fp,
+                    rules_fingerprint=rules_fp,
+                    result_fingerprint=failure_fp,
+                )
+            else:
+                # Evidence-finalization may fail after the successful path has
+                # already created its immutable execution row.
+                execution_id = existing_execution["execution_id"]
             if self._active_candidate_manifest is not None:
                 self.manifest_lifecycle.bind_execution(
                     execution_id, self._active_candidate_manifest
@@ -651,7 +660,12 @@ class TrussProductionWorkflow:
                 cal_verdict="ABSTAIN",
                 cal_evidence_refs=[],
             )
-            self.store.attach_execution_envelope(execution_id, envelope)
+            try:
+                # Never replace an envelope that was already immutably attached
+                # before a later evidence/report task failed.
+                envelope = self.store.get_execution_envelope(execution_id)
+            except KeyError:
+                self.store.attach_execution_envelope(execution_id, envelope)
             binding_receipt = None
             binding_status = "UNKNOWN"
             if provenance["status"] == "BOUND":
