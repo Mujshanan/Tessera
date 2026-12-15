@@ -476,7 +476,12 @@ class TrussProductionWorkflow:
             self._active_candidate_manifest["manifest_sha256"]
             if self._active_candidate_manifest is not None else None
         )
-        for task in self.engine.tasks.values():
+        for task_id, task in self.engine.tasks.items():
+            # These two nodes are the literal project inputs. Do not inject
+            # provenance metadata into their payloads because their validators
+            # intentionally require exact engineering input fields.
+            if task_id in {"STRUCTURE_INPUT", "LOAD_INPUT"}:
+                continue
             task.static_inputs = {
                 **task.static_inputs,
                 "_candidate_manifest_sha256": manifest_hash,
