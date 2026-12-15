@@ -121,3 +121,19 @@ This remains a controlled 1D reference. The exact force is analytically
 available, quadrature uses fixed Gauss rules, and the numerical result is not
 yet interval-enclosed. Do not describe this as a general material-interface
 reconstruction or production CAL certificate.
+
+
+## v0.3 localized manufactured-load extension
+
+The piecewise-material fixture now includes a compactly supported, smooth
+localized contribution to the equilibrated axial force. Its derivative defines
+the localized body-load contribution. The localized interval endpoints are
+explicit breakpoints and must coincide with mesh nodes, just like material
+interfaces; this prevents quadrature elements from silently crossing a
+piecewise-definition boundary.
+
+The extension tests support localization, mesh alignment, CRE against the
+manufactured energy error, and certificate invalidation after a load-amplitude
+revision. The force remains analytically available in this controlled fixture;
+this is not yet interval-enclosed arithmetic or a practical estimator for
+unknown localized loads.
