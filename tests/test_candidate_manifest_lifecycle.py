@@ -166,3 +166,18 @@ def test_schema_is_additive_and_reopening_keeps_immutable_binding():
     reopened = CandidateManifestLifecycle(store.db)
     assert reopened.recorded_manifest(execution_id)["status"] == "BOUND"
     assert store.db.execute("PRAGMA user_version").fetchone()[0] == 2
+
+
+def test_schema_v1_migrates_without_fabricating_execution_envelopes():
+    connection = sqlite3.connect(":memory:", isolation_level=None)
+    connection.execute("PRAGMA foreign_keys=ON")
+    connection.executescript("""
+        CREATE TABLE revisions(revision_id TEXT PRIMARY KEY);
+        CREATE TABLE executions(execution_id TEXT PRIMARY KEY);
+        PRAGMA user_version=1;
+    """)
+    store = ProjectVersionStore(connection=connection)
+    assert store.db.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert store.db.execute(
+        "SELECT COUNT(*) FROM execution_envelopes"
+    ).fetchone()[0] == 0
