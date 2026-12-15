@@ -83,13 +83,12 @@ def test_manifest_rejects_unknown_fields_duplicate_dependencies_and_bad_hashes()
     unknown["trust_me"] = True
     with pytest.raises(CandidateManifestError):
         validate_candidate_manifest(unknown)
-    duplicate = manifest(dependencies=[
-        {"kind": "source", "identity": "src/a.py", "version": "1", "sha256": H},
-        {"kind": "source", "identity": "src/a.py", "version": "2", "sha256": H2},
-    ])
-    # Creation sorts but validation rejects duplicate identities.
+    # The constructor itself must reject duplicate dependency identities.
     with pytest.raises(CandidateManifestError):
-        validate_candidate_manifest(duplicate)
+        manifest(dependencies=[
+            {"kind": "source", "identity": "src/a.py", "version": "1", "sha256": H},
+            {"kind": "source", "identity": "src/a.py", "version": "2", "sha256": H2},
+        ])
     with pytest.raises(CandidateManifestError):
         manifest(revision_fingerprint="not-a-hash")
 
