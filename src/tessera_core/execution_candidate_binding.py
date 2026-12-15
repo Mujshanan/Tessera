@@ -79,10 +79,17 @@ def verify_execution_candidate_binding(
     binding: Mapping[str, Any], envelope: Mapping[str, Any],
     manifest_lifecycle: Any,
 ) -> dict:
+    expected_fields = {
+        "schema", "execution_id", "execution_envelope_sha256", "project_id",
+        "revision_id", "revision_fingerprint", "candidate_manifest_sha256",
+        "binding_sha256",
+    }
     """Fail closed unless receipt, envelope, and immutable manifest all agree."""
     if not isinstance(binding, Mapping) or not _valid_envelope(envelope):
         return {"status": "UNKNOWN", "reason": "ENVELOPE_INVALID_OR_UNVERIFIABLE"}
     supplied = dict(binding)
+    if set(supplied) != expected_fields:
+        return {"status": "UNKNOWN", "reason": "BINDING_RECEIPT_FIELDS_INVALID"}
     digest = supplied.pop("binding_sha256", None)
     if (
         supplied.get("schema") != SCHEMA_ID
