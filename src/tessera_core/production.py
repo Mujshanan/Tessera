@@ -118,7 +118,16 @@ def _validate_project_snapshot(snapshot):
         raise ValueError("LOAD_OBJECT_SCHEMA_INVALID")
     structure = structure_object["payload"]
     load_case = load_object["payload"]
-    _validate_structure(structure)
+    # Validate the external envelope and field contract here, but leave
+    # engineering admissibility (positive geometry/material values) to the
+    # MODEL task. That preserves an auditable FAILED task state for invalid
+    # engineering candidates instead of raising outside the workflow ledger.
+    required_structure = {
+        "span_m", "rise_m", "area_m2", "elastic_modulus_pa",
+        "steel_density_kg_m3",
+    }
+    if not isinstance(structure, dict) or set(structure) != required_structure:
+        raise ValueError("STRUCTURE_PAYLOAD_SCHEMA_INVALID")
     _validate_load_case(load_case)
     return deepcopy(structure), deepcopy(load_case)
 
