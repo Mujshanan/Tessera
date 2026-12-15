@@ -127,6 +127,21 @@ def compare_section_responses(
     return errors
 
 
+# Four-point Gauss-Legendre rule on [-1, 1].
+_GAUSS4_NODES = (
+    -0.8611363115940526,
+    -0.3399810435848563,
+     0.3399810435848563,
+     0.8611363115940526,
+)
+_GAUSS4_WEIGHTS = (
+    0.3478548451374538,
+    0.6521451548625461,
+    0.6521451548625461,
+    0.3478548451374538,
+)
+
+
 def gauss_legendre_section_reference(
     design: RCColumnDesignInput,
     *,
@@ -136,54 +151,43 @@ def gauss_legendre_section_reference(
     curvature_x_per_mm: float,
     curvature_y_per_mm: float,
 ) -> dict[str, float | int]:
-    """Independent 4x4 Gauss-Legendre integration over the gross rectangle.
+    """Independent 4x4 Gauss-Legendre integration of gross concrete section.
 
-    This reference uses quadrature nodes and weights, not the production
-    midpoint-fibre mesh. The fixed four-point rule is exact for polynomial
-    integrands through degree seven on each smooth material-curve segment.
-    A material-curve kink inside the section can reduce that exactness.
+    This reference is high-order quadrature, not an exact reference when the
+    strain field crosses a kink in a piecewise-linear material curve.
     """
-    nodes = (
-        -0.8611363115940526,
-        -0.3399810435848563,
-         0.3399810435848563,
-         0.8611363115940526,
-    )
-    weights = (
-        0.3478548451374538,
-        0.6521451548625461,
-        0.6521451548625461,
-        0.3478548451374538,
-    )
+    if not all(math.isfinite(v) for v in
+               (axial_strain, curvature_x_per_mm, curvature_y_per_mm)):
+        raise ValueError("GAUSS_NONFINITE_STRAIN_STATE")
+
     half_x = design.width_mm / 2.0
     half_y = design.depth_mm / 2.0
     c_n = c_mx = c_my = 0.0
-
-    for node_y, weight_y in zip(nodes, weights):
-        y = half_y * node_y
-        for node_x, weight_x in zip(nodes, weights):
-            x = half_x * node_x
+    for i, xi in enumerate(_GAUSS4_NODES):
+        x = half_x * xi
+        for j, eta in enumerate(_GAUSS4_NODES):
+            y = half_y * eta
             eps = axial_strain + curvature_x_per_mm * y - curvature_y_per_mm * x
-            d_area = half_x * half_y * weight_x * weight_y
-            force = _curve_value(concrete_points, eps) * d_area
-            c_n += force
-            c_mx += y * force
-            c_my -= x * force
+            stress = _curve_value(concrete_points, eps)
+            d_force = stress * half_x * half_y * _GAUSS4_WEIGHTS[i] * _GAUSS4_WEIGHTS[j]
+            c_n += d_force
+            c_mx += y * d_force
+            c_my -= x * d_force
 
     bar_area = math.pi * (design.longitudinal_bar_diameter_mm / 2.0) ** 2
     s_n = s_mx = s_my = 0.0
-    for bar in design.longitudinal_bar_coordinates:
-        eps = axial_strain + curvature_x_per_mm * bar.y_mm - curvature_y_per_mm * bar.x_mm
-        sigma_s = _curve_value(steel_points, eps)
-        sigma_c = _curve_value(concrete_points, eps)
-        fs = sigma_s * bar_area
-        fc = sigma_c * bar_area
-        s_n += fs
-        s_mx += bar.y_mm * fs
-        s_my -= bar.x_mm * fs
-        c_n -= fc
-        c_mx -= bar.y_mm * fc
-        c_my += bar.x_mm * fc
+    for reinforcement in design.longitudinal_bar_coordinates:
+        eps = (axial_strain
+               + curvature_x_per_mm * reinforcement.y_mm
+               - curvature_y_per_mm * reinforcement.x_mm)
+        steel_force = _curve_value(steel_points, eps) * bar_area
+        concrete_force = _curve_value(concrete_points, eps) * bar_area
+        s_n += steel_force
+        s_mx += reinforcement.y_mm * steel_force
+        s_my -= reinforcement.x_mm * steel_force
+        c_n -= concrete_force
+        c_mx -= reinforcement.y_mm * concrete_force
+        c_my += reinforcement.x_mm * concrete_force
 
     return {
         "axial_kN": (c_n + s_n) / 1000.0,
@@ -191,5 +195,5 @@ def gauss_legendre_section_reference(
         "my_kNm": (c_my + s_my) / 1_000_000.0,
         "concrete_axial_kN": c_n / 1000.0,
         "steel_axial_kN": s_n / 1000.0,
-        "concrete_mesh_fibres": 16,
+        "concrete_mesh_fibres": 0,
     }
