@@ -677,7 +677,7 @@ class TrussProductionWorkflow:
                 )["status"]
             failed_execution = {
                 "execution_id": execution_id,
-                "execution_status": execution_status,
+                "execution_status": envelope["execution_status"],
                 "execution_envelope_sha256": envelope["integrity_sha256"],
                 "candidate_provenance_status": provenance["status"],
                 "candidate_binding_status": binding_status,
