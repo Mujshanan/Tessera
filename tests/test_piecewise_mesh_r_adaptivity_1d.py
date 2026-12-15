@@ -98,7 +98,7 @@ def test_localized_load_is_supported_only_on_declared_interval():
     left, right = p.localized_load_interval
     assert math.isclose(p.force_derivative(left), p.force_amplitude * (1 - 2*left/p.length) / p.length)
     assert math.isclose(p.force_derivative(right), p.force_amplitude * (1 - 2*right/p.length) / p.length)
-    midpoint = (left + right) / 2
+    midpoint = left + 0.3 * (right - left)
     base_derivative = p.force_amplitude * (1 - 2*midpoint/p.length) / p.length
     assert not math.isclose(p.force_derivative(midpoint), base_derivative)
 
