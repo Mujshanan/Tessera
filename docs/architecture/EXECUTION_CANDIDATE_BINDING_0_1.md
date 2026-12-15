@@ -29,12 +29,20 @@ Verification returns BOUND only when:
 Missing, legacy, malformed, tampered, or inconsistent data returns UNKNOWN.
 The bridge never infers or fabricates a manifest for a legacy execution.
 
-## Persistence boundary
+## Persistence and production integration
 
 CandidateManifestLifecycle remains the authoritative immutable execution-to-
-manifest store. This module produces a deterministic receipt that can be
-persisted by a later runtime adapter alongside the execution envelope. It does
-not add a second SQLite store or alter ProjectVersionStore migrations.
+manifest store and now also persists one immutable binding receipt per execution.
+The receipt is stored in an additive table protected by update/delete triggers.
+ProjectVersionStore stores the canonical execution envelope in its schema-v2
+migration, also protected by update/delete triggers. Existing schema-v1
+databases migrate without fabricated envelopes for historical executions.
+
+The M3 production workflow now creates and attaches the envelope during evidence
+finalization, then creates and persists the candidate binding receipt when a
+CandidateManifest is present. It reports UNKNOWN when no manifest is bound.
+The receipt is reloaded and reverified against the stored envelope and manifest
+before the workflow reports BOUND. Restart tests exercise both persisted records.
 
 ## Non-claims
 
