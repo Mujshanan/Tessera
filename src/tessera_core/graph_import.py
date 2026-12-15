@@ -27,6 +27,9 @@ def _port(value: Mapping[str, Any]) -> PortSpec:
         provenance_requirements=tuple(value.get("provenance_requirements", ())),
         domain_guarantees=tuple(value.get("domain_guarantees", ())),
         domain_requirements=tuple(value.get("domain_requirements", ())),
+        schema_id=value.get("schema_id"),
+        dimension=value.get("dimension"),
+        coordinate_system=value.get("coordinate_system"),
     )
 
 
@@ -126,6 +129,10 @@ def graph_from_envelope(
             domain=item.get("domain"),
             provenance_guarantees=tuple(item.get("provenance_guarantees", ())),
             domain_guarantees=tuple(item.get("domain_guarantees", ())),
+            unit=item.get("unit"),
+            dimension=item.get("dimension"),
+            coordinate_system=item.get("coordinate_system"),
+            schema_id=item.get("schema_id"),
         ))
     graph.validate()
     return graph

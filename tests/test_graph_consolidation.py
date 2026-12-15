@@ -638,3 +638,262 @@ def test_runtime_rejects_blank_run_identity():
     runtime = _runtime_without_cal(_graph(), _registry())
     with pytest.raises(ValueError, match="run_id"):
         runtime.run(" ")
+
+
+def test_physical_dimension_mismatch_is_rejected_even_when_data_type_matches():
+    graph = WorkflowGraph("G-DIMENSION")
+    graph.register_type(NodeType(
+        "force-source", "1", "force.impl",
+        outputs=(PortSpec("value", "number", unit="kN", dimension="force"),),
+    ))
+    graph.register_type(NodeType(
+        "length-sink", "1", "length.impl",
+        inputs=(PortSpec("value", "number", unit="m", dimension="length"),),
+    ))
+    graph.add_node(NodeInstance("source", "force-source", "1"))
+    graph.add_node(NodeInstance("sink", "length-sink", "1"))
+    graph.connect(GraphEdge("source", "value", "sink", "value"))
+    with pytest.raises(ValueError, match="physical dimension mismatch"):
+        graph.validate()
+
+
+def test_same_dimension_different_units_require_explicit_conversion_node():
+    graph = WorkflowGraph("G-UNIT-CONVERSION")
+    graph.register_type(NodeType(
+        "millimetre-source", "1", "source.impl",
+        outputs=(PortSpec("length", "number", unit="mm", dimension="length"),),
+    ))
+    graph.register_type(NodeType(
+        "metre-sink", "1", "sink.impl",
+        inputs=(PortSpec("length", "number", unit="m", dimension="length"),),
+    ))
+    graph.add_node(NodeInstance("source", "millimetre-source", "1"))
+    graph.add_node(NodeInstance("sink", "metre-sink", "1"))
+    graph.connect(GraphEdge("source", "length", "sink", "length"))
+    with pytest.raises(ValueError, match="insert an explicit conversion node"):
+        graph.validate()
+
+
+def test_explicit_conversion_node_bridges_units_and_is_part_of_graph_fingerprint():
+    graph = WorkflowGraph("G-EXPLICIT-CONVERSION")
+    graph.register_type(NodeType(
+        "millimetre-source", "1", "source.impl",
+        outputs=(PortSpec("length", "number", unit="mm", dimension="length"),),
+    ))
+    graph.register_type(NodeType(
+        "mm-to-m", "1", "convert.length.mm-to-m",
+        inputs=(PortSpec("value_mm", "number", unit="mm", dimension="length"),),
+        outputs=(PortSpec("value_m", "number", unit="m", dimension="length"),),
+    ))
+    graph.register_type(NodeType(
+        "metre-sink", "1", "sink.impl",
+        inputs=(PortSpec("length", "number", unit="m", dimension="length"),),
+    ))
+    graph.add_node(NodeInstance("source", "millimetre-source", "1"))
+    graph.add_node(NodeInstance("convert", "mm-to-m", "1"))
+    graph.add_node(NodeInstance("sink", "metre-sink", "1"))
+    graph.connect(GraphEdge("source", "length", "convert", "value_mm"))
+    graph.connect(GraphEdge("convert", "value_m", "sink", "length"))
+    graph.validate()
+    fingerprint = graph.fingerprint
+    graph.node_types[("mm-to-m", "1")] = replace(
+        graph.node_types[("mm-to-m", "1")],
+        outputs=(PortSpec("value_m", "number", unit="cm", dimension="length"),),
+    )
+    graph.node_types[("metre-sink", "1")] = replace(
+        graph.node_types[("metre-sink", "1")],
+        inputs=(PortSpec("length", "number", unit="cm", dimension="length"),),
+    )
+    assert graph.fingerprint != fingerprint
+    assert graph.validate() == ["source", "convert", "sink"]
+
+
+def test_coordinate_system_mismatch_requires_explicit_transformation_node():
+    graph = WorkflowGraph("G-COORDINATES")
+    graph.register_type(NodeType(
+        "local-source", "1", "local.impl",
+        outputs=(PortSpec(
+            "vector", "array", unit="m", dimension="length",
+            coordinate_system="member-local",
+        ),),
+    ))
+    graph.register_type(NodeType(
+        "global-sink", "1", "global.impl",
+        inputs=(PortSpec(
+            "vector", "array", unit="m", dimension="length",
+            coordinate_system="global",
+        ),),
+    ))
+    graph.add_node(NodeInstance("source", "local-source", "1"))
+    graph.add_node(NodeInstance("sink", "global-sink", "1"))
+    graph.connect(GraphEdge("source", "vector", "sink", "vector"))
+    with pytest.raises(ValueError, match="coordinate system mismatch"):
+        graph.validate()
+
+
+def test_schema_identifier_mismatch_is_rejected():
+    graph = WorkflowGraph("G-SCHEMA-ID")
+    graph.register_type(NodeType(
+        "source", "1", "source.impl",
+        outputs=(PortSpec("model", "object", schema_id="structural.model"),),
+    ))
+    graph.register_type(NodeType(
+        "sink", "1", "sink.impl",
+        inputs=(PortSpec("model", "object", schema_id="mechanical.model"),),
+    ))
+    graph.add_node(NodeInstance("source", "source", "1"))
+    graph.add_node(NodeInstance("sink", "sink", "1"))
+    graph.connect(GraphEdge("source", "model", "sink", "model"))
+    with pytest.raises(ValueError, match="schema identifier mismatch"):
+        graph.validate()
+
+
+def test_port_physical_metadata_is_included_in_canonical_snapshot_and_fingerprint():
+    graph = WorkflowGraph("G-PORT-METADATA")
+    graph.register_type(NodeType(
+        "source", "1", "source.impl",
+        outputs=(PortSpec(
+            "displacement", "number", unit="mm", dimension="length",
+            coordinate_system="global", schema_id="structural.displacement",
+        ),),
+    ))
+    graph.add_node(NodeInstance("source", "source", "1"))
+    serialized = graph.to_dict()["node_types"][0]["outputs"][0]
+    assert serialized["unit"] == "mm"
+    assert serialized["dimension"] == "length"
+    assert serialized["coordinate_system"] == "global"
+    assert serialized["schema_id"] == "structural.displacement"
+    before = graph.fingerprint
+    graph.node_types[("source", "1")] = replace(
+        graph.node_types[("source", "1")],
+        outputs=(PortSpec(
+            "displacement", "number", unit="mm", dimension="length",
+            coordinate_system="member-local", schema_id="structural.displacement",
+        ),),
+    )
+    assert graph.fingerprint != before
+
+
+def test_legacy_unit_ports_remain_compatible_during_contract_migration():
+    graph = WorkflowGraph("G-LEGACY-PORTS")
+    graph.register_type(NodeType(
+        "source", "1", "source.impl",
+        outputs=(PortSpec("load", "number", "kN"),),
+    ))
+    graph.register_type(NodeType(
+        "sink", "1", "sink.impl",
+        inputs=(PortSpec("load", "number", "kN"),),
+    ))
+    graph.add_node(NodeInstance("source", "source", "1"))
+    graph.add_node(NodeInstance("sink", "sink", "1"))
+    graph.connect(GraphEdge("source", "load", "sink", "load"))
+    assert graph.validate() == ["source", "sink"]
+
+
+def test_importer_preserves_schema_dimension_and_coordinate_port_metadata():
+    envelope = {
+        "contract_version": "0.1", "graph_id": "PORT-METADATA-IMPORT",
+        "graph_revision": "r1", "project_id": "p1",
+        "nodes": [{"node_id": "n", "type_id": "source", "version": "1"}],
+        "edges": [],
+    }
+    manifests = {
+        ("source", "1"): {
+            "type_id": "source", "version": "1", "implementation_ref": "source.impl",
+            "outputs": [{
+                "name": "displacement", "data_type": "number",
+                "unit": "mm", "dimension": "length",
+                "coordinate_system": "global",
+                "schema_id": "structural.displacement",
+            }],
+        }
+    }
+    graph = graph_from_envelope(envelope, manifests)
+    port = graph.node_types[("source", "1")].outputs[0]
+    assert port.unit == "mm"
+    assert port.dimension == "length"
+    assert port.coordinate_system == "global"
+    assert port.schema_id == "structural.displacement"
+    serialized = graph.to_dict()["node_types"][0]["outputs"][0]
+    assert serialized["dimension"] == "length"
+    assert serialized["coordinate_system"] == "global"
+    assert serialized["schema_id"] == "structural.displacement"
+
+
+def test_external_input_must_match_declared_unit_dimension_and_coordinate_frame():
+    graph = WorkflowGraph("G-EXTERNAL-PHYSICAL")
+    graph.register_type(NodeType(
+        "input", "1", "input.impl",
+        inputs=(PortSpec(
+            "displacement", "number", unit="mm", dimension="length",
+            coordinate_system="global", schema_id="structural.displacement",
+        ),),
+        outputs=(PortSpec("ready", "boolean"),),
+    ))
+    graph.add_node(NodeInstance("n", "input", "1"))
+    graph.declare_external_input(ExternalInputContract(
+        "n", "displacement", "project://revision/model/displacement",
+        unit="m", dimension="length", coordinate_system="global",
+        schema_id="structural.displacement",
+    ))
+    with pytest.raises(ValueError, match="External input unit mismatch"):
+        graph.validate()
+
+    graph.external_input_contracts[("n", "displacement")] = ExternalInputContract(
+        "n", "displacement", "project://revision/model/displacement",
+        unit="mm", dimension="force", coordinate_system="global",
+        schema_id="structural.displacement",
+    )
+    with pytest.raises(ValueError, match="External input dimension mismatch"):
+        graph.validate()
+
+
+def test_external_input_physical_metadata_is_serialized_and_imported():
+    graph = WorkflowGraph("G-EXTERNAL-METADATA")
+    graph.register_type(NodeType(
+        "input", "1", "input.impl",
+        inputs=(PortSpec(
+            "load", "number", unit="kN", dimension="force",
+            coordinate_system="global", schema_id="structural.load",
+        ),),
+        outputs=(PortSpec("ready", "boolean"),),
+    ))
+    graph.add_node(NodeInstance("n", "input", "1"))
+    graph.declare_external_input(ExternalInputContract(
+        "n", "load", "project://revision/load",
+        unit="kN", dimension="force", coordinate_system="global",
+        schema_id="structural.load",
+    ))
+    data = graph.to_dict()["external_input_contracts"][0]
+    assert data["unit"] == "kN"
+    assert data["dimension"] == "force"
+    assert data["coordinate_system"] == "global"
+    assert data["schema_id"] == "structural.load"
+
+    envelope = {
+        "contract_version": "0.1", "graph_id": "EXT-IMPORT",
+        "graph_revision": "r1", "project_id": "p1",
+        "nodes": [{"node_id": "n", "type_id": "input", "version": "1"}],
+        "edges": [],
+        "external_input_contracts": [{
+            "node_id": "n", "port": "load", "source_ref": "project://revision/load",
+            "unit": "kN", "dimension": "force", "coordinate_system": "global",
+            "schema_id": "structural.load",
+        }],
+    }
+    manifests = {
+        ("input", "1"): {
+            "type_id": "input", "version": "1", "implementation_ref": "input.impl",
+            "inputs": [{
+                "name": "load", "data_type": "number", "unit": "kN",
+                "dimension": "force", "coordinate_system": "global",
+                "schema_id": "structural.load",
+            }],
+            "outputs": [{"name": "ready", "data_type": "boolean"}],
+        }
+    }
+    imported = graph_from_envelope(envelope, manifests)
+    imported.validate()
+    contract = imported.external_input_contracts[("n", "load")]
+    assert contract.unit == "kN"
+    assert contract.dimension == "force"
