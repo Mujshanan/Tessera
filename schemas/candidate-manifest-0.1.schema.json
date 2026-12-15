@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tessera.engineering/schemas/candidate-manifest-0.1.schema.json",
+  "title": "Tessera Candidate Manifest 0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_id",
+    "candidate_id",
+    "candidate_version",
+    "project_id",
+    "revision_id",
+    "revision_fingerprint",
+    "design_basis_fingerprint",
+    "input_fingerprint",
+    "dependencies",
+    "dependency_closure_status",
+    "manifest_sha256"
+  ],
+  "properties": {
+    "schema_id": {
+      "const": "TESSERA-CANDIDATE-MANIFEST-0.1"
+    },
+    "candidate_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "candidate_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revision_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revision_fingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "design_basis_fingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "input_fingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "dependency_closure_status": {
+      "const": "COMPLETE"
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "identity",
+          "version",
+          "sha256"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "source",
+              "package",
+              "solver",
+              "ruleset",
+              "adapter",
+              "schema",
+              "configuration"
+            ]
+          },
+          "identity": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "manifest_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}
