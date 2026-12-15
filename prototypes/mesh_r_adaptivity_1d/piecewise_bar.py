@@ -13,10 +13,11 @@ import math
 from typing import Sequence
 
 _G2 = ((0.21132486540518713, 0.5), (0.7886751345948129, 0.5))
-_G4 = ((0.06943184420297371, 0.17392742256872693),
-       (0.33000947820757187, 0.32607257743127307),
-       (0.6699905217924281, 0.32607257743127307),
-       (0.9305681557970262, 0.17392742256872693))
+_G5 = ((0.04691007703066802, 0.11846344252809454),
+       (0.23076534494715845, 0.23931433524968324),
+       (0.5, 0.28444444444444444),
+       (0.7692346550528415, 0.23931433524968324),
+       (0.9530899229693319, 0.11846344252809454))
 
 
 @dataclass(frozen=True)
@@ -87,7 +88,7 @@ class PiecewiseBarProblem:
             right = min(x, b)
             if right > a:
                 h = right-a
-                for r, w in _G4:
+                for r, w in _G5:
                     xx = a+r*h
                     total += h*w*self.exact_force(xx)/self.ea_values[i]
             if x <= b:
@@ -177,7 +178,7 @@ def energy_error(problem: PiecewiseBarProblem, nodes: Sequence[float], u: Sequen
     for e, (a, b) in enumerate(zip(nodes, nodes[1:])):
         h, slope = b-a, (u[e+1]-u[e])/(b-a)
         ea = problem.ea_at((a+b)/2)
-        for r, w in _G4:
+        for r, w in _G5:
             total += h*w*ea*(problem.exact_strain(a+r*h)-slope)**2
     return math.sqrt(max(0.0, total))
 
@@ -189,7 +190,7 @@ def cre_estimator(problem: PiecewiseBarProblem, nodes: Sequence[float], u: Seque
     for e, (a, b) in enumerate(zip(nodes, nodes[1:])):
         h, slope = b-a, (u[e+1]-u[e])/(b-a)
         ea = problem.ea_at((a+b)/2)
-        for r, w in _G4:
+        for r, w in _G5:
             delta = problem.exact_force(a+r*h)-ea*slope
             total += h*w*delta*delta/ea
     return math.sqrt(max(0.0, total))
