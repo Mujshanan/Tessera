@@ -83,13 +83,53 @@ def _validate_structure(structure):
 
 
 def _validate_load_case(load_case):
-    if not isinstance(load_case, dict):
-        raise TypeError("Load case must be a mapping")
-    if load_case.get("load_node") != 3:
+    required = {"load_N", "load_node", "direction"}
+    if not isinstance(load_case, dict) or set(load_case) != required:
+        raise ValueError(f"Load case must contain exactly {sorted(required)}")
+    node = load_case["load_node"]
+    if isinstance(node, bool) or not isinstance(node, int):
+        raise TypeError("load_node must be an integer identifier")
+    if node != 3:
         raise ValueError("The demonstration load must act at apex node 3")
-    if load_case.get("direction") != "GLOBAL_Y_NEGATIVE":
+    if load_case["direction"] != "GLOBAL_Y_NEGATIVE":
         raise ValueError("Unsupported load direction")
-    _finite_positive(load_case.get("load_N"), "load_N")
+    _finite_positive(load_case["load_N"], "load_N")
+
+
+def _validate_project_snapshot(snapshot):
+    """Validate the complete external M3 project envelope before task dispatch."""
+    if not isinstance(snapshot, dict) or set(snapshot) != {"schema", "objects"}:
+        raise ValueError("PROJECT_SCHEMA_INVALID: expected exactly schema and objects")
+    if snapshot["schema"] != PROJECT_SCHEMA:
+        raise ValueError("Unsupported structural project schema")
+    objects = snapshot["objects"]
+    expected = {"TRUSS-STRUCTURE", "LOAD-CASE-01"}
+    if not isinstance(objects, dict) or set(objects) != expected:
+        raise ValueError("PROJECT_OBJECTS_INVALID: required object set does not match")
+    structure_object = objects["TRUSS-STRUCTURE"]
+    load_object = objects["LOAD-CASE-01"]
+    if (not isinstance(structure_object, dict)
+            or set(structure_object) != {"object_type", "payload"}
+            or structure_object["object_type"] != "STRUCTURAL_SYSTEM"):
+        raise ValueError("STRUCTURE_OBJECT_SCHEMA_INVALID")
+    if (not isinstance(load_object, dict)
+            or set(load_object) != {"object_type", "payload"}
+            or load_object["object_type"] != "LOAD_CASE"):
+        raise ValueError("LOAD_OBJECT_SCHEMA_INVALID")
+    structure = structure_object["payload"]
+    load_case = load_object["payload"]
+    # Validate the external envelope and field contract here, but leave
+    # engineering admissibility (positive geometry/material values) to the
+    # MODEL task. That preserves an auditable FAILED task state for invalid
+    # engineering candidates instead of raising outside the workflow ledger.
+    required_structure = {
+        "span_m", "rise_m", "area_m2", "elastic_modulus_pa",
+        "steel_density_kg_m3",
+    }
+    if not isinstance(structure, dict) or set(structure) != required_structure:
+        raise ValueError("STRUCTURE_PAYLOAD_SCHEMA_INVALID")
+    _validate_load_case(load_case)
+    return deepcopy(structure), deepcopy(load_case)
 
 
 def build_truss_model(structure):
@@ -401,16 +441,7 @@ class TrussProductionWorkflow:
         if head["revision_id"] != revision_id:
             raise ValueError("Cannot execute a revision that is not the selected branch head")
         snapshot = revision["snapshot"]
-        if snapshot.get("schema") != PROJECT_SCHEMA:
-            raise ValueError("Unsupported structural project schema")
-        objects = snapshot.get("objects")
-        if not isinstance(objects, dict):
-            raise ValueError("Project snapshot objects must be a mapping")
-        try:
-            structure = objects["TRUSS-STRUCTURE"]["payload"]
-            load_case = objects["LOAD-CASE-01"]["payload"]
-        except (KeyError, TypeError) as exc:
-            raise ValueError("Project snapshot is missing required structural inputs") from exc
+        structure, load_case = _validate_project_snapshot(snapshot)
         self._active_revision_id = revision_id
         self._active_run_id = run_id
         self.engine.tasks["STRUCTURE_INPUT"].static_inputs = deepcopy(structure)
