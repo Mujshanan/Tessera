@@ -34,6 +34,21 @@ The integrity hash is SHA-256 over canonical UTF-8 JSON of every envelope field 
 
 The SQLite store attaches one envelope to an existing execution ID. Project/revision identity must match the immutable execution row. Envelope rows are protected by update/delete triggers. Existing schema-v1 databases migrate to schema v2; legacy execution rows remain readable and are not given fabricated envelopes.
 
+## Failed and abstained executions
+
+A workflow that reaches a failed or blocked terminal state also receives an immutable
+execution row and envelope. The envelope records `FAILED` when any task failed, or
+`ABSTAINED` when the run is blocked without a recorded task failure. Both states
+require `output_hash: null` and use `cal_verdict: ABSTAIN` unless a separate
+authoritative CAL result is available. A task exception is not itself evidence of a
+CAL FAIL.
+
+Failed/abstained runs do not create engineering evidence links or reports. When a
+CandidateManifest was supplied and validated, its identity may still be bound to the
+failed execution for provenance; this receipt does not make evidence reusable.
+Candidate-bound reuse returns `UNKNOWN / EXECUTION_NOT_SUCCESSFUL` unless the
+stored, hash-valid envelope records `SUCCEEDED`.
+
 ## Limitations
 
 The envelope records declared implementation/environment identity; it does not prove that the host actually ran those binaries or that the environment is reproducible. A runtime adapter must collect trustworthy hashes and timestamps. SHA-256 provides integrity detection, not authorship or non-repudiation. Signatures, approval events, distributed execution, and artifact retention remain separate work.
