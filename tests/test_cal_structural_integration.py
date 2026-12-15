@@ -38,7 +38,10 @@ def test_structural_workflow_admits_before_solver_and_closes_sidecar_runs(tmp_pa
         workflow = TrussProductionWorkflow(store, "CAL-GOVERNED-TRUSS", cal_gate=gate)
         first = workflow.run(revision, "CAL-GOVERNED-001")
         assert all(state == "SUCCEEDED" for state in first["task_states"].values()), first
+        assert first["report"]["assurance_status"] == "CAL_VERIFIED"
         assert first["report"]["cal_verdict"] == "PASS"
+        assert first["report"]["evidence_status"] == "EVIDENCE_VALID"
+        assert first["report"]["release_status"] == "READY_FOR_ENGINEER_REVIEW"
         assert first["report"]["cal_ledger_valid"] is True
         assert first["report"]["cal_closure_valid"] is True
         assert first["report"]["approval_status"] == "AWAITING_ENGINEER"
