@@ -8,6 +8,7 @@ from tessera_core.candidate_manifest_lifecycle import (
     CandidateManifestLifecycle,
 )
 from tessera_core.versioning import ProjectVersionStore
+from tessera_core.execution_envelope import SCHEMA_ID, create_execution_envelope
 
 
 def _snapshot():
@@ -33,7 +34,7 @@ def _manifest(base_project_id, base_revision_id, base_revision_fingerprint, **ch
 
 
 def _execution(store, project_id, revision_id, run_id="RUN-1"):
-    return store.record_execution(
+    execution_id = store.record_execution(
         project_id=project_id,
         revision_id=revision_id,
         run_id=run_id,
@@ -42,6 +43,32 @@ def _execution(store, project_id, revision_id, run_id="RUN-1"):
         rules_fingerprint="c" * 64,
         result_fingerprint="d" * 64,
     )
+    revision = store.get_revision(revision_id)
+    envelope = create_execution_envelope(
+        schema=SCHEMA_ID,
+        execution_id=execution_id,
+        project_id=project_id,
+        revision_id=revision_id,
+        revision_fingerprint=revision["snapshot_fingerprint"],
+        graph_id="TEST-GRAPH",
+        graph_fingerprint="1" * 64,
+        node_implementations=[{
+            "node_id": "solve",
+            "type_id": "structural.solve",
+            "type_version": "1",
+            "implementation_ref": "test-solver@1",
+        }],
+        input_hash="2" * 64,
+        output_hash="3" * 64,
+        environment={"runtime": "CPython test", "platform": "test"},
+        started_at="2026-12-15T08:00:00+00:00",
+        completed_at="2026-12-15T08:00:01+00:00",
+        execution_status="SUCCEEDED",
+        cal_verdict="ABSTAIN",
+        cal_evidence_refs=[],
+    )
+    store.attach_execution_envelope(execution_id, envelope)
+    return execution_id
 
 
 def test_manifest_is_bound_by_hash_to_exact_execution_revision():
