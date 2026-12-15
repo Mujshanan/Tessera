@@ -103,3 +103,21 @@ python -m pytest -q tests/test_mesh_r_adaptivity_1d.py
 4. Add revision-transition and cumulative-relocation-slack tests.
 5. Only after these checks are stable, add a Mesh ML proposer as a separate
    untrusted proposal source.
+
+
+## v0.2 material-interface extension
+
+`piecewise_bar.py` adds a second manufactured problem with piecewise-constant
+positive `EA`. Material interfaces are explicit problem dependencies and must
+coincide with mesh nodes. The exact axial force is continuous across interfaces
+and is defined independently of the FEM solution; the displacement is obtained
+by integrating `N(x)/EA(x)` region by region.
+
+The added tests cover interface alignment, positive element lengths, continuous
+equilibrated force, independent FEM solution, CRE-versus-manufactured-energy
+comparison, material-revision invalidation and understated-bound rejection.
+
+This remains a controlled 1D reference. The exact force is analytically
+available, quadrature uses fixed Gauss rules, and the numerical result is not
+yet interval-enclosed. Do not describe this as a general material-interface
+reconstruction or production CAL certificate.
