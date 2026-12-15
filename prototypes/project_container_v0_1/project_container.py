@@ -294,8 +294,22 @@ def import_directory(source: str | Path, project_file: str | Path) -> Path:
         if relative in seen:
             raise ProjectFormatError(f"duplicate artifact path: {relative}")
         seen.add(relative)
-        file_path = root / "artifacts" / Path(*PurePosixPath(relative).parts)
-        if not file_path.is_file() or file_path.is_symlink():
+        root_resolved = root.resolve()
+        artifacts_root = root / "artifacts"
+        file_path = artifacts_root / Path(*PurePosixPath(relative).parts)
+        # Reject symlinks at every level, not only the final path component.
+        cursor = artifacts_root
+        if cursor.is_symlink():
+            raise ProjectFormatError("artifacts root must not be a symlink")
+        for part in PurePosixPath(relative).parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise ProjectFormatError(f"symlink artifact path is not allowed: {relative}")
+        try:
+            file_path.resolve().relative_to(root_resolved)
+        except ValueError as exc:
+            raise ProjectFormatError(f"artifact escapes export root: {relative}") from exc
+        if not file_path.is_file():
             raise ProjectFormatError(f"missing or unsafe artifact: {relative}")
         payload = file_path.read_bytes()
         if (
