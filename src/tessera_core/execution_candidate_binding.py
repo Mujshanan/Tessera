@@ -10,6 +10,8 @@ from hashlib import sha256
 import json
 from typing import Any, Mapping
 
+from .execution_envelope import verify_execution_envelope
+
 
 SCHEMA_ID = "TESSERA-EXECUTION-CANDIDATE-BINDING-0.1"
 _REQUIRED_ENVELOPE_FIELDS = {
@@ -30,18 +32,7 @@ def canonical_sha256(value: Any) -> str:
 
 
 def _valid_envelope(envelope: Any) -> bool:
-    if not isinstance(envelope, Mapping):
-        return False
-    if not _REQUIRED_ENVELOPE_FIELDS <= set(envelope):
-        return False
-    supplied = dict(envelope)
-    integrity = supplied.pop("integrity_sha256")
-    if not isinstance(integrity, str) or len(integrity) != 64:
-        return False
-    try:
-        return canonical_sha256(supplied) == integrity
-    except (TypeError, ValueError):
-        return False
+    return verify_execution_envelope(envelope)
 
 
 def create_execution_candidate_binding(
