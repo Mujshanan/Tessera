@@ -103,3 +103,19 @@ def test_manifest_binding_mismatch_is_rejected_before_receipt_creation():
     wrong_revision["integrity_sha256"] = canonical_sha256(payload)
     with pytest.raises(ValueError, match="disagree"):
         create_execution_candidate_binding(wrong_revision, lifecycle)
+
+
+def test_binding_receipt_rejects_unknown_fields_even_with_recomputed_digest():
+    from tessera_core.execution_candidate_binding import canonical_sha256
+
+    lifecycle, _, envelope = _setup()
+    receipt = create_execution_candidate_binding(envelope, lifecycle)
+    altered = dict(receipt)
+    altered["unreviewed"] = True
+    payload = {key: value for key, value in altered.items() if key != "binding_sha256"}
+    altered["binding_sha256"] = canonical_sha256(payload)
+    result = verify_execution_candidate_binding(altered, envelope, lifecycle)
+    assert result == {
+        "status": "UNKNOWN",
+        "reason": "BINDING_RECEIPT_FIELDS_INVALID",
+    }
