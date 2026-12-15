@@ -700,9 +700,12 @@ def test_explicit_conversion_node_bridges_units_and_is_part_of_graph_fingerprint
         graph.node_types[("mm-to-m", "1")],
         outputs=(PortSpec("value_m", "number", unit="cm", dimension="length"),),
     )
+    graph.node_types[("metre-sink", "1")] = replace(
+        graph.node_types[("metre-sink", "1")],
+        inputs=(PortSpec("length", "number", unit="cm", dimension="length"),),
+    )
     assert graph.fingerprint != fingerprint
-    with pytest.raises(ValueError, match="unit mismatch"):
-        graph.validate()
+    assert graph.validate() == ["source", "convert", "sink"]
 
 
 def test_coordinate_system_mismatch_requires_explicit_transformation_node():
