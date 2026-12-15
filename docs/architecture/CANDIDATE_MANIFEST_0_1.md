@@ -42,3 +42,8 @@ A correction that changes any bound field invalidates reuse of the previous evid
 - A hash list is not a dependency scanner. Closure completeness is asserted by the trusted producer and must be independently controlled by CI/build policy.
 - Tessera's reuse decision is necessary but not sufficient: CAL must independently validate its evidence and state requirements.
 - This module is not yet wired into the M3 runtime cache or MovingSpace CAL sidecar. That integration is a later acceptance step.
+
+
+## CI branch policy
+
+Assurance and hardening branches are included in the repository test workflow's push and pull-request filters so stacked assurance work receives the same Python 3.12/3.13 and IFC integration checks. A successful run on an earlier head does not validate later commits; acceptance is tied to the exact candidate commit SHA.
