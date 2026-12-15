@@ -133,6 +133,7 @@ def create_project(path: str | Path, name: str, project_id: str | None = None) -
     target.parent.mkdir(parents=True, exist_ok=True)
     pid = str(uuid.UUID(project_id)) if project_id else str(uuid.uuid4())
     con = sqlite3.connect(target)
+    con.row_factory = sqlite3.Row
     try:
         con.execute("PRAGMA foreign_keys = ON")
         _schema(con)
