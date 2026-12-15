@@ -416,7 +416,9 @@ class ProjectVersionStore:
         if not verify_execution_envelope(envelope):
             raise ValueError("Execution envelope is invalid or its integrity hash does not match")
         row = self.db.execute(
-            "SELECT project_id,revision_id FROM executions WHERE execution_id=?",
+            """SELECT e.project_id,e.revision_id,r.snapshot_fingerprint
+            FROM executions e JOIN revisions r ON r.revision_id=e.revision_id
+            WHERE e.execution_id=?""",
             (execution_id,),
         ).fetchone()
         if row is None:
@@ -427,6 +429,8 @@ class ProjectVersionStore:
             raise ValueError("Envelope project_id does not match the execution record")
         if envelope["revision_id"] != row["revision_id"]:
             raise ValueError("Envelope revision_id does not match the execution record")
+        if envelope["revision_fingerprint"] != row["snapshot_fingerprint"]:
+            raise ValueError("Envelope revision_fingerprint does not match the immutable revision")
         encoded = _canonical_envelope_json(dict(envelope))
         self.db.execute(
             """INSERT INTO execution_envelopes
