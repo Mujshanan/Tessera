@@ -14,13 +14,13 @@ def _snapshot():
     return {"schema": "TEST-0.1", "objects": {"MEMBER-1": {"area": 0.01}}}
 
 
-def _manifest(project_id, revision_id, revision_fingerprint, **changes):
+def _manifest(base_project_id, base_revision_id, base_revision_fingerprint, **changes):
     fields = {
         "candidate_id": "TRUSS-ANALYSIS",
         "candidate_version": "0.1.0",
-        "project_id": project_id,
-        "revision_id": revision_id,
-        "revision_fingerprint": revision_fingerprint,
+        "project_id": base_project_id,
+        "revision_id": base_revision_id,
+        "revision_fingerprint": base_revision_fingerprint,
         "design_basis_fingerprint": "1" * 64,
         "input_fingerprint": "2" * 64,
         "dependencies": [{
