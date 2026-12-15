@@ -404,7 +404,7 @@ class TrussProductionWorkflow:
             graph_fingerprint=graph_fingerprint,
             node_implementations=node_implementations,
             input_hash=stable_digest({
-                "structure": context["upstream"]["STRUCTURE_INPUT"],
+                "structure": self.store.get_revision(revision_id)["snapshot"]["objects"]["TRUSS-STRUCTURE"]["payload"],
                 "load_case": load_case,
             }),
             output_hash=result_fp,
