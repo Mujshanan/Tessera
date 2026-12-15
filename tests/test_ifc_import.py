@@ -335,7 +335,12 @@ def test_placement_and_geometry_are_normalized_to_si_and_fingerprinted(tmp_path,
     source.write_bytes(b"IFC WITH PLACEMENT AND GEOMETRY")
     element = _FakeElement("GUID-GEOMETRY", step_id=51)
     element.ObjectPlacement = object()
-    element.Representation = object()
+    element.Representation = type("ProductRepresentation", (), {
+        "Representations": [
+            type("ShapeRepresentation", (), {"RepresentationIdentifier": "Body"})(),
+            type("ShapeRepresentation", (), {"RepresentationIdentifier": "Axis"})(),
+        ]
+    })()
     _install_fake_ifcopenshell(monkeypatch, [element])
 
     import ifcopenshell
@@ -359,7 +364,8 @@ def test_placement_and_geometry_are_normalized_to_si_and_fingerprinted(tmp_path,
                 raise AssertionError(key)
 
     class Geometry:
-        verts = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+        # World-coordinate SI output: deliberately offset and not in source mm.
+        verts = [10.0, 20.0, 30.0, 11.0, 20.0, 30.0, 10.0, 21.0, 30.0]
         faces = [0, 1, 2]
 
     geom_module = ModuleType("ifcopenshell.geom")
@@ -382,6 +388,19 @@ def test_placement_and_geometry_are_normalized_to_si_and_fingerprinted(tmp_path,
     assert imported.placement_matrix_m[2][3] == 3.0
     assert imported.geometry_status == "EXTRACTED"
     assert len(imported.geometry_fingerprint) == 64
+    assert imported.geometry_bounds_status == "EXTRACTED"
+    assert imported.geometry_bounds_m.min_x_m == 10.0
+    assert imported.geometry_bounds_m.max_x_m == 11.0
+    assert imported.geometry_bounds_m.max_y_m == 21.0
+    assert imported.geometry_bounds_m.dx_m == 1.0
+    assert imported.geometry_bounds_m.dy_m == 1.0
+    assert imported.geometry_bounds_m.dz_m == 0.0
+    assert imported.representation_identifiers == ("Body", "Axis")
+    assert imported.representation_provenance_status == "EXTRACTED"
+    assert imported.mesh_vertex_count == 3
+    assert imported.mesh_triangle_count == 1
+    assert imported.mesh_degenerate_triangle_count == 0
+    assert imported.mesh_validation_status == "VALID"
     assert batch.summary.warning_count == 0
 
 
@@ -429,6 +448,10 @@ def test_missing_project_units_withhold_geometry_fingerprint(tmp_path, monkeypat
     assert batch.unit_extraction_status == "FAILED"
     assert batch.length_unit_to_metre is None
     assert batch.objects[0].geometry_status == "WITHHELD_UNKNOWN_UNITS"
+    assert batch.objects[0].geometry_bounds_status == "WITHHELD_UNKNOWN_UNITS"
+    assert batch.objects[0].mesh_validation_status == "WITHHELD_UNKNOWN_UNITS"
+    assert batch.objects[0].geometry_bounds_m is None
+    assert batch.objects[0].mesh_vertex_count is None
     assert batch.objects[0].placement_status == "WITHHELD_UNKNOWN_UNITS"
     assert batch.objects[0].geometry_fingerprint is None
     assert any(issue.code == "LENGTH_UNIT_EXTRACTION_FAILED" for issue in batch.exceptions)
@@ -469,3 +492,86 @@ def test_empty_triangle_mesh_is_failed_not_fingerprinted(tmp_path, monkeypatch):
     assert batch.objects[0].geometry_fingerprint is None
     assert batch.exceptions[-1].code == "GEOMETRY_EXTRACTION_FAILED"
     assert batch.inventory_accepted is True
+
+
+
+def test_degenerate_mesh_is_counted_without_silent_repair(tmp_path, monkeypatch):
+    source = tmp_path / "degenerate.ifc"
+    source.write_bytes(b"IFC WITH DEGENERATE TRIANGLE")
+    element = _FakeElement("GUID-DEGENERATE", step_id=61)
+    element.Representation = type("ProductRepresentation", (), {
+        "Representations": [
+            type("ShapeRepresentation", (), {"RepresentationIdentifier": "Body"})()
+        ]
+    })()
+    _install_fake_ifcopenshell(monkeypatch, [element])
+    import ifcopenshell
+
+    class Settings:
+        USE_WORLD_COORDS = "world"
+        CONVERT_BACK_UNITS = "convert-back-units"
+        def set(self, key, value):
+            pass
+
+    class Geometry:
+        verts = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 2.0, 0.0, 0.0]
+        faces = [0, 1, 2]
+
+    geom_module = ModuleType("ifcopenshell.geom")
+    geom_module.settings = Settings
+    geom_module.create_shape = lambda settings, entity: type("Shape", (), {"geometry": Geometry()})()
+    ifcopenshell.geom = geom_module
+    monkeypatch.setitem(sys.modules, "ifcopenshell.geom", geom_module)
+
+    batch = import_ifc_file(**_import_kwargs(source))
+    imported = batch.objects[0]
+
+    assert imported.geometry_bounds_m.dx_m == 2.0
+    assert imported.mesh_vertex_count == 3
+    assert imported.mesh_triangle_count == 1
+    assert imported.mesh_degenerate_triangle_count == 1
+    assert imported.mesh_validation_status == "VALID_WITH_DEGENERATE_TRIANGLES"
+    assert imported.representation_identifiers == ("Body",)
+
+
+@pytest.mark.parametrize("vertices,faces", [
+    ([0.0, 0.0, 0.0, float("nan"), 0.0, 0.0, 0.0, 1.0, 0.0], [0, 1, 2]),
+    ([0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0], [0, 1, 9]),
+    ([0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0], [0, 1.1, 2]),
+])
+def test_invalid_mesh_metadata_fails_without_discarding_object(
+    tmp_path, monkeypatch, vertices, faces
+):
+    source = tmp_path / "invalid-mesh.ifc"
+    source.write_bytes(b"IFC WITH INVALID MESH")
+    element = _FakeElement("GUID-INVALID-MESH", step_id=62)
+    element.Representation = object()
+    _install_fake_ifcopenshell(monkeypatch, [element])
+    import ifcopenshell
+
+    class Settings:
+        USE_WORLD_COORDS = "world"
+        CONVERT_BACK_UNITS = "convert-back-units"
+        def set(self, key, value):
+            pass
+
+    class Geometry:
+        pass
+    Geometry.verts = vertices
+    Geometry.faces = faces
+
+    geom_module = ModuleType("ifcopenshell.geom")
+    geom_module.settings = Settings
+    geom_module.create_shape = lambda settings, entity: type("Shape", (), {"geometry": Geometry()})()
+    ifcopenshell.geom = geom_module
+    monkeypatch.setitem(sys.modules, "ifcopenshell.geom", geom_module)
+
+    batch = import_ifc_file(**_import_kwargs(source))
+    imported = batch.objects[0]
+
+    assert len(batch.objects) == 1
+    assert imported.geometry_status == "FAILED"
+    assert imported.geometry_bounds_m is None
+    assert imported.mesh_validation_status == "FAILED"
+    assert imported.geometry_fingerprint is None
+    assert any(issue.code == "GEOMETRY_EXTRACTION_FAILED" for issue in batch.exceptions)
