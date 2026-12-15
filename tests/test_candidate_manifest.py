@@ -107,3 +107,43 @@ def test_corrected_candidate_requires_reverification():
     assert result["corrected_candidate_status"] == "STALE"
     assert result["requires_new_verification"] is True
     assert result["previous_evidence_reusable"] is False
+
+def test_dependencies_size_limit():
+    too_many = [
+        {"kind": "source", "identity": f"src/f{i}.py", "version": "1", "sha256": H}
+        for i in range(501)
+    ]
+    with pytest.raises(CandidateManifestError, match="exceeds limit"):
+        create_candidate_manifest(
+            candidate_id="C",
+            candidate_version="1",
+            project_id="P",
+            revision_id="R",
+            revision_fingerprint=H,
+            design_basis_fingerprint=H,
+            input_fingerprint=H,
+            dependencies=too_many,
+        )
+
+
+def test_evaluate_returns_details_on_invalid_manifest():
+    good = manifest()
+    bad = copy.deepcopy(good)
+    bad["manifest_sha256"] = "0" * 64
+    decision = evaluate_evidence_reuse(good, bad)
+    assert decision["status"] == "UNKNOWN"
+    assert decision["reason"] == "MANIFEST_INVALID_OR_UNVERIFIABLE"
+    assert "details" in decision
+    assert "integrity" in decision["details"].lower() or "mismatch" in decision["details"].lower()
+
+
+def test_schema_file_exists_and_is_valid_json():
+    """Lightweight guard that the published schema stays parseable."""
+    import json
+    from pathlib import Path
+
+    schema_path = Path(__file__).resolve().parents[1] / "schemas" / "candidate-manifest-0.1.schema.json"
+    assert schema_path.is_file()
+    data = json.loads(schema_path.read_text(encoding="utf-8"))
+    assert data["$id"].endswith("candidate-manifest-0.1.schema.json")
+    assert "TESSERA-CANDIDATE-MANIFEST-0.1" in str(data)

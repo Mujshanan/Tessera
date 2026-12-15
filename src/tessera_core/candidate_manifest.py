@@ -15,6 +15,7 @@ from pathlib import PurePosixPath
 
 
 SCHEMA_ID = "TESSERA-CANDIDATE-MANIFEST-0.1"
+MAX_DEPENDENCIES = 500
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _ALLOWED_DEPENDENCY_KINDS = {
     "source", "package", "solver", "ruleset", "adapter", "schema", "configuration"
@@ -75,6 +76,22 @@ def _validate_dependency(item: object) -> dict:
     return {"kind": kind, "identity": identity, "version": version, "sha256": digest}
 
 
+def _validate_dependencies(dependencies: object) -> list[dict]:
+    if not isinstance(dependencies, list):
+        raise CandidateManifestError("dependencies must be a list")
+    if len(dependencies) > MAX_DEPENDENCIES:
+        raise CandidateManifestError(
+            f"dependencies list exceeds limit of {MAX_DEPENDENCIES}"
+        )
+    normalized = [_validate_dependency(item) for item in dependencies]
+    keys = [(d["kind"], d["identity"]) for d in normalized]
+    if len(keys) != len(set(keys)):
+        raise CandidateManifestError("Duplicate dependency identity")
+    if normalized != sorted(normalized, key=lambda d: (d["kind"], d["identity"])):
+        raise CandidateManifestError("dependencies must be canonically sorted")
+    return normalized
+
+
 def _manifest_payload(manifest: dict) -> dict:
     return {key: value for key, value in manifest.items() if key != "manifest_sha256"}
 
@@ -96,15 +113,7 @@ def validate_candidate_manifest(manifest: object, *, verify_integrity: bool = Tr
         _require_digest(manifest[field], field)
     if manifest["dependency_closure_status"] != "COMPLETE":
         raise CandidateManifestError("Only COMPLETE dependency closures can be manifested")
-    dependencies = manifest["dependencies"]
-    if not isinstance(dependencies, list):
-        raise CandidateManifestError("dependencies must be a list")
-    normalized = [_validate_dependency(item) for item in dependencies]
-    keys = [(d["kind"], d["identity"]) for d in normalized]
-    if len(keys) != len(set(keys)):
-        raise CandidateManifestError("Duplicate dependency identity")
-    if normalized != sorted(normalized, key=lambda d: (d["kind"], d["identity"])):
-        raise CandidateManifestError("dependencies must be canonically sorted")
+    _validate_dependencies(manifest["dependencies"])
     _require_digest(manifest["manifest_sha256"], "manifest_sha256")
     if verify_integrity and canonical_sha256(_manifest_payload(manifest)) != manifest["manifest_sha256"]:
         raise CandidateManifestError("Candidate manifest integrity mismatch")
@@ -122,8 +131,15 @@ def create_candidate_manifest(
     input_fingerprint: str,
     dependencies: list[dict],
 ) -> dict:
+    if not isinstance(dependencies, list):
+        raise CandidateManifestError("dependencies must be a list")
+    if len(dependencies) > MAX_DEPENDENCIES:
+        raise CandidateManifestError(
+            f"dependencies list exceeds limit of {MAX_DEPENDENCIES}"
+        )
     normalized = [_validate_dependency(item) for item in dependencies]
     normalized.sort(key=lambda d: (d["kind"], d["identity"]))
+    normalized = _validate_dependencies(normalized)
     payload = {
         "schema_id": SCHEMA_ID,
         "candidate_id": _require_text(candidate_id, "candidate_id"),
@@ -155,8 +171,12 @@ def evaluate_evidence_reuse(
     try:
         recorded = validate_candidate_manifest(recorded_manifest)
         current = validate_candidate_manifest(current_manifest)
-    except (CandidateManifestError, TypeError):
-        return {"status": "UNKNOWN", "reason": "MANIFEST_INVALID_OR_UNVERIFIABLE"}
+    except (CandidateManifestError, TypeError) as exc:
+        return {
+            "status": "UNKNOWN",
+            "reason": "MANIFEST_INVALID_OR_UNVERIFIABLE",
+            "details": str(exc),
+        }
 
     if recorded["candidate_id"] != current["candidate_id"]:
         return {"status": "UNKNOWN", "reason": "CANDIDATE_IDENTITY_MISMATCH"}

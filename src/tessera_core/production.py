@@ -18,6 +18,11 @@ from tessera_core.assurance import (
     verify_evidence_record,
     verify_structural_results,
 )
+from tessera_core.candidate_manifest import (
+    CandidateManifestError,
+    validate_candidate_manifest,
+)
+from tessera_core.candidate_manifest_lifecycle import CandidateManifestLifecycle
 from tessera_core.workflow import ExecutionLedger, SQLiteWorkflowCache, TaskDef, WorkflowEngine
 
 
@@ -155,6 +160,7 @@ class TrussProductionWorkflow:
         self.project_id = project_id
         self.branch = branch
         self.cal_gate = cal_gate
+        self.manifest_lifecycle = CandidateManifestLifecycle(version_store.db)
         self.engine = WorkflowEngine(
             ledger=ExecutionLedger(connection=version_store.db),
             cache_backend=SQLiteWorkflowCache(version_store.db),
@@ -352,6 +358,11 @@ class TrussProductionWorkflow:
             rules_fingerprint=rules_fp,
             result_fingerprint=result_fp,
         )
+        if self._active_candidate_manifest is not None:
+            self.manifest_lifecycle.bind_execution(
+                execution_id, self._active_candidate_manifest
+            )
+        provenance = self.manifest_lifecycle.recorded_manifest(execution_id)
         self.store.attach_evidence(
             execution_id, f"EVIDENCE-{run_id}", record["integrity_sha256"]
         )
@@ -362,6 +373,8 @@ class TrussProductionWorkflow:
             "execution_status": self.store.execution_status(
                 execution_id, branch=self.branch
             )["status"],
+            "candidate_provenance_status": provenance["status"],
+            "candidate_manifest_sha256": provenance.get("manifest_sha256"),
         }
 
     def _make_report(self, context):
@@ -382,6 +395,7 @@ class TrussProductionWorkflow:
             "cal_ledger_valid": cal.get("cal_ledger_valid"),
             "cal_closure_valid": cal.get("cal_closure_valid"),
             "evidence_status": "EVIDENCE_VALID",
+            "candidate_provenance_status": evidence["candidate_provenance_status"],
             "approval_status": "AWAITING_ENGINEER",
             "release_status": "READY_FOR_ENGINEER_REVIEW",
             "quantity_summary": {
@@ -393,7 +407,7 @@ class TrussProductionWorkflow:
             "quantity_exclusions": quantities["exclusions"],
         }
 
-    def run(self, revision_id, run_id):
+    def run(self, revision_id, run_id, *, candidate_manifest=None):
         revision = self.store.get_revision(revision_id)
         if revision["project_id"] != self.project_id:
             raise ValueError("Revision belongs to another project")
@@ -411,6 +425,33 @@ class TrussProductionWorkflow:
             load_case = objects["LOAD-CASE-01"]["payload"]
         except (KeyError, TypeError) as exc:
             raise ValueError("Project snapshot is missing required structural inputs") from exc
+        self._active_candidate_manifest = None
+        if candidate_manifest is not None:
+            try:
+                candidate_manifest = validate_candidate_manifest(candidate_manifest)
+            except (CandidateManifestError, TypeError) as exc:
+                raise ValueError("Candidate manifest is invalid") from exc
+            expected_input_fingerprint = stable_digest({
+                "structure": structure,
+                "load_case": load_case,
+            })
+            expected_bindings = {
+                "project_id": self.project_id,
+                "revision_id": revision_id,
+                "revision_fingerprint": revision["snapshot_fingerprint"],
+                "input_fingerprint": expected_input_fingerprint,
+            }
+            mismatches = [
+                key for key, value in expected_bindings.items()
+                if candidate_manifest[key] != value
+            ]
+            if mismatches:
+                raise ValueError(
+                    "Candidate manifest does not match selected M3 candidate: "
+                    + ", ".join(mismatches)
+                )
+            self._active_candidate_manifest = candidate_manifest
+
         self._active_revision_id = revision_id
         self._active_run_id = run_id
         self.engine.tasks["STRUCTURE_INPUT"].static_inputs = deepcopy(structure)
@@ -428,6 +469,23 @@ class TrussProductionWorkflow:
             {"revision_id": revision_id, "run_id": run_id}
             if self.cal_gate is not None else {}
         )
+        # The manifest hash participates in every task cache key. A changed
+        # solver/ruleset/dependency closure therefore invalidates all outputs,
+        # not merely the final evidence/report nodes.
+        manifest_hash = (
+            self._active_candidate_manifest["manifest_sha256"]
+            if self._active_candidate_manifest is not None else None
+        )
+        for task_id, task in self.engine.tasks.items():
+            # These two nodes are the literal project inputs. Do not inject
+            # provenance metadata into their payloads because their validators
+            # intentionally require exact engineering input fields.
+            if task_id in {"STRUCTURE_INPUT", "LOAD_INPUT"}:
+                continue
+            task.static_inputs = {
+                **task.static_inputs,
+                "_candidate_manifest_sha256": manifest_hash,
+            }
         states = self.engine.run(run_id, revision_id=revision_id)
         report = self.engine.tasks["REPORT"].output if states.get("REPORT") == "SUCCEEDED" else None
         failures = self.engine.ledger.db.execute(
