@@ -1,4 +1,5 @@
 import copy
+import sqlite3
 
 import pytest
 
@@ -263,3 +264,118 @@ def test_m3_rejects_candidate_manifest_with_wrong_input_fingerprint_before_execu
         )
     assert workflow.call_counts["solver"] == 0
     assert store.db.execute("SELECT COUNT(*) FROM executions").fetchone()[0] == 0
+
+
+def test_m3_persists_envelope_and_candidate_binding_receipt_across_restart(tmp_path):
+    database = tmp_path / "m3-envelope-binding.sqlite"
+    store = ProjectVersionStore(str(database))
+    snapshot = make_truss_snapshot()
+    revision = store.create_project("M3-ENVELOPE", snapshot)
+    manifest = _m3_candidate_manifest(
+        store, "M3-ENVELOPE", revision, snapshot, "a" * 64
+    )
+    workflow = TrussProductionWorkflow(store, "M3-ENVELOPE")
+    result = workflow.run(
+        revision, "M3-ENVELOPE-001", candidate_manifest=manifest
+    )
+    report = result["report"]
+    assert report is not None
+    assert report["candidate_provenance_status"] == "BOUND"
+    assert report["candidate_binding_status"] == "BOUND"
+    assert report["execution_envelope_sha256"]
+    assert report["candidate_binding_sha256"]
+
+    execution_id = report["execution_id"]
+    envelope = store.get_execution_envelope(execution_id)
+    assert envelope["execution_id"] == execution_id
+    assert envelope["revision_id"] == revision
+    assert envelope["input_hash"] == stable_digest({
+        "structure": snapshot["objects"]["TRUSS-STRUCTURE"]["payload"],
+        "load_case": snapshot["objects"]["LOAD-CASE-01"]["payload"],
+    })
+    lifecycle = CandidateManifestLifecycle(store.db)
+    receipt = lifecycle.recorded_execution_candidate_binding(execution_id, envelope)
+    assert receipt["status"] == "BOUND"
+    assert receipt["receipt"]["candidate_manifest_sha256"] == manifest["manifest_sha256"]
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        store.db.execute(
+            "UPDATE execution_candidate_binding_receipts SET binding_sha256=? WHERE execution_id=?",
+            ("0" * 64, execution_id),
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        store.db.execute(
+            "DELETE FROM execution_candidate_binding_receipts WHERE execution_id=?",
+            (execution_id,),
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        store.db.execute(
+            "DELETE FROM execution_envelopes WHERE execution_id=?",
+            (execution_id,),
+        )
+    store.close()
+
+    reopened = ProjectVersionStore(str(database))
+    reopened_lifecycle = CandidateManifestLifecycle(reopened.db)
+    restored_envelope = reopened.get_execution_envelope(execution_id)
+    restored_receipt = reopened_lifecycle.recorded_execution_candidate_binding(
+        execution_id, restored_envelope
+    )
+    assert restored_envelope == envelope
+    assert restored_receipt["status"] == "BOUND"
+    assert restored_receipt["receipt"]["binding_sha256"] == report["candidate_binding_sha256"]
+    reopened.close()
+
+
+def test_verify_correct_reverify_creates_new_bound_evidence_without_reusing_old_pass():
+    store = ProjectVersionStore()
+    first_snapshot = make_truss_snapshot()
+    first_revision = store.create_project("M3-REVERIFY", first_snapshot)
+    workflow = TrussProductionWorkflow(store, "M3-REVERIFY")
+    lifecycle = CandidateManifestLifecycle(store.db)
+
+    first_manifest = _m3_candidate_manifest(
+        store, "M3-REVERIFY", first_revision, first_snapshot, "a" * 64
+    )
+    first = workflow.run(
+        first_revision, "M3-REVERIFY-001", candidate_manifest=first_manifest
+    )
+    first_execution = first["report"]["execution_id"]
+    assert first["report"]["candidate_binding_status"] == "BOUND"
+    assert lifecycle.evaluate_reuse(first_execution, first_manifest)["status"] == "VALID"
+
+    corrected_snapshot = copy.deepcopy(first_snapshot)
+    corrected_snapshot["objects"]["LOAD-CASE-01"]["payload"]["load_N"] = 125_000.0
+    corrected_revision = store.commit_snapshot(
+        "M3-REVERIFY", corrected_snapshot,
+        expected_head_revision_id=first_revision,
+        message="Correct apex load candidate",
+    )
+    corrected_manifest = _m3_candidate_manifest(
+        store, "M3-REVERIFY", corrected_revision, corrected_snapshot, "a" * 64
+    )
+    assert lifecycle.evaluate_reuse(first_execution, corrected_manifest)["status"] == "STALE"
+
+    corrected = workflow.run(
+        corrected_revision, "M3-REVERIFY-002",
+        candidate_manifest=corrected_manifest,
+    )
+    corrected_execution = corrected["report"]["execution_id"]
+    assert corrected["report"]["candidate_binding_status"] == "BOUND"
+    assert corrected_execution != first_execution
+    assert lifecycle.evaluate_reuse(corrected_execution, corrected_manifest)["status"] == "VALID"
+
+    old_envelope = store.get_execution_envelope(first_execution)
+    new_envelope = store.get_execution_envelope(corrected_execution)
+    old_receipt = lifecycle.recorded_execution_candidate_binding(
+        first_execution, old_envelope
+    )
+    new_receipt = lifecycle.recorded_execution_candidate_binding(
+        corrected_execution, new_envelope
+    )
+    assert old_receipt["status"] == "BOUND"
+    assert new_receipt["status"] == "BOUND"
+    assert old_receipt["receipt"]["candidate_manifest_sha256"] != (
+        new_receipt["receipt"]["candidate_manifest_sha256"]
+    )
+    assert store.execution_status(first_execution)["status"] == "STALE"
+    assert store.execution_status(corrected_execution)["status"] == "CURRENT"

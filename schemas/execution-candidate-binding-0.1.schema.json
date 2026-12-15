@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tessera.dev/schemas/execution-candidate-binding-0.1.schema.json",
+  "title": "Tessera Execution Candidate Binding 0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "execution_id",
+    "execution_envelope_sha256",
+    "project_id",
+    "revision_id",
+    "revision_fingerprint",
+    "candidate_manifest_sha256",
+    "binding_sha256"
+  ],
+  "properties": {
+    "schema": {
+      "const": "TESSERA-EXECUTION-CANDIDATE-BINDING-0.1"
+    },
+    "execution_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "execution_envelope_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revision_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revision_fingerprint": {
+      "$ref": "#/$defs/sha256"
+    },
+    "candidate_manifest_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "binding_sha256": {
+      "$ref": "#/$defs/sha256"
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}
