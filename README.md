@@ -34,9 +34,9 @@ CAL outcomes are **PASS / FAIL / ABSTAIN**. A passing numerical comparison is li
 
 ## Repository status
 
-This is an actively developed prototype, not a production engineering platform. The default branch contains the Python package baseline, structural solver adapters, tests and architecture records. The current work is consolidating the canonical workflow runtime, immutable execution/candidate manifests, evidence binding, structural node contracts, CAL integration and bounded engineering examples.
+This is an actively developed prototype, not a production engineering platform. The default branch contains the Python package baseline, structural solver adapters, tests and architecture records. It now also includes the merged CandidateManifest / immutable execution-binding stack (PRs #70–#72) and the isolated 1D axial-bar r-adaptivity / CRE research benchmark (PR #73).
 
-There are substantial open pull requests. They are not part of `main` unless and until merged. In particular, the current integration/review queue includes the canonical graph and project-bound workflow work (#60–#67), adversarial M3 hardening and candidate/execution binding (#68, #70–#72), and a separate 1D r-adaptivity/CRE research benchmark (#73). Treat each branch as work under review, not as a released capability.
+The current open integration/review queue includes the canonical graph and project-bound workflow stack (#60–#64), universal node contract and unit-aware execution-envelope stack (#65–#67), and adversarial M3 hardening (#68). These PRs are still under review; do not treat their branches as released capabilities. PRs #70–#73 are already merged into `main` and must not be re-implemented as parallel work.
 
 **Current limitations**
 - No production-ready multi-user workspace, dashboard, visual node editor or 3D/PDF review interface is delivered by this repository baseline.
