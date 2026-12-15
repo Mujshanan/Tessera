@@ -100,3 +100,8 @@ a prototype, not an OS sandbox or remote attestation system. The report still
 requires engineer approval.
 
 See [the CAL structural integration contract](docs/architecture/CAL_STRUCTURAL_INTEGRATION_0_1.md).
+
+
+## Development workspace
+
+See [development/README.md](development/README.md) for the dated roadmap, GitHub task index and existing-work reconciliation register.
