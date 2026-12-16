@@ -13,13 +13,13 @@ dependencies = [
   "numpy>=1.26,<3",
   "scipy>=1.11,<2",
   "openseespy==3.8.0.0",
-  "pydantic>=2.7,<3",
+  "pydantic>=2,<3",
 ]
 
 [project.optional-dependencies]
 test = ["pytest>=8,<10"]
 ifc = ["ifcopenshell>=0.8,<0.9"]
-cal = ["cal-certified-automation-loop @ git+https://github.com/Mujshanan/MovingSpace.git@466d234358b5191636ee3a7625cbd2ec0891e88b"]
+cal = ["movingspace @ git+https://github.com/Mujshanan/MovingSpace.git@d18f388ba643e7bc58a5b1b186c6b23bff662df2"]
 
 [tool.setuptools]
 package-dir = {"" = "src"}

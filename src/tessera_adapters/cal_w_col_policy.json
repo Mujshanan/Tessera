@@ -1,0 +1,27 @@
+{
+  "schema": "TESSERA-CAL-W-COL-POLICY-0.1",
+  "operation": "steel.w_col.aisc360.e3.evaluate",
+  "scope": "execute",
+  "principal_role": "host_configured_service_principal",
+  "verifier": "tessera.w-col-aisc360-e3-independent",
+  "engineering_scope": {
+    "template_id": "w_col_aisc360_braced",
+    "template_version": "ghrs-scale.template.v0.1",
+    "design_clause": "AISC360-22:E3",
+    "method": ["LRFD", "ASD"],
+    "member_action": "axial_compression_only"
+  },
+  "pass_condition": "CAL independently verifies the result manifest, exact input binding, AISC E3 available strength, demand enclosure, DCR enclosure, Lipschitz constant, production diagnostics, and a PASS engineering verdict.",
+  "fail_condition": "CAL independently verifies a FAIL engineering verdict from the entire enclosed demand interval exceeding available strength.",
+  "abstain_condition": "Malformed or unsupported inputs, failed independent verification, unresolved demand interval crossing, missing provenance confirmations, unavailable verifier, or invalid ledger closure.",
+  "release_policy": "CAL PASS is necessary but not sufficient for artifact certification; explicit pilot approval is separately required. Professional approval remains pending.",
+  "limitations": [
+    "No combined axial-flexure design.",
+    "No local slender-element reductions.",
+    "No connection design.",
+    "No global/system stability or second-order analysis.",
+    "No bracing design.",
+    "No load-combination generation.",
+    "Software verification is not physical validation, project code compliance, or engineer-of-record approval."
+  ]
+}

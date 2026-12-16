@@ -1,7 +1,7 @@
 {
   "schema": "TESSERA-CAL-STRUCTURAL-INTEGRATION-0.1",
   "cal_distribution": "cal-certified-automation-loop",
-  "cal_commit": "466d234358b5191636ee3a7625cbd2ec0891e88b",
+  "cal_commit": "32717dd71419ac0883373ba0a9ed4c4fca638fb1",
   "tessera_adapter": "tessera_adapters.cal_engine.CALStructuralGate",
   "ledger": "separate SQLite EvidenceLedger",
   "artifact_roles": [
