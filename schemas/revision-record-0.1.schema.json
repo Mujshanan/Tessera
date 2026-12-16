@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tessera:schema:revision-record:0.1",
+  "title": "Tessera Immutable Revision Record 0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revision_id", "sequence", "parent_revision_id", "state_sha256", "previous_revision_sha256", "revision_sha256"],
+  "properties": {
+    "revision_id": { "type": "string", "format": "uuid" },
+    "sequence": { "type": "integer", "minimum": 1 },
+    "parent_revision_id": { "type": ["string", "null"], "format": "uuid" },
+    "state_sha256": { "$ref": "#/$defs/sha256" },
+    "previous_revision_sha256": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
+    "revision_sha256": { "$ref": "#/$defs/sha256" }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  }
+}
