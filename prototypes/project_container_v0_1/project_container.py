@@ -14,11 +14,10 @@ import uuid
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from .format_validation import (
-    ProjectFormatError as StrictProjectFormatError,
-    strict_json_loads,
-    validate_project_export,
-)
+try:  # Package import in tests; direct-module import in the prototype CLI.
+    from .format_validation import strict_json_loads, validate_project_export
+except ImportError:  # pragma: no cover - exercised by the documented CLI entrypoint
+    from format_validation import strict_json_loads, validate_project_export
 
 FORMAT = "tessera-project"
 FORMAT_VERSION = 1
