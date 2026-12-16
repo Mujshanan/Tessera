@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tessera:schema:project-manifest:0.1",
+  "title": "Tessera Project Manifest 0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "format_version", "schema_version", "project_id", "name"],
+  "properties": {
+    "format": { "const": "tessera-project" },
+    "format_version": { "const": 1 },
+    "schema_version": { "const": 1 },
+    "project_id": { "type": "string", "format": "uuid" },
+    "name": { "type": "string", "minLength": 1, "pattern": "\\S" }
+  }
+}
