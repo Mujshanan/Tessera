@@ -13,8 +13,8 @@ import uuid
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-_REVISION_DOMAIN = b"TESSERA:REVISION:0.1\\x00"
-_ENVELOPE_DOMAIN = b"TESSERA:EXECUTION-ENVELOPE:0.1\\x00"
+_REVISION_DOMAIN = b"TESSERA:REVISION:0.1:"
+_ENVELOPE_DOMAIN = b"TESSERA:EXECUTION-ENVELOPE:0.1:"
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _REVISION_KEYS = {"revision_id", "sequence", "parent_revision_id", "state_sha256", "previous_revision_sha256", "revision_sha256"}
 
