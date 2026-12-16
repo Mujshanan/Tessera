@@ -14,6 +14,12 @@ import uuid
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from .format_validation import (
+    ProjectFormatError as StrictProjectFormatError,
+    strict_json_loads,
+    validate_project_export,
+)
+
 FORMAT = "tessera-project"
 FORMAT_VERSION = 1
 SCHEMA_VERSION = 1
@@ -268,8 +274,9 @@ def import_directory(source: str | Path, project_file: str | Path) -> Path:
         raise ProjectFormatError("target filename must end in .tessera")
     if target.exists():
         raise FileExistsError(target)
-    project = json.loads((root / "project.json").read_text("utf-8"))
-    lock = json.loads((root / "manifest.lock").read_text("utf-8"))
+    project = strict_json_loads((root / "project.json").read_bytes())
+    lock = strict_json_loads((root / "manifest.lock").read_bytes())
+    validate_project_export(project, lock)
     if (
         project.get("format") != FORMAT
         or project.get("format_version") != FORMAT_VERSION
