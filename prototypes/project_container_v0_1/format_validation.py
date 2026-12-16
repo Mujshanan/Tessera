@@ -117,7 +117,7 @@ def validate_project_lockfile(value: Any) -> dict[str, Any]:
         parsed = PurePosixPath(artifact_path)
         if (
             parsed.is_absolute()
-            or "\\\\" in artifact_path
+            or "\\" in artifact_path
             or any(part in ("", ".", "..") for part in parsed.parts)
             or ":" in parsed.parts[0]
             or parsed.as_posix() != artifact_path
