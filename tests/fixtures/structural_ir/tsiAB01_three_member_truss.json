@@ -1,0 +1,38 @@
+{
+  "schema": "TESSERA-STRUCTURAL-IR-0.1",
+  "model_id": "TSIAB-01-TRUSS-001",
+  "project_id": "TSIAB-01",
+  "revision_id": "REV-001",
+  "model_type": "PLANAR_TRUSS",
+  "coordinate_system": "GLOBAL_CARTESIAN",
+  "units": "SI",
+  "nodes": [
+    {"id": "N1", "x_m": 0.0, "y_m": 0.0},
+    {"id": "N2", "x_m": 4.0, "y_m": 0.0},
+    {"id": "N3", "x_m": 2.0, "y_m": 3.0}
+  ],
+  "materials": [
+    {"id": "STEEL-S355", "elastic_modulus_pa": 200000000000.0, "density_kg_m3": 7850.0}
+  ],
+  "sections": [
+    {"id": "SHS-100", "area_m2": 0.001}
+  ],
+  "members": [
+    {"id": "M1", "node_i": "N1", "node_j": "N2", "material_id": "STEEL-S355", "section_id": "SHS-100"},
+    {"id": "M2", "node_i": "N1", "node_j": "N3", "material_id": "STEEL-S355", "section_id": "SHS-100"},
+    {"id": "M3", "node_i": "N2", "node_j": "N3", "material_id": "STEEL-S355", "section_id": "SHS-100"}
+  ],
+  "supports": [
+    {"node_id": "N1", "fix_x": true, "fix_y": true},
+    {"node_id": "N2", "fix_x": false, "fix_y": true}
+  ],
+  "load_cases": [
+    {
+      "id": "LC-01",
+      "name": "Apex vertical load",
+      "nodal_loads": [
+        {"node_id": "N3", "fx_n": 0.0, "fy_n": -100000.0}
+      ]
+    }
+  ]
+}
