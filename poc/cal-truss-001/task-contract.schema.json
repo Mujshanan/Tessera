@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tessera.local/schemas/cal-task-contract-1.0.0.json",
+  "title": "CAL atomic task contract",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_id",
+    "task_type",
+    "inputs",
+    "outputs",
+    "preconditions",
+    "authorized_executor",
+    "verification_obligations",
+    "failure_policy",
+    "versions"
+  ],
+  "properties": {
+    "task_id": { "type": "string", "minLength": 1 },
+    "task_type": {
+      "enum": [
+        "deterministic",
+        "pattern_recognition",
+        "representation_selection",
+        "human_judgment"
+      ]
+    },
+    "inputs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/evidenceReference" }
+    },
+    "outputs": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "preconditions": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "authorized_executor": { "type": "string", "minLength": 1 },
+    "verification_obligations": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "failure_policy": {
+      "enum": ["reject", "abstain", "human_review"]
+    },
+    "versions": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "human_decision_required": { "type": "boolean", "default": false }
+  },
+  "$defs": {
+    "evidenceReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["evidence_id", "sha256"],
+      "properties": {
+        "evidence_id": { "type": "string", "minLength": 1 },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "media_type": { "type": "string" },
+        "uri": { "type": "string" }
+      }
+    }
+  }
+}
