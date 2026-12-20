@@ -163,3 +163,53 @@ def test_unsupported_certificate_schema_abstains():
     result = verify_cot02_certificate(model, problem, certificate)
     assert result["status"] == "ABSTAIN"
     assert result["reason"] == "CERTIFICATE_SCHEMA_UNSUPPORTED"
+
+
+def test_non_scaling_design_changes_force_fail_closed_abstention():
+    source = adapter(100_000.0)
+    source_problem = COT02Problem(revision_id="COT02-NONSCALING-SOURCE")
+    certificate, verification = solve_cot02_compliance_sizing(source, source_problem)
+    assert verification["status"] == "PASS"
+
+    gamma = 1.25
+    target_problem = COT02Problem(
+        area_min_m2=gamma * source_problem.area_min_m2,
+        area_max_m2=gamma * source_problem.area_max_m2,
+        max_vertical_displacement_m=source_problem.max_vertical_displacement_m,
+        revision_id="COT02-NONSCALING-TARGET",
+    )
+    target = adapter(125_000.0)
+
+    changed_geometry = deepcopy(target)
+    changed_geometry["nodes"][3] = (2.1, 3.0)
+    changed_material = deepcopy(target)
+    changed_material["E"] *= 1.05
+    changed_load_application = deepcopy(target)
+    changed_load_application["load_node"] = 2
+
+    changed_displacement_limit = COT02Problem(
+        area_min_m2=target_problem.area_min_m2,
+        area_max_m2=target_problem.area_max_m2,
+        max_vertical_displacement_m=1.1 * target_problem.max_vertical_displacement_m,
+        revision_id="COT02-NONSCALING-TARGET",
+    )
+    changed_area_bounds = COT02Problem(
+        area_min_m2=target_problem.area_min_m2,
+        area_max_m2=1.01 * target_problem.area_max_m2,
+        max_vertical_displacement_m=target_problem.max_vertical_displacement_m,
+        revision_id="COT02-NONSCALING-TARGET",
+    )
+
+    cases = [
+        (changed_geometry, target_problem),
+        (changed_material, target_problem),
+        (changed_load_application, target_problem),
+        (target, changed_displacement_limit),
+        (target, changed_area_bounds),
+    ]
+    for changed_model, changed_problem in cases:
+        transported, result = transport_load_scale(
+            source, source_problem, certificate, changed_model, changed_problem
+        )
+        assert transported is None
+        assert result["status"] == "ABSTAIN"
