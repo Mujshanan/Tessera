@@ -155,6 +155,10 @@ def verify_cot02_certificate(
     """Independently check primal/dual KKT evidence; never trusts solver flags."""
     try:
         problem.validate()
+        if certificate.get("schema") != "tessera.cot02.compliance-kkt.v1":
+            return {"status": "ABSTAIN", "reason": "CERTIFICATE_SCHEMA_UNSUPPORTED"}
+        if certificate.get("proof_basis") != "CONVEX_COMPLIANCE_KKT":
+            return {"status": "ABSTAIN", "reason": "PROOF_BASIS_UNSUPPORTED"}
         if certificate.get("binding_sha256") != _problem_binding(model, problem):
             return {"status": "ABSTAIN", "reason": "TARGET_BINDING_MISMATCH"}
         if certificate.get("target_revision") != problem.revision_id:
@@ -208,7 +212,7 @@ def verify_cot02_certificate(
             "complementarity_residual": complementarity,
             "minimum_reduced_stiffness_eigenvalue": state["eig_min"],
         }
-    except (KeyError, TypeError, ValueError, OverflowError, np.linalg.LinAlgError):
+    except (KeyError, IndexError, TypeError, ValueError, OverflowError, np.linalg.LinAlgError):
         return {"status": "ABSTAIN", "reason": "CERTIFICATE_OR_MODEL_INCOMPLETE"}
 
 
