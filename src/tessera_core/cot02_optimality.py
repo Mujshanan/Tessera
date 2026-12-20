@@ -26,6 +26,7 @@ class COT02Problem:
     area_max_m2: float = 3.0e-3
     max_vertical_displacement_m: float = 1.0e-3
     tolerance: float = 2.0e-7
+    revision_id: str = "COT02-R0"
 
     def validate(self) -> None:
         values = (
@@ -36,6 +37,8 @@ class COT02Problem:
         )
         if not all(math.isfinite(v) and v > 0.0 for v in values):
             raise ValueError("COT02_PROBLEM_VALUES_MUST_BE_POSITIVE_FINITE")
+        if not isinstance(self.revision_id, str) or not self.revision_id.strip():
+            raise ValueError("COT02_REVISION_ID_REQUIRED")
         if self.area_min_m2 >= self.area_max_m2:
             raise ValueError("COT02_AREA_BOUNDS_INVALID")
 
@@ -127,6 +130,13 @@ def _assemble(model: dict[str, Any], areas: np.ndarray):
     }
 
 
+VERIFIER_IDENTITY = "tessera.cot02-optimality-verifier.v1"
+
+
+def _candidate_binding(areas: list[float]) -> str:
+    return _sha256({"areas_m2": [float(x) for x in areas]})
+
+
 def _problem_binding(model: dict[str, Any], problem: COT02Problem) -> str:
     return _sha256({
         "geometry": _geometry_payload(model),
@@ -145,7 +155,13 @@ def verify_cot02_certificate(
         problem.validate()
         if certificate.get("binding_sha256") != _problem_binding(model, problem):
             return {"status": "ABSTAIN", "reason": "TARGET_BINDING_MISMATCH"}
+        if certificate.get("target_revision") != problem.revision_id:
+            return {"status": "ABSTAIN", "reason": "TARGET_REVISION_MISMATCH"}
+        if certificate.get("verifier_identity") != VERIFIER_IDENTITY:
+            return {"status": "ABSTAIN", "reason": "VERIFIER_IDENTITY_MISMATCH"}
         areas = np.asarray(certificate["areas_m2"], dtype=float)
+        if certificate.get("candidate_sha256") != _candidate_binding(areas.tolist()):
+            return {"status": "ABSTAIN", "reason": "CANDIDATE_BINDING_MISMATCH"}
         if areas.shape != (len(model["members"]),):
             return {"status": "FAIL", "reason": "AREA_VECTOR_LENGTH_MISMATCH"}
         if np.any(areas <= problem.area_min_m2) or np.any(areas >= problem.area_max_m2):
@@ -243,7 +259,10 @@ def solve_cot02_compliance_sizing(
     objective_value = float(state["lengths"] @ areas)
     certificate = {
         "schema": "tessera.cot02.compliance-kkt.v1",
+        "target_revision": cfg.revision_id,
+        "verifier_identity": VERIFIER_IDENTITY,
         "areas_m2": [float(x) for x in areas],
+        "candidate_sha256": _candidate_binding(areas.tolist()),
         "objective_m3": objective_value,
         "compliance_Nm": state["compliance"],
         "compliance_multiplier": multiplier,
@@ -302,6 +321,9 @@ def transport_load_scale(
             "compliance_Nm": gamma * float(source_certificate["compliance_Nm"]),
             "compliance_multiplier": float(source_certificate["compliance_multiplier"]),
             "binding_sha256": _problem_binding(target_model, target_problem),
+            "target_revision": target_problem.revision_id,
+            "candidate_sha256": _candidate_binding(areas),
+            "verifier_identity": VERIFIER_IDENTITY,
             "transport": {
                 "kind": "POSITIVE_LOAD_AND_AREA_SCALE",
                 "gamma": gamma,
