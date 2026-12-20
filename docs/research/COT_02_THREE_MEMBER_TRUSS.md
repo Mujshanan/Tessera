@@ -164,3 +164,18 @@ The first timing field for M0/M1 includes the solver's mandatory initial verific
 The tests assert PASS for all four methods, zero target optimizer calls for M2/M3, one target optimizer call for M0/M1, and objective agreement. They intentionally do not assert wall-clock speed or a speedup factor. The benchmark's M2/M3 advantage is currently a reduction in target optimizer calls, not yet an established end-to-end runtime advantage.
 
 **Scope warning:** this is an exact one-parameter scaling family. It does not show that arbitrary geometry, material, topology, load-pattern, constraint or code changes admit a sensitivity or certificate transport map. Those cases must recompute, use another separately proved transformation, or ABSTAIN.
+
+
+## 9. Repeated timing and non-scaling rejection
+
+`run_cot02_repeated_benchmark` runs the complete M0-M3 experiment repeatedly, discards optional warmups, retains raw samples, and reports median, sample standard deviation, minimum and maximum for:
+- candidate generation / transformation plus initial verification;
+- repeated independent verification;
+- provenance-digest construction;
+- total target recovery cost (the sum of the preceding three measured stages).
+
+The source solve is reported separately in each raw sample. M0/M1 candidate-stage timing includes the solver's mandatory initial verification, so it is not pure optimizer time. Compare total recovery cost rather than optimizer time alone. Timing remains descriptive and environment-dependent; no CI speed threshold is asserted.
+
+Negative transfer tests now change geometry, elastic modulus, load application node, displacement limit, and target area bounds independently. Every case must return ABSTAIN. This is an explicit boundary test: the proved map is only positive scalar load/area scaling with fixed geometry, material, supports, displacement limit and proportionally scaled area bounds. It does not license reuse across general design changes.
+
+No repeated timing numbers are claimed from this commit: the code and tests are committed, but CI execution is required for correctness, and an actual benchmark run is required before reporting measured medians or speedups.
