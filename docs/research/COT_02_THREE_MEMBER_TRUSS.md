@@ -79,3 +79,54 @@ A local KKT residual, optimizer success flag, repeatability, or agreement betwee
 ## 6. Non-claims
 
 This benchmark does not establish code compliance, member buckling resistance, connection adequacy, structural reliability, physical model validity, or a general result for redundant trusses. It is a narrow research benchmark built on the existing Tessera numerical fixture.
+
+
+## 7. Implemented convex optimality sub-benchmark
+
+The implementation adds a deliberately narrower optimization problem to avoid treating the existing SLSQP stress/displacement sizing problem as globally certified:
+
+\[
+\min_{A}\;J(A)=\sum_i L_iA_i
+\quad\text{s.t.}\quad
+c(A)=F^TK(A)^{-1}F\leq P\,\bar\delta,
+\quad \underline A_i<A_i<\overline A_i.
+\]
+
+Here \(P>0\) is the single downward point-load magnitude and \(\bar\delta\) is the permitted downward displacement at the loaded node. Since \(c(A)=P|u_y|\), the compliance constraint is equivalent to that displacement limit for this single-load fixture.
+
+For fixed linear truss geometry and supports,
+\[
+K(A)=\sum_i A_iK_i,\qquad K_i\succeq0.
+\]
+On the domain where \(K(A)\succ0\), the function \(F^TK(A)^{-1}F\) is convex in \(A\). The objective is linear and the area bounds are convex. Thus a feasible primal/dual KKT witness is sufficient for **global** optimality in this restricted problem. It does not establish uniqueness.
+
+The independent verifier reassembles the stiffness matrix, solves equilibrium, and checks:
+- positive definiteness of the reduced stiffness;
+- equilibrium residual and compliance feasibility;
+- nonnegative compliance multiplier;
+- KKT stationarity and complementarity;
+- exact binding to geometry/material/supports, target load and problem limits;
+- strict interior area bounds (active-bound multipliers are not yet implemented).
+
+The optimizer is only a candidate generator. Its success flag is not part of the proof. The checker returns PASS only when the independently recomputed conditions hold; binding gaps cause ABSTAIN.
+
+### Exact positive load/area scaling
+
+For \(\gamma>0\), let \(F'=\gamma F\), \(A'=\gamma A\), and scale both area bounds by \(\gamma\), while retaining the same geometry, material, supports and displacement limit. Then:
+\[
+K(A')=\gamma K(A),\quad u'=u,\quad c(A')=\gamma c(A),\quad
+J(A')=\gamma J(A).
+\]
+The compliance limit also scales by \(\gamma\), because it is \(P'\bar\delta\). Moreover,
+\[
+\nabla_{A'}c'(A')=\nabla_Ac(A)
+\]
+at the mapped point, so the KKT compliance multiplier is **unchanged** (not divided by \(\gamma\)). This gives an exact certificate transport rule for this subproblem, subject to the stated parameter bindings.
+
+### Current code and tests
+
+- `src/tessera_core/cot02_optimality.py`: candidate generation, independent KKT verifier, source/target binding, and load/area scaling transport.
+- `tests/test_cot02_optimality.py`: baseline global-optimum witness, exact scaling transport, load/geometry/bound mismatch abstention, and dual-multiplier tampering rejection.
+- `tests/test_cot02_single_member_loss.py`: topology negative tests from the first COT-02 stage.
+
+This is a convex research sub-benchmark, not the full original sizing formulation. It omits stress constraints, code checks, buckling, nonlinear effects and active area-bound multipliers. The certificate proves optimality only for the declared volume/compliance problem.
