@@ -70,7 +70,7 @@ A local KKT residual, optimizer success flag, repeatability, or agreement betwee
 - [x] Reuse the existing canonical three-member fixture without changing its topology.
 - [ ] Baseline solver/reference agreement on the exact benchmark revision.
 - [x] Single-member-removal cases are classified as inadmissible mechanisms by negative tests.
-- [ ] Target-revision evidence binds model, load, constraints, solver and verifier identities.
+- [x] Target-revision evidence binds geometry/material/supports, load, constraints, candidate areas, and verifier identity; optimizer identity is recorded as provenance only.
 - [ ] A transformed candidate passes independent target FE and response checks.
 - [ ] A sound target global-optimality certificate is independently verified.
 - [ ] M0–M3 comparison measures end-to-end time and full solves avoided.
@@ -105,7 +105,7 @@ The independent verifier reassembles the stiffness matrix, solves equilibrium, a
 - equilibrium residual and compliance feasibility;
 - nonnegative compliance multiplier;
 - KKT stationarity and complementarity;
-- exact binding to geometry/material/supports, target load and problem limits;
+- exact binding to geometry/material/supports, target load, revision ID, problem limits, candidate-area hash and verifier identity;
 - strict interior area bounds (active-bound multipliers are not yet implemented).
 
 The optimizer is only a candidate generator. Its success flag is not part of the proof. The checker returns PASS only when the independently recomputed conditions hold; binding gaps cause ABSTAIN.
@@ -130,3 +130,10 @@ at the mapped point, so the KKT compliance multiplier is **unchanged** (not divi
 - `tests/test_cot02_single_member_loss.py`: topology negative tests from the first COT-02 stage.
 
 This is a convex research sub-benchmark, not the full original sizing formulation. It omits stress constraints, code checks, buckling, nonlinear effects and active area-bound multipliers. The certificate proves optimality only for the declared volume/compliance problem.
+
+
+### Revision and dependency binding
+
+The certificate carries a target revision identifier, a geometry/material/support fingerprint, the target load and problem-parameter digest, a candidate-area digest, and a fixed verifier-identity token. Tests corrupt each of these bindings and require ABSTAIN. The SLSQP optimizer is recorded for provenance but is not trusted by the proof checker and is not a logical dependency of the KKT optimality claim.
+
+The verifier token is a version identifier, not a cryptographic attestation of a deployed binary. Production CAL integration still needs an authenticated verifier artifact digest, source-complete dependency closure, and a revision-bound evidence envelope. Those are not claimed as completed by this research prototype.
