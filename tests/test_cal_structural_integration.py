@@ -1,4 +1,8 @@
+import base64
 import copy
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from cal import AuthorizationGrant, AuthorizationService, EvidenceLedger
 
@@ -6,6 +10,20 @@ from tessera_adapters.cal_engine import CALStructuralGate
 from tessera_core import production
 from tessera_core.production import TrussProductionWorkflow, make_truss_snapshot
 from tessera_core.versioning import ProjectVersionStore
+
+
+AUTHORITY_KEY = Ed25519PrivateKey.from_private_bytes(bytes(range(1, 33)))
+AUTHORITY_ID = "tessera-structural-test-authority"
+AUTHORITY_PUBLIC_KEYS = {
+    AUTHORITY_ID: AUTHORITY_KEY.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+}
+AUTHORITY_PRIVATE_KEY_B64 = base64.b64encode(
+    AUTHORITY_KEY.private_bytes(
+        serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption()
+    )
+).decode("ascii")
 
 
 def make_gate(path, *, authorized=True):
@@ -17,8 +35,12 @@ def make_gate(path, *, authorized=True):
             operations=frozenset({"structural.reconcile"}),
             scopes=frozenset({"execute"}),
         )
+    authorization = AuthorizationService(
+        grants, authority_id=AUTHORITY_ID, trusted_public_keys=AUTHORITY_PUBLIC_KEYS
+    )
     return CALStructuralGate(
-        path, authorization_service=AuthorizationService(grants), principal_id=principal
+        path, authorization_service=authorization, principal_id=principal,
+        authority_private_key_b64=AUTHORITY_PRIVATE_KEY_B64,
     )
 
 
