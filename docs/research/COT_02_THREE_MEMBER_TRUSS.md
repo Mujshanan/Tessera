@@ -137,3 +137,30 @@ This is a convex research sub-benchmark, not the full original sizing formulatio
 The certificate carries a target revision identifier, a geometry/material/support fingerprint (including member ordering because the area vector is positional), the target load and problem-parameter digest, a candidate-area digest, a supported schema/proof-basis identifier, and a fixed verifier-identity token. Tests corrupt each of these bindings and require ABSTAIN. The SLSQP optimizer is recorded for provenance but is not trusted by the proof checker and is not a logical dependency of the KKT optimality claim.
 
 The verifier token is a version identifier, not a cryptographic attestation of a deployed binary. Production CAL integration still needs an authenticated verifier artifact digest, source-complete dependency closure, and a revision-bound evidence envelope. Those are not claimed as completed by this research prototype.
+
+
+## 8. M0-M3 recovery comparison
+
+The next-stage benchmark is implemented in `src/tessera_core/cot02_recovery_benchmark.py`:
+
+| Method | Target optimizer calls | Recovery operation |
+|---|---:|---|
+| M0 — cold solve | 1 | Solve target from fixture initial areas |
+| M1 — warm start | 1 | Solve target from source optimum |
+| M2 — sensitivity candidate | 0 | Scale source areas, reconstruct target KKT evidence, independently verify |
+| M3 — certificate transport | 0 | Apply the declared exact transformation, then independently verify transported evidence |
+
+For all methods, the target has the same load-scaled area bounds and displacement limit. M2 deliberately reconstructs the target multiplier and target KKT envelope from target FE quantities; M3 transports the source multiplier and certificate through the proved scaling map. Both remain subject to the independent target verifier.
+
+The runner records:
+- source solve time;
+- target candidate-generation plus initial-verification time (or transformation plus initial verification);
+- a separate repeated independent-verification time;
+- provenance-digest construction time;
+- optimizer calls, target solves avoided, verification status and objective.
+
+The first timing field for M0/M1 includes the solver's mandatory initial verification and must not be misreported as pure optimizer time. These are single-run descriptive timings. A performance claim requires repeated runs, medians and dispersion, plus a consistent accounting of candidate, verification and provenance costs.
+
+The tests assert PASS for all four methods, zero target optimizer calls for M2/M3, one target optimizer call for M0/M1, and objective agreement. They intentionally do not assert wall-clock speed or a speedup factor. The benchmark's M2/M3 advantage is currently a reduction in target optimizer calls, not yet an established end-to-end runtime advantage.
+
+**Scope warning:** this is an exact one-parameter scaling family. It does not show that arbitrary geometry, material, topology, load-pattern, constraint or code changes admit a sensitivity or certificate transport map. Those cases must recompute, use another separately proved transformation, or ABSTAIN.
