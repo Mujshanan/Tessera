@@ -177,11 +177,14 @@ def closed_form_optimum(
         for length, area in zip(MEMBER_LENGTHS_M, areas, strict=True)
     )
     predicted_delta = displacement_from_areas(areas)
-    lower_bound = (
-        REFERENCE_VOLUME_M3
-        if delta >= REFERENCE_DISPLACEMENT_M
-        else REFERENCE_VOLUME_M3 * REFERENCE_DISPLACEMENT_M / delta
-    )
+    if delta >= REFERENCE_DISPLACEMENT_M:
+        lower_bound = REFERENCE_VOLUME_M3
+    elif delta >= FIRST_DIAGONAL_CAP_DISPLACEMENT_M:
+        lower_bound = REFERENCE_VOLUME_M3 * REFERENCE_DISPLACEMENT_M / delta
+    else:
+        # In the diagonal-cap regime the common-scaling Cauchy bound is
+        # no longer tight; the capped KKT value is the active lower bound.
+        lower_bound = volume
     gap = volume - lower_bound
 
     if delta < REFERENCE_DISPLACEMENT_M:
