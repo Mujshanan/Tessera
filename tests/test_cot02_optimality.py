@@ -1,0 +1,115 @@
+"""COT-02 convex optimality and exact parametric certificate transport tests."""
+from copy import deepcopy
+
+import pytest
+
+from tessera_adapters.opensees_truss import direct_stiffness
+from tessera_core.benchmarks import three_member_truss
+from tessera_core.cot02_optimality import (
+    COT02Problem,
+    solve_cot02_compliance_sizing,
+    transport_load_scale,
+    verify_cot02_certificate,
+)
+
+
+def adapter(load_n=100_000.0):
+    return three_member_truss(load_n).to_opensees_truss_adapter_dict()
+
+
+def with_candidate_areas(model, areas):
+    changed = deepcopy(model)
+    for member, area in zip(changed["members"], areas, strict=True):
+        member["area"] = float(area)
+    return changed
+
+
+def test_intact_model_has_independently_verified_global_optimum_certificate():
+    model = adapter()
+    problem = COT02Problem()
+    certificate, verification = solve_cot02_compliance_sizing(model, problem)
+
+    assert verification["status"] == "PASS"
+    assert verification["checks"]["primal_feasibility"]
+    assert verification["checks"]["equilibrium"]
+    assert verification["checks"]["stationarity"]
+    assert verification["checks"]["complementarity"]
+    assert verification["checks"]["minimum_eigenvalue_positive"]
+
+    candidate = with_candidate_areas(model, certificate["areas_m2"])
+    response = direct_stiffness(candidate, candidate["load_N"])
+    assert abs(response["displacements"][3][1]) <= problem.max_vertical_displacement_m * (1 + 1e-7)
+
+
+def test_positive_load_and_area_scaling_transports_global_optimum_certificate():
+    source = adapter(100_000.0)
+    source_problem = COT02Problem()
+    source_certificate, _ = solve_cot02_compliance_sizing(source, source_problem)
+
+    gamma = 1.25
+    target = adapter(125_000.0)
+    target_problem = COT02Problem(
+        area_min_m2=gamma * source_problem.area_min_m2,
+        area_max_m2=gamma * source_problem.area_max_m2,
+        max_vertical_displacement_m=source_problem.max_vertical_displacement_m,
+    )
+    transported, verification = transport_load_scale(
+        source, source_problem, source_certificate, target, target_problem
+    )
+
+    assert transported is not None
+    assert verification["status"] == "PASS"
+    assert transported["transport"]["gamma"] == pytest.approx(gamma)
+    assert transported["areas_m2"] == pytest.approx(
+        [gamma * area for area in source_certificate["areas_m2"]]
+    )
+
+    candidate = with_candidate_areas(target, transported["areas_m2"])
+    response = direct_stiffness(candidate, candidate["load_N"])
+    assert abs(response["displacements"][3][1]) <= target_problem.max_vertical_displacement_m * (1 + 1e-7)
+
+
+def test_load_change_without_transformation_invalidates_source_certificate():
+    source = adapter(100_000.0)
+    problem = COT02Problem()
+    certificate, _ = solve_cot02_compliance_sizing(source, problem)
+    changed_load = adapter(125_000.0)
+
+    result = verify_cot02_certificate(changed_load, problem, certificate)
+    assert result["status"] == "ABSTAIN"
+    assert result["reason"] == "TARGET_BINDING_MISMATCH"
+
+
+def test_changed_geometry_or_unscaled_bounds_forces_abstention():
+    source = adapter()
+    source_problem = COT02Problem()
+    certificate, _ = solve_cot02_compliance_sizing(source, source_problem)
+
+    changed_geometry = deepcopy(source)
+    changed_geometry["nodes"][3] = (2.0, 3.1)
+    target_problem = COT02Problem()
+    transported, result = transport_load_scale(
+        source, source_problem, certificate, changed_geometry, target_problem
+    )
+    assert transported is None
+    assert result["status"] == "ABSTAIN"
+
+    gamma = 1.25
+    target = adapter(125_000.0)
+    unscaled_problem = COT02Problem()
+    transported, result = transport_load_scale(
+        source, source_problem, certificate, target, unscaled_problem
+    )
+    assert transported is None
+    assert result["status"] == "ABSTAIN"
+
+
+def test_tampered_dual_multiplier_fails_kkt_check():
+    model = adapter()
+    problem = COT02Problem()
+    certificate, _ = solve_cot02_compliance_sizing(model, problem)
+    certificate["compliance_multiplier"] *= 1.5
+
+    result = verify_cot02_certificate(model, problem, certificate)
+    assert result["status"] == "FAIL"
+    assert not result["checks"]["stationarity"]
