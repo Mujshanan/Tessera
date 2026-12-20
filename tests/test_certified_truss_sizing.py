@@ -4,6 +4,9 @@ import pytest
 
 from tessera_core.certified_truss_sizing import (
     AREA_MAX_M2,
+    BOTTOM_AREA_RATIO_MAX,
+    DIAGONAL_AREA_RATIO_MAX,
+    FIRST_DIAGONAL_CAP_DISPLACEMENT_M,
     MEMBER_FORCES_N,
     MIN_FEASIBLE_DISPLACEMENT_M,
     REFERENCE_DISPLACEMENT_M,
@@ -110,3 +113,46 @@ def test_member_force_equilibrium_reference_is_finite():
     assert MEMBER_FORCES_N[0] > 0
     assert MEMBER_FORCES_N[1] < 0
     assert MEMBER_FORCES_N[2] < 0
+
+
+
+def test_diagonal_cap_threshold_is_not_the_true_feasibility_boundary():
+    assert MIN_FEASIBLE_DISPLACEMENT_M < FIRST_DIAGONAL_CAP_DISPLACEMENT_M
+    delta = (MIN_FEASIBLE_DISPLACEMENT_M + FIRST_DIAGONAL_CAP_DISPLACEMENT_M) / 2
+    result = closed_form_optimum(delta)
+    assert result.feasible
+    assert result.areas_m2[1] == pytest.approx(AREA_MAX_M2)
+    assert result.areas_m2[2] == pytest.approx(AREA_MAX_M2)
+    assert STRESS_MINIMUM_AREAS_M2[0] < result.areas_m2[0] < AREA_MAX_M2
+    assert result.predicted_vertical_displacement_m == pytest.approx(delta)
+    assert result.optimality_gap_m3 == pytest.approx(0.0, abs=1e-14)
+    assert result.shadow_price_status == "UNIQUE_ACTIVE_DIAGONAL_CAP_REGIME"
+
+
+def test_active_scale_transition_is_continuous_at_first_diagonal_cap():
+    delta = FIRST_DIAGONAL_CAP_DISPLACEMENT_M
+    common_scale = closed_form_optimum(delta)
+    just_below = closed_form_optimum(delta * (1 - 1.0e-8))
+    assert common_scale.volume_m3 == pytest.approx(just_below.volume_m3, rel=1e-7)
+    assert common_scale.predicted_vertical_displacement_m == pytest.approx(delta)
+    assert just_below.areas_m2[1] == pytest.approx(AREA_MAX_M2)
+    assert just_below.areas_m2[2] == pytest.approx(AREA_MAX_M2)
+
+
+def test_true_feasibility_boundary_uses_all_member_area_caps():
+    result = closed_form_optimum(MIN_FEASIBLE_DISPLACEMENT_M)
+    assert result.areas_m2 == pytest.approx((AREA_MAX_M2,) * 3)
+    assert result.predicted_vertical_displacement_m == pytest.approx(
+        MIN_FEASIBLE_DISPLACEMENT_M
+    )
+    with pytest.raises(ValueError, match="INFEASIBLE"):
+        closed_form_optimum(MIN_FEASIBLE_DISPLACEMENT_M * 0.999)
+
+
+def test_bottom_chord_shadow_price_in_diagonal_cap_regime():
+    delta = (MIN_FEASIBLE_DISPLACEMENT_M + FIRST_DIAGONAL_CAP_DISPLACEMENT_M) / 2
+    result = closed_form_optimum(delta)
+    bottom_scale = result.areas_m2[0] / STRESS_MINIMUM_AREAS_M2[0]
+    assert result.shadow_price_volume_per_m == pytest.approx(
+        2.0 * bottom_scale**2
+    )
