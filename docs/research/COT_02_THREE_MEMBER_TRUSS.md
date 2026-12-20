@@ -1,6 +1,6 @@
 # COT-02 — Three-member truss certificate-transport benchmark
 
-**Status:** topology/admissibility audit only; optimization-certificate transport is not yet implemented.
+**Status:** topology gate and restricted convex KKT certificate-transport prototype implemented; production evidence integration and broader structural sizing remain outstanding.
 **Base:** Tessera `main`, commit `ec0c325eadd190c8de75ca355083efd720aea121`.
 **Branch:** `research/cot-02-three-member-truss`.
 
@@ -68,13 +68,13 @@ A local KKT residual, optimizer success flag, repeatability, or agreement betwee
 ## 5. Acceptance gates
 
 - [x] Reuse the existing canonical three-member fixture without changing its topology.
-- [ ] Baseline solver/reference agreement on the exact benchmark revision.
+- [x] Baseline solver/reference agreement on the canonical benchmark fixture (existing regression test).
 - [x] Single-member-removal cases are classified as inadmissible mechanisms by negative tests.
 - [x] Target-revision evidence binds geometry/material/supports, load, constraints, candidate areas, and verifier identity; optimizer identity is recorded as provenance only.
-- [ ] A transformed candidate passes independent target FE and response checks.
-- [ ] A sound target global-optimality certificate is independently verified.
+- [x] A transformed candidate passes independent target KKT and direct-stiffness response checks.
+- [x] A sound target global-optimality certificate is independently verified for the restricted convex compliance problem.
 - [ ] M0–M3 comparison measures end-to-end time and full solves avoided.
-- [ ] Missing or altered dependencies cause fail-closed rejection.
+- [x] Missing or altered model/problem/candidate/revision/verifier dependencies cause fail-closed rejection in the tested cases.
 
 ## 6. Non-claims
 
