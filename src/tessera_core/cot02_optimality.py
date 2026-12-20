@@ -300,7 +300,7 @@ def transport_load_scale(
             "areas_m2": areas,
             "objective_m3": gamma * float(source_certificate["objective_m3"]),
             "compliance_Nm": gamma * float(source_certificate["compliance_Nm"]),
-            "compliance_multiplier": float(source_certificate["compliance_multiplier"]) / gamma,
+            "compliance_multiplier": float(source_certificate["compliance_multiplier"]),
             "binding_sha256": _problem_binding(target_model, target_problem),
             "transport": {
                 "kind": "POSITIVE_LOAD_AND_AREA_SCALE",
