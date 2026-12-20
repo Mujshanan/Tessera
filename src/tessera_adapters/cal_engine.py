@@ -6,6 +6,7 @@ CAL in a separate verification request. It does not import the CAL kernel.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import math
@@ -60,6 +61,7 @@ class CALStructuralGate:
         *,
         authorization_service: Any,
         principal_id: str,
+        authority_private_key_b64: str,
         sidecar_timeout_seconds: float = 30.0,
     ) -> None:
         if not isinstance(principal_id, str) or not principal_id.strip():
@@ -69,8 +71,28 @@ class CALStructuralGate:
             raise TypeError("host AuthorizationService with a grants snapshot is required")
         self.ledger_path = Path(ledger_path).resolve()
         self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        authority_id = getattr(authorization_service, "authority_id", None)
+        trusted_public_keys = getattr(authorization_service, "trusted_public_keys", None)
+        if not isinstance(authority_id, str) or not authority_id.strip():
+            raise ValueError("a configured CAL authority_id is required")
+        if not isinstance(trusted_public_keys, Mapping) or authority_id not in trusted_public_keys:
+            raise ValueError("an explicit trusted CAL authority public key is required")
+        if not isinstance(authority_private_key_b64, str) or not authority_private_key_b64:
+            raise ValueError("host-provisioned authority_private_key_b64 is required")
+        try:
+            private_key = base64.b64decode(authority_private_key_b64, validate=True)
+        except ValueError as exc:
+            raise ValueError("authority_private_key_b64 must be strict base64") from exc
+        if len(private_key) != 32:
+            raise ValueError("authority private key must decode to 32 raw Ed25519 bytes")
         self.principal_id = principal_id
         self.grants = dict(grants)
+        self.authority_id = authority_id
+        self.trusted_public_keys = {
+            key: base64.b64encode(value).decode("ascii")
+            for key, value in trusted_public_keys.items()
+        }
+        self.authority_private_key_b64 = authority_private_key_b64
         self.timeout = float(sidecar_timeout_seconds)
         if not math.isfinite(self.timeout) or self.timeout <= 0:
             raise ValueError("sidecar timeout must be positive and finite")
@@ -102,6 +124,8 @@ class CALStructuralGate:
             "grants": self._grant_payload(),
             "artifact_roots": [str(self.adapter_dir)],
             "verifier_sha256": _file_digest(self.artifact_files["verifier"])[0],
+            "authority_id": self.authority_id,
+            "trusted_public_keys": self.trusted_public_keys,
         }
         fd, config_name = tempfile.mkstemp(
             prefix="tessera-cal-sidecar-", suffix=".json", dir=self.ledger_path.parent
@@ -111,6 +135,8 @@ class CALStructuralGate:
             os.fchmod(fd, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 json.dump(config, stream, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            child_env = os.environ.copy()
+            child_env["CAL_AUTHORITY_PRIVATE_KEY_B64"] = self.authority_private_key_b64
             completed = subprocess.run(
                 [
                     sys.executable, "-m", "tessera_adapters.cal_sidecar_host",
@@ -121,6 +147,7 @@ class CALStructuralGate:
                 capture_output=True,
                 timeout=self.timeout,
                 check=False,
+                env=child_env,
             )
             if completed.returncode != 0 or completed.stderr.strip():
                 return {
