@@ -179,3 +179,6 @@ The source solve is reported separately in each raw sample. M0/M1 candidate-stag
 Negative transfer tests now change geometry, elastic modulus, load application node, displacement limit, and target area bounds independently. Every case must return ABSTAIN. This is an explicit boundary test: the proved map is only positive scalar load/area scaling with fixed geometry, material, supports, displacement limit and proportionally scaled area bounds. It does not license reuse across general design changes.
 
 No repeated timing numbers are claimed from this commit: the code and tests are committed, but CI execution is required for correctness, and an actual benchmark run is required before reporting measured medians or speedups.
+
+
+The GitHub Actions workflow now has a separate `cot02-recovery-benchmark` job. It runs two discarded warmups followed by seven measured repetitions on Python 3.12 and uploads the raw JSON result as the `cot02-m0-m3-repeated-benchmark` artifact (30-day retention). This job is observational: it does not impose a timing threshold or make performance a merge gate.
