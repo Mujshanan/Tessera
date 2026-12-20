@@ -134,6 +134,6 @@ This is a convex research sub-benchmark, not the full original sizing formulatio
 
 ### Revision and dependency binding
 
-The certificate carries a target revision identifier, a geometry/material/support fingerprint, the target load and problem-parameter digest, a candidate-area digest, and a fixed verifier-identity token. Tests corrupt each of these bindings and require ABSTAIN. The SLSQP optimizer is recorded for provenance but is not trusted by the proof checker and is not a logical dependency of the KKT optimality claim.
+The certificate carries a target revision identifier, a geometry/material/support fingerprint (including member ordering because the area vector is positional), the target load and problem-parameter digest, a candidate-area digest, a supported schema/proof-basis identifier, and a fixed verifier-identity token. Tests corrupt each of these bindings and require ABSTAIN. The SLSQP optimizer is recorded for provenance but is not trusted by the proof checker and is not a logical dependency of the KKT optimality claim.
 
 The verifier token is a version identifier, not a cryptographic attestation of a deployed binary. Production CAL integration still needs an authenticated verifier artifact digest, source-complete dependency closure, and a revision-bound evidence envelope. Those are not claimed as completed by this research prototype.
