@@ -152,3 +152,14 @@ def test_member_order_change_invalidates_area_vector_binding():
     )
     assert transported is None
     assert result["status"] == "ABSTAIN"
+
+
+def test_unsupported_certificate_schema_abstains():
+    model = adapter()
+    problem = COT02Problem()
+    certificate, _ = solve_cot02_compliance_sizing(model, problem)
+    certificate["schema"] = "unknown.schema.v99"
+
+    result = verify_cot02_certificate(model, problem, certificate)
+    assert result["status"] == "ABSTAIN"
+    assert result["reason"] == "CERTIFICATE_SCHEMA_UNSUPPORTED"
