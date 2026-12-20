@@ -173,6 +173,57 @@ residuals, and independent checker result.
 | Value function | Exact piecewise global optimum |
 | Certificate / gap | Analytic lower bound and zero-gap optimum for the pinned model; numerical candidates still require independent verification |
 
+
+## Area-cap correction — three-regime value function
+
+A feasibility audit identified that the first diagonal area-cap threshold is
+not the true infeasibility boundary. Below the first cap, the common-scaling
+candidate is no longer feasible, but other designs remain feasible.
+
+Use normalized member ratios (x_i=A_i/A_{i0}) and weights
+(w_i=L_iA_{i0}). For this benchmark,
+
+- (w_1=1/750), (w_2=w_3=13/6000);
+- (V(A)=w_1x_1+w_2x_2+w_3x_3);
+- (delta(A)=	frac12(w_1/x_1+w_2/x_2+w_3/x_3));
+- the normalized upper ratios are (U_1=9) for the bottom chord and
+  (U_2=18/\sqrt{13}\approx4.992301766) for each diagonal.
+
+The first active-set transition is
+
+`delta_cap = delta0/U2 ≈ 0.5675404785 mm`.
+
+The true feasibility boundary is attained when all three members reach
+their upper area bounds:
+
+`delta_min = 1/2 * (w1/U1 + 2*w2/U2) = (8 + 13*sqrt(13))/108000 m ≈ 0.5080756165 mm`.
+
+The corrected global optimum has three regimes:
+
+1. **Inactive serviceability**, `delta >= delta0`: `x=(1,1,1)`,
+   `V*=V0`.
+2. **Common scaling**, `delta_cap <= delta < delta0`:
+   `x1=x2=x3=delta0/delta`,
+   `V*=V0*delta0/delta`.
+3. **Diagonal caps active**, `delta_min <= delta < delta_cap`:
+   `x2=x3=U2` and
+   `x1=w1/(2*delta - 2*w2/U2)`,
+   `V*=w1*x1+2*w2*U2`.
+
+For `delta < delta_min`, no design can satisfy the displacement requirement
+under the three member-area upper bounds. The earlier `0.56754 mm` value
+is therefore an active-set transition, not the true feasibility boundary.
+
+In the diagonal-cap regime, the KKT multiplier for the serviceability
+constraint is `lambda*=2*x1^2` under the normalized Lagrangian convention.
+This sensitivity expression is implemented in Python; its derivative/subgradient
+interpretation remains a separate formal proof obligation.
+
+The Python implementation and regression suite were corrected accordingly.
+Do not use the earlier two-regime feasibility statement or the old
+`MIN_FEASIBLE_DISPLACEMENT_M` formula.
+
+
 ## Explicit nonclaims
 
 - No geometry variable theta is optimized here.
