@@ -52,6 +52,7 @@ def test_positive_load_and_area_scaling_transports_global_optimum_certificate():
         area_min_m2=gamma * source_problem.area_min_m2,
         area_max_m2=gamma * source_problem.area_max_m2,
         max_vertical_displacement_m=source_problem.max_vertical_displacement_m,
+        revision_id="COT02-R1",
     )
     transported, verification = transport_load_scale(
         source, source_problem, source_certificate, target, target_problem
@@ -113,3 +114,27 @@ def test_tampered_dual_multiplier_fails_kkt_check():
     result = verify_cot02_certificate(model, problem, certificate)
     assert result["status"] == "FAIL"
     assert not result["checks"]["stationarity"]
+
+
+
+def test_revision_and_candidate_identity_tampering_abstains():
+    model = adapter()
+    problem = COT02Problem(revision_id="COT02-R0")
+    certificate, _ = solve_cot02_compliance_sizing(model, problem)
+
+    wrong_revision = deepcopy(certificate)
+    wrong_revision["target_revision"] = "COT02-R99"
+    result = verify_cot02_certificate(model, problem, wrong_revision)
+    assert result["status"] == "ABSTAIN"
+
+    changed_candidate = deepcopy(certificate)
+    changed_candidate["areas_m2"][0] *= 1.01
+    result = verify_cot02_certificate(model, problem, changed_candidate)
+    assert result["status"] == "ABSTAIN"
+    assert result["reason"] == "CANDIDATE_BINDING_MISMATCH"
+
+    wrong_verifier = deepcopy(certificate)
+    wrong_verifier["verifier_identity"] = "unknown-checker"
+    result = verify_cot02_certificate(model, problem, wrong_verifier)
+    assert result["status"] == "ABSTAIN"
+    assert result["reason"] == "VERIFIER_IDENTITY_MISMATCH"
