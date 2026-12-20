@@ -6,7 +6,6 @@ problem and records source-solve cost separately from target recovery.
 """
 from __future__ import annotations
 
-from copy import deepcopy
 import hashlib
 import json
 from time import perf_counter
@@ -72,7 +71,7 @@ def run_cot02_recovery_benchmark(
 
     # M0: cold target solve.
     start = perf_counter()
-    m0_cert, m0_initial_check = solve_cot02_compliance_sizing(
+    m0_cert, _ = solve_cot02_compliance_sizing(
         target_model, target_problem
     )
     m0_candidate_and_initial_check_s = perf_counter() - start
@@ -94,7 +93,7 @@ def run_cot02_recovery_benchmark(
 
     # M1: full target solve with the source optimum as initial point.
     start = perf_counter()
-    m1_cert, m1_initial_check = solve_cot02_compliance_sizing(
+    m1_cert, _ = solve_cot02_compliance_sizing(
         target_model, target_problem,
         initial_areas_m2=source_certificate["areas_m2"],
     )
