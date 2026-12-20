@@ -216,14 +216,59 @@ def verify_cot02_certificate(
         return {"status": "ABSTAIN", "reason": "CERTIFICATE_OR_MODEL_INCOMPLETE"}
 
 
+def certificate_for_cot02_candidate(
+    model: dict[str, Any],
+    problem: COT02Problem,
+    areas_m2: list[float] | np.ndarray,
+    *,
+    transport_kind: str = "DIRECT_TARGET_KKT_RECONSTRUCTION",
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Construct target KKT evidence for a supplied candidate, then verify it.
+
+    This does not optimize. It is useful for testing sensitivity-generated
+    candidates without trusting their generation procedure.
+    """
+    problem.validate()
+    areas = np.asarray(areas_m2, dtype=float)
+    state = _assemble(model, areas)
+    multiplier = float(
+        np.dot(state["grad_compliance"], -state["lengths"])
+        / np.dot(state["grad_compliance"], state["grad_compliance"])
+    )
+    objective_value = float(state["lengths"] @ areas)
+    certificate = {
+        "schema": "tessera.cot02.compliance-kkt.v1",
+        "target_revision": problem.revision_id,
+        "verifier_identity": VERIFIER_IDENTITY,
+        "areas_m2": [float(x) for x in areas],
+        "candidate_sha256": _candidate_binding(areas.tolist()),
+        "objective_m3": objective_value,
+        "compliance_Nm": state["compliance"],
+        "compliance_multiplier": multiplier,
+        "binding_sha256": _problem_binding(model, problem),
+        "proof_basis": "CONVEX_COMPLIANCE_KKT",
+        "optimizer_identity": "NONE_CANDIDATE_SUPPLIED",
+        "optimizer_success": None,
+        "candidate_generation": transport_kind,
+    }
+    return certificate, verify_cot02_certificate(model, problem, certificate)
+
+
 def solve_cot02_compliance_sizing(
     model: dict[str, Any],
     problem: COT02Problem | None = None,
+    *,
+    initial_areas_m2: list[float] | np.ndarray | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Find a candidate, then independently verify a convex KKT certificate."""
     cfg = problem or COT02Problem()
     cfg.validate()
-    initial = np.asarray([float(m["area"]) for m in model["members"]], dtype=float)
+    initial = np.asarray(
+        initial_areas_m2 if initial_areas_m2 is not None
+        else [float(m["area"]) for m in model["members"]], dtype=float
+    )
+    if initial.shape != (len(model["members"]),):
+        raise ValueError("COT02_INITIAL_AREA_VECTOR_LENGTH_MISMATCH")
     if np.any(initial <= cfg.area_min_m2) or np.any(initial >= cfg.area_max_m2):
         raise ValueError("COT02_INITIAL_AREAS_MUST_BE_STRICTLY_INTERIOR")
 
