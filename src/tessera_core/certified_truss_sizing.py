@@ -81,7 +81,7 @@ def displacement_from_areas(areas_m2: tuple[float, ...]) -> float:
         raise ValueError("AREA_VECTOR_LENGTH_MISMATCH")
     areas = tuple(_positive_finite(a, "AREA") for a in areas_m2)
     return sum(
-        force * force * length / (E_PA * P_N * P_N * area)
+        force * force * length / (E_PA * P_N * area)
         for force, length, area in zip(
             MEMBER_FORCES_N, MEMBER_LENGTHS_M, areas, strict=True
         )
@@ -96,7 +96,7 @@ def displacement_area_sensitivities(
         raise ValueError("AREA_VECTOR_LENGTH_MISMATCH")
     areas = tuple(_positive_finite(a, "AREA") for a in areas_m2)
     return tuple(
-        -force * force * length / (E_PA * P_N * P_N * area * area)
+        -force * force * length / (E_PA * P_N * area * area)
         for force, length, area in zip(
             MEMBER_FORCES_N, MEMBER_LENGTHS_M, areas, strict=True
         )
