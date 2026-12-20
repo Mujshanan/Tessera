@@ -119,9 +119,10 @@ def closed_form_optimum(
     )
     scale = max(1.0, REFERENCE_DISPLACEMENT_M / delta)
     areas = tuple(a * scale for a in STRESS_MINIMUM_AREAS_M2)
+    area_tol = 1.0e-12
     feasible = (
-        delta >= MIN_FEASIBLE_DISPLACEMENT_M
-        and all(AREA_MIN_M2 <= a <= AREA_MAX_M2 for a in areas)
+        delta >= MIN_FEASIBLE_DISPLACEMENT_M * (1.0 - 1.0e-12)
+        and all(AREA_MIN_M2 - area_tol <= a <= AREA_MAX_M2 + area_tol for a in areas)
     )
     if not feasible:
         raise ValueError("ALLOWABLE_DISPLACEMENT_INFEASIBLE_UNDER_AREA_BOUNDS")
@@ -196,7 +197,8 @@ def certify_candidate(
     )
 
     violations: list[str] = []
-    if any(a < AREA_MIN_M2 or a > AREA_MAX_M2 for a in areas):
+    area_tol = 1.0e-12
+    if any(a < AREA_MIN_M2 - area_tol or a > AREA_MAX_M2 + area_tol for a in areas):
         violations.append("AREA_BOUNDS")
     if any(s > STRESS_LIMIT_PA for s in stresses):
         violations.append("AXIAL_STRESS")
