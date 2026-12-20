@@ -156,3 +156,19 @@ def test_bottom_chord_shadow_price_in_diagonal_cap_regime():
     assert result.shadow_price_volume_per_m == pytest.approx(
         2.0 * bottom_scale**2
     )
+
+
+def test_capped_regime_candidate_gap_uses_capped_global_value():
+    delta = (MIN_FEASIBLE_DISPLACEMENT_M + FIRST_DIAGONAL_CAP_DISPLACEMENT_M) / 2
+    optimum = closed_form_optimum(delta)
+    candidate_areas = (
+        optimum.areas_m2[0] * 1.001,
+        optimum.areas_m2[1],
+        optimum.areas_m2[2],
+    )
+    certificate = certify_candidate(candidate_areas, delta)
+    assert certificate.feasible
+    assert certificate.global_lower_bound_volume_m3 == pytest.approx(
+        optimum.volume_m3
+    )
+    assert certificate.optimality_gap_m3 > 0.0
