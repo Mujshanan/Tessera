@@ -54,9 +54,11 @@ def _geometry_payload(model: dict[str, Any]) -> dict[str, Any]:
         "nodes": sorted(
             [[int(k), float(v[0]), float(v[1])] for k, v in model["nodes"].items()]
         ),
-        "members": sorted(
-            [[int(m["id"]), int(m["i"]), int(m["j"])] for m in model["members"]]
-        ),
+        # Preserve member order because the certificate area vector is indexed
+        # in exactly this order; a reordered dependency must not alias the same binding.
+        "members": [
+            [int(m["id"]), int(m["i"]), int(m["j"])] for m in model["members"]
+        ],
         "E": float(model["E"]),
         "supports": sorted(
             [[int(k), bool(v[0]), bool(v[1])] for k, v in model["supports"].items()]
