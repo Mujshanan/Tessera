@@ -185,3 +185,85 @@ def run_cot02_recovery_benchmark(
             "scope": "Exact positive load/area scaling family for the restricted convex compliance problem only.",
         },
     }
+
+
+def run_cot02_repeated_benchmark(
+    *, repeats: int = 7, warmups: int = 1, gamma: float = 1.25,
+    source_load_n: float = 100_000.0,
+) -> dict[str, Any]:
+    """Repeat the full M0-M3 experiment and summarize medians and dispersion.
+
+    Each repetition includes a fresh source solve and target recovery. Warmups
+    are discarded. The result retains raw samples for auditability. No timing
+    threshold is used for correctness.
+    """
+    from statistics import median, stdev
+
+    if not isinstance(repeats, int) or repeats < 2:
+        raise ValueError("REPEATS_MUST_BE_AT_LEAST_TWO")
+    if not isinstance(warmups, int) or warmups < 0:
+        raise ValueError("WARMUPS_MUST_BE_NONNEGATIVE")
+
+    for _ in range(warmups):
+        run_cot02_recovery_benchmark(gamma=gamma, source_load_n=source_load_n)
+
+    samples = [
+        run_cot02_recovery_benchmark(gamma=gamma, source_load_n=source_load_n)
+        for _ in range(repeats)
+    ]
+    method_names = list(samples[0]["methods"])
+    summaries: dict[str, Any] = {}
+    for name in method_names:
+        records = [sample["methods"][name] for sample in samples]
+        candidate_key = (
+            "candidate_and_initial_verification_seconds"
+            if "candidate_and_initial_verification_seconds" in records[0]
+            else "transformation_and_initial_verification_seconds"
+        )
+        series = {
+            "candidate_or_transform_seconds": [
+                record[candidate_key] for record in records
+            ],
+            "independent_verification_seconds": [
+                record["independent_reverification_seconds"] for record in records
+            ],
+            "provenance_digest_seconds": [
+                record["provenance_digest_seconds"] for record in records
+            ],
+        }
+        totals = [
+            series["candidate_or_transform_seconds"][i]
+            + series["independent_verification_seconds"][i]
+            + series["provenance_digest_seconds"][i]
+            for i in range(repeats)
+        ]
+        series["total_recovery_seconds"] = totals
+        summaries[name] = {
+            metric: {
+                "median_seconds": median(values),
+                "sample_stdev_seconds": stdev(values),
+                "minimum_seconds": min(values),
+                "maximum_seconds": max(values),
+            }
+            for metric, values in series.items()
+        }
+        summaries[name]["optimizer_calls_per_target"] = records[0]["optimizer_calls"]
+        summaries[name]["all_statuses_pass"] = all(
+            record["status"] == "PASS" for record in records
+        )
+
+    return {
+        "benchmark": "COT-02-M0-M3-REPEATED",
+        "repeats": repeats,
+        "warmups_discarded": warmups,
+        "gamma": gamma,
+        "source_load_N": source_load_n,
+        "raw_samples": samples,
+        "summary": summaries,
+        "interpretation": (
+            "Medians and sample standard deviations are descriptive for this "
+            "environment. Compare total_recovery_seconds, not optimizer time "
+            "alone. M0/M1 candidate-or-transform timing includes mandatory "
+            "initial verification; source solve time is reported in each raw sample."
+        ),
+    }
