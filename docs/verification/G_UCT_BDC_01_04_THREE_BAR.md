@@ -43,7 +43,7 @@ Member lengths are 4 m, sqrt(13) m, sqrt(13) m.
 
 Using the unit-load / Castigliano identity, the downward apex displacement is
 
-`delta(A) = sum_i N_i^2 L_i / (E P^2 A_i)`.
+`delta(A) = sum_i N_i^2 L_i / (E P A_i)`.
 
 This is the selected scalar state response used by the serviceability constraint.
 The complete displacement vector and reactions remain available from the
@@ -84,7 +84,7 @@ The design `A=A0` is feasible, so it is globally optimal and
 
 Cauchy–Schwarz gives
 
-`(sum_i L_i A_i)(sum_i N_i^2 L_i/(E P^2 A_i)) >= (sum_i |N_i| L_i/(sqrt(E) P))^2`.
+`(sum_i L_i A_i)(sum_i N_i^2 L_i/(E P A_i)) >= (sum_i |N_i| L_i/(sqrt(E) P))^2`.
 
 For this fixture the right-hand side is `V0 * delta0`. Thus every feasible
 design satisfies
@@ -116,7 +116,7 @@ not for arbitrary trusses or for the earlier geometry-variable bilevel program.
 
 The exact partial derivatives of the selected state response are
 
-`partial delta / partial A_i = -N_i^2 L_i / (E P^2 A_i^2)`.
+`partial delta / partial A_i = -N_i^2 L_i / (E P A_i^2)`.
 
 They are strictly negative: increasing any member area decreases the apex
 displacement in this determinate linear-elastic benchmark.
