@@ -28,10 +28,28 @@ STRESS_MINIMUM_AREAS_M2 = tuple(
 )
 REFERENCE_DISPLACEMENT_M = 17.0 / 6000.0
 REFERENCE_VOLUME_M3 = 17.0 / 3000.0
+MEMBER_VOLUME_WEIGHTS_M3 = tuple(
+    length * area
+    for length, area in zip(
+        MEMBER_LENGTHS_M, STRESS_MINIMUM_AREAS_M2, strict=True
+    )
+)
+BOTTOM_AREA_RATIO_MAX = AREA_MAX_M2 / STRESS_MINIMUM_AREAS_M2[0]
+DIAGONAL_AREA_RATIO_MAX = AREA_MAX_M2 / STRESS_MINIMUM_AREAS_M2[1]
+FIRST_DIAGONAL_CAP_DISPLACEMENT_M = (
+    REFERENCE_DISPLACEMENT_M / DIAGONAL_AREA_RATIO_MAX
+)
+# At the true feasibility boundary every member reaches AREA_MAX_M2.
+# In normalized variables x_i=A_i/A_i0, delta=(delta0/V0)*sum(w_i/x_i).
 MIN_FEASIBLE_DISPLACEMENT_M = (
     REFERENCE_DISPLACEMENT_M
-    * max(STRESS_MINIMUM_AREAS_M2)
-    / AREA_MAX_M2
+    / REFERENCE_VOLUME_M3
+    * sum(
+        weight / (AREA_MAX_M2 / area0)
+        for weight, area0 in zip(
+            MEMBER_VOLUME_WEIGHTS_M3, STRESS_MINIMUM_AREAS_M2, strict=True
+        )
+    )
 )
 
 
@@ -110,24 +128,49 @@ def closed_form_optimum(
 ) -> ClosedFormOptimum:
     """Return the global optimum for the pinned benchmark and stated bounds.
 
-    The proof has two regimes:
-      * delta >= delta0: stress constraints give A_i >= A_i0, attained at A_i0.
-      * delta_min <= delta < delta0: Cauchy-Schwarz gives V*delta >= V0*delta0;
-        the common area scaling A_i=A_i0*delta0/delta attains equality.
-    The upper area bound makes delta_min a genuine feasibility boundary.
+    The exact optimum has three regimes:
+      * delta >= delta0: the stress-minimum reference areas are optimal.
+      * delta_cap <= delta < delta0: common scaling is optimal by the
+        weighted-product lower bound and all area caps remain inactive.
+      * delta_min <= delta < delta_cap: both diagonals are capped at AREA_MAX;
+        the bottom chord is sized from the active displacement equation.
+    The true feasibility boundary occurs when all three areas reach AREA_MAX.
+    The first diagonal-cap threshold is not the feasibility boundary.
     """
     delta = _positive_finite(
         allowable_displacement_m, "ALLOWABLE_DISPLACEMENT"
     )
-    scale = max(1.0, REFERENCE_DISPLACEMENT_M / delta)
-    areas = tuple(a * scale for a in STRESS_MINIMUM_AREAS_M2)
     area_tol = 1.0e-12
-    feasible = (
-        delta >= MIN_FEASIBLE_DISPLACEMENT_M * (1.0 - 1.0e-12)
-        and all(AREA_MIN_M2 - area_tol <= a <= AREA_MAX_M2 + area_tol for a in areas)
+    if delta < MIN_FEASIBLE_DISPLACEMENT_M * (1.0 - 1.0e-12):
+        raise ValueError("ALLOWABLE_DISPLACEMENT_INFEASIBLE_UNDER_AREA_BOUNDS")
+
+    if delta >= REFERENCE_DISPLACEMENT_M:
+        scale = 1.0
+        areas = STRESS_MINIMUM_AREAS_M2
+    elif delta >= FIRST_DIAGONAL_CAP_DISPLACEMENT_M:
+        scale = REFERENCE_DISPLACEMENT_M / delta
+        areas = tuple(a * scale for a in STRESS_MINIMUM_AREAS_M2)
+    else:
+        # KKT regime after both diagonals hit their upper bounds.
+        # delta = (delta0/V0) * (w1/x1 + 2*w2/Udiag).
+        bottom_ratio = MEMBER_VOLUME_WEIGHTS_M3[0] / (
+            (REFERENCE_VOLUME_M3 / REFERENCE_DISPLACEMENT_M)
+            * delta
+            - 2.0 * MEMBER_VOLUME_WEIGHTS_M3[1] / DIAGONAL_AREA_RATIO_MAX
+        )
+        scale = bottom_ratio
+        areas = (
+            STRESS_MINIMUM_AREAS_M2[0] * bottom_ratio,
+            AREA_MAX_M2,
+            AREA_MAX_M2,
+        )
+
+    feasible = all(
+        AREA_MIN_M2 - area_tol <= a <= AREA_MAX_M2 + area_tol
+        for a in areas
     )
     if not feasible:
-        raise ValueError("ALLOWABLE_DISPLACEMENT_INFEASIBLE_UNDER_AREA_BOUNDS")
+        raise ValueError("INTERNAL_OPTIMUM_OUTSIDE_AREA_BOUNDS")
 
     volume = sum(
         length * area
@@ -142,13 +185,17 @@ def closed_form_optimum(
     gap = volume - lower_bound
 
     if delta < REFERENCE_DISPLACEMENT_M:
-        shadow = (
-            REFERENCE_VOLUME_M3
-            * REFERENCE_DISPLACEMENT_M
-            / (delta * delta)
-        )
+        if delta >= FIRST_DIAGONAL_CAP_DISPLACEMENT_M:
+            shadow = (
+                REFERENCE_VOLUME_M3
+                * REFERENCE_DISPLACEMENT_M
+                / (delta * delta)
+            )
+            shadow_status = "UNIQUE_ACTIVE_COMMON_SCALE_REGIME"
+        else:
+            shadow = 2.0 * scale * scale
+            shadow_status = "UNIQUE_ACTIVE_DIAGONAL_CAP_REGIME"
         shadow_interval = None
-        shadow_status = "UNIQUE_ACTIVE_REGIME"
     elif delta > REFERENCE_DISPLACEMENT_M:
         shadow = 0.0
         shadow_interval = None
