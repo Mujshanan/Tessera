@@ -138,3 +138,17 @@ def test_revision_and_candidate_identity_tampering_abstains():
     result = verify_cot02_certificate(model, problem, wrong_verifier)
     assert result["status"] == "ABSTAIN"
     assert result["reason"] == "VERIFIER_IDENTITY_MISMATCH"
+
+
+def test_member_order_change_invalidates_area_vector_binding():
+    source = adapter()
+    source_problem = COT02Problem()
+    certificate, _ = solve_cot02_compliance_sizing(source, source_problem)
+    reordered = deepcopy(source)
+    reordered["members"] = list(reversed(reordered["members"]))
+
+    transported, result = transport_load_scale(
+        source, source_problem, certificate, reordered, COT02Problem()
+    )
+    assert transported is None
+    assert result["status"] == "ABSTAIN"
