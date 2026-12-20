@@ -75,7 +75,9 @@ def displacement_from_areas(areas_m2: tuple[float, ...]) -> float:
     """Downward apex displacement from Castigliano/unit-load identity.
 
     For this statically determinate truss, member axial forces are independent
-    of area. The selected displacement is sum(N_i^2 L_i/(E P^2 A_i)).
+    of area. The unit-load identity gives
+    sum(N_i^2 L_i/(E P A_i)); the applied load P appears once in the
+    denominator because the unit-load work is divided by P.
     """
     if len(areas_m2) != 3:
         raise ValueError("AREA_VECTOR_LENGTH_MISMATCH")
