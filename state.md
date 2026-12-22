@@ -129,3 +129,8 @@ Never mark an item complete because it was discussed, drafted, or locally attemp
 ## 9. Next action
 
 **First:** implement and test CandidateManifest's 500-dependency cap, commit it, then add the corresponding adversarial cases to CAL-ADV-001. Do not expand agent features until the CAL/Tessera vertical-slice release gate is satisfied.
+
+
+## Consolidation register update — 2026-12-22
+
+The repository now has companion `consolidate.md` and `development.md` documents. This state file remains the repository's status source; earlier dated evidence above is preserved and must not be mistaken for a fresh 2026-12-22 CI run. The account-wide inventory contains 24 accessible repositories. Cross-repository interfaces remain pinned/versioned contracts; repositories are not being merged. See the companion documents for ownership boundaries and next milestones.
