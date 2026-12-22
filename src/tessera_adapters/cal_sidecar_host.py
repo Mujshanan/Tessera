@@ -1,8 +1,12 @@
 """Trusted bootstrap for Tessera's CAL external-assurance child process."""
 from __future__ import annotations
 
+import base64
 import json
+import os
 import sys
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from pathlib import Path
 
 from cal import AuthorizationGrant, AuthorizationService, EvidenceLedger
@@ -24,7 +28,31 @@ def main() -> None:
         )
         for item in config["grants"]
     }
-    authorization = AuthorizationService(grants)
+    authority_id = config.get("authority_id")
+    encoded_public_keys = config.get("trusted_public_keys")
+    encoded_private_key = os.environ.get("CAL_AUTHORITY_PRIVATE_KEY_B64")
+    if not isinstance(authority_id, str) or not authority_id.strip():
+        raise RuntimeError("trusted CAL authority_id is missing")
+    if not isinstance(encoded_public_keys, dict) or authority_id not in encoded_public_keys:
+        raise RuntimeError("trusted CAL authority public key is missing")
+    if not isinstance(encoded_private_key, str) or not encoded_private_key:
+        raise RuntimeError("host-provisioned CAL authority private key is missing")
+    try:
+        trusted_public_keys = {
+            key: base64.b64decode(value, validate=True)
+            for key, value in encoded_public_keys.items()
+        }
+        private_key = Ed25519PrivateKey.from_private_bytes(
+            base64.b64decode(encoded_private_key, validate=True)
+        )
+    except (ValueError, TypeError) as exc:
+        raise RuntimeError("CAL authority key configuration is malformed") from exc
+    authorization = AuthorizationService(
+        grants,
+        authority_id=authority_id,
+        signing_key=private_key,
+        trusted_public_keys=trusted_public_keys,
+    )
     verifier = TrussVerifier()
     verifier.verifier_sha256 = config["verifier_sha256"]
     ledger = EvidenceLedger(config["ledger_path"])
